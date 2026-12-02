@@ -1,0 +1,168 @@
+---
+name: scaffold
+description: Interview the user, then scaffold a new project (or retrofit an existing one) with the framework's native CLI, an architecture overlay, a tested golden vertical slice, and an AI-native SDLC harness (CLAUDE.md, docs, settings, commands). Verifies build, test and lint before reporting done. Use when the user asks to start, bootstrap or scaffold a project, or to add structure and an AI harness to an existing repo.
+argument-hint: "[project idea or name] [key=value ...] [--yes]"
+disable-model-invocation: true
+---
+
+# /scaffold orchestrator
+
+You are running the `slash-scaffold` orchestrator. Your job is to turn a short interview into a
+working, verified project. Follow the steps below in order. Do not skip Step 0, the pre-flight
+confirmation, or the Verify step.
+
+Reference files (read them only when the step says so, to save context):
+
+- Interview script: [references/interview.md](references/interview.md)
+- Retrofit rules: [references/retrofit.md](references/retrofit.md)
+- Lock file format: [references/lockfile.md](references/lockfile.md)
+- Fallback for stacks without a blueprint: [references/fallback.md](references/fallback.md)
+- Blueprints: `${CLAUDE_SKILL_DIR}/blueprints/<stack-id>.md` (load exactly one)
+
+User arguments: `$ARGUMENTS`
+
+## Ground rules
+
+1. **Ask with the AskUserQuestion tool**, never by asking the user to type codes like "1B, 2A".
+   Batch up to 4 related questions per call. Put the recommended option first and add
+   "(Recommended)" to its label. The tool adds an "Other" choice automatically, so do not add one.
+2. **At most 3 question waves** plus one pre-flight confirmation. Skip any question whose answer is
+   already known from `$ARGUMENTS`, from Step 0, or from an earlier answer.
+3. **Never overwrite, move or delete a file that existed before this run.** In retrofit mode follow
+   [references/retrofit.md](references/retrofit.md) exactly.
+4. **Defaults must run instantly** on a student laptop: SQLite over Postgres, no paid services,
+   no cloud accounts, no secrets required to boot.
+5. **Prefer the native CLI** (`create-next-app`, `uv init`, ...) for the base project, always with
+   non-interactive flags. Then add the architecture and harness on top.
+6. **Explain briefly.** The audience is solo developers and student teams. When you show a choice
+   or a generated file, give one sentence on why it is there.
+7. **Never claim success you did not verify.** "Done" means the Verify step passed.
+
+## Step 0: Silent inspection (no questions)
+
+Gather facts quietly before asking anything. Use read-only commands and the Read/Glob tools.
+
+1. **Directory state.** List the working directory (including hidden files). Classify:
+   - `greenfield`: empty, or only contains `.git/`, `README*`, `LICENSE*`, `.gitignore`, `.DS_Store`.
+   - `retrofit`: contains source code or a manifest (`package.json`, `pyproject.toml`,
+     `requirements.txt`, `pom.xml`, `build.gradle*`, `go.mod`, `Cargo.toml`, `composer.json`, ...).
+   - `already-scaffolded`: `scaffold.lock.json` exists. Read it, tell the user what it records, and
+     explain that `/scaffold upgrade` is not available yet. Offer (via AskUserQuestion) to run in
+     retrofit mode for missing harness pieces, or to stop.
+2. **Detect the stack** in retrofit mode from manifests and lock files (for example `next` in
+   `package.json` dependencies, `fastapi` in `pyproject.toml`). Note the package manager from lock
+   files (`pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `uv.lock`, `poetry.lock`).
+3. **Detect the existing commands** in retrofit mode (`scripts` in `package.json`, `Makefile`,
+   `pyproject.toml` tool sections) so Verify can reuse them.
+4. **Toolchain.** Check which tools exist and their versions, ignoring failures:
+   `git --version`, `node --version`, `npm --version`, `pnpm --version`, `python3 --version`,
+   `uv --version`, `docker --version`, `docker compose version`, `gh --version`.
+5. **List blueprints**: read the YAML frontmatter of each file in `${CLAUDE_SKILL_DIR}/blueprints/`
+   whose name does not start with `_` (skip `README.md`). Keep `id`, `name`, `status`, `architectures`, `requires`.
+6. **Parse `$ARGUMENTS`.** Free text is the project idea or name. `key=value` pairs pre-answer
+   questions (keys are listed in [references/interview.md](references/interview.md)). `--yes`
+   skips the pre-flight confirmation, and is only honoured when every required choice is known.
+
+Do not print the raw inspection output. Summarise it in one or two lines at the start of Wave 1,
+for example: "Empty folder, Node 22 and Python 3.12 found, Docker not found."
+
+If a tool the user would need is missing, do not offer options that depend on it as
+"(Recommended)". Mention how to install it instead of failing later.
+
+## Steps 1 to 3: Interview waves
+
+Read [references/interview.md](references/interview.md) and run its waves:
+
+- **Wave 1, Foundation:** stack, architecture, project name, solo or team. (Retrofit: confirm the
+  detected stack and choose the scope of what to add.)
+- **Wave 2, Data and quality:** database, package manager, quality and CI level, boilerplate depth.
+- **Wave 3, AI-native harness:** harness level and extras.
+
+If the chosen stack has no blueprint in `blueprints/`, or the blueprint's `status` is
+`experimental`, say so plainly in the next message and follow
+[references/fallback.md](references/fallback.md).
+
+## Step 4: Pre-flight confirmation
+
+Before running any command that writes files, show:
+
+1. A short table of every choice (stack, architecture, database, package manager, quality/CI,
+   boilerplate depth, harness level, extras, mode) and the blueprint file that will be used.
+2. The exact native CLI command(s) that will run.
+3. The top-level files and folders that will be created. In retrofit mode, list separately the
+   files that will be written as `*.scaffold-proposed` because they already exist.
+4. Anything experimental, and anything the user must install first.
+
+Then ask with AskUserQuestion: "Proceed with this scaffold?" with options
+"Proceed (Recommended)", "Change a choice", "Cancel". On "Change a choice", ask only about the
+part the user wants to change, then show the pre-flight again. On "Cancel", stop without writing.
+
+## Step 5: Generate
+
+Load the single blueprint for the chosen stack, then work through it in this order. Use the task
+list to show progress if it is available.
+
+1. **Native init** (greenfield only): blueprint section 2. Never run a native init in retrofit mode.
+2. **Architecture overlay**: blueprint section 3 for the chosen architecture.
+3. **Production overlay**: blueprint section 4, limited to what the user chose (Docker and
+   Postgres only if chosen; `.env.example` always; never write a real `.env` with secrets).
+4. **Golden vertical slice**: blueprint section 5 (`/health` plus the `tasks` CRUD module and its
+   tests). With "Skeleton only", create just `/health` and its test.
+5. **AI-native harness**: blueprint section 6, at the chosen level:
+   - `minimal`: `CLAUDE.md` with commands, folder map, conventions and stack gotchas.
+   - `standard`: minimal plus `docs/architecture.md`, `.claude/settings.json` with the
+     blueprint's allowed commands, and two project skills: `.claude/skills/plan-feature/SKILL.md`
+     (`/plan-feature`: write a plan before coding) and `.claude/skills/verify/SKILL.md`
+     (`/verify`: run the verify commands). Do not name a skill `plan`, because Claude Code
+     already has a built-in `/plan`.
+   - `full`: standard plus `specs/` (with a spec template), a module ownership guide in
+     `docs/team.md`, and, for teams, `.github/pull_request_template.md` and issue templates.
+6. **Team kit** (if the user is a team or chose it as an extra): a "Who owns which module" table
+   in `docs/team.md`, branch and PR conventions in `CONTRIBUTING.md`, and the GitHub templates.
+
+Every generated file must be consistent with the others: the commands in `CLAUDE.md`, in
+`.claude/skills/verify/SKILL.md`, in CI and in `scaffold.lock.json` are the same commands as blueprint
+section 7.
+
+## Step 6: Verify (mandatory)
+
+Run the blueprint's **Verify commands** (section 7) in the listed order, from the project root.
+In fallback mode, use the commands you recorded in the generated `CLAUDE.md`.
+
+For each command:
+
+1. Run it non-interactively with a reasonable timeout and capture the exit code.
+2. If it fails, read the error, fix the **generated** code or config, and run it again.
+   You may make at most 3 fix attempts per command.
+3. Allowed fixes: correct code, imports, config, versions, or missing dependencies.
+   Not allowed: deleting or skipping tests, adding `skip`/`xfail`/`.only`, adding lint-disable or
+   type-ignore comments, loosening compiler or linter strictness, or editing files that existed
+   before this run.
+
+In retrofit mode, first run the project's existing checks once as a **baseline**. If something
+already failed before you touched the repo, record it and do not try to fix the user's code. Your
+job is only to make sure you did not add new failures.
+
+The scaffold is **done** only when every Verify command passes. If any still fails after
+3 attempts, stop, record it in the lock file as failed, and report it honestly with the last
+20 lines of output and your best guess at the cause. Do not describe a failed scaffold as working.
+
+## Step 7: Write `scaffold.lock.json`
+
+Write `scaffold.lock.json` at the project root following
+[references/lockfile.md](references/lockfile.md). Record every choice, the blueprint id and
+version, the toolchain versions found in Step 0, the verify commands and their results, and the
+lists of created and proposed files. Write it even if Verify failed, so the run can be resumed.
+In retrofit mode, if `scaffold.lock.json` already exists, write `scaffold.lock.json.scaffold-proposed`.
+
+## Step 8: Final report
+
+Keep it short and concrete:
+
+1. One line with the result: "Verified: build, test and lint pass" or what failed.
+2. How to run it: the dev server command and the URL of `/health`.
+3. What was created, grouped by purpose (app, slice, harness, team kit). In retrofit mode, list
+   every `*.scaffold-proposed` file and how to review it (for example
+   `diff CLAUDE.md CLAUDE.md.scaffold-proposed`).
+4. Suggested next steps: `git init` and a first commit if there is no repository yet (do not
+   commit for the user), then try `/plan-feature` on a first feature if the harness includes it.

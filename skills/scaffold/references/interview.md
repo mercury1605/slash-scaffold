@@ -1,0 +1,117 @@
+# Interview script
+
+Three waves, each one AskUserQuestion call with up to 4 questions. Each question has 2 to 4
+options; the tool adds "Other" automatically, which is how users type a custom answer.
+Keep `header` labels at 12 characters or fewer. Put the recommended option first with
+"(Recommended)" in its label, and give every option a one-line `description` that explains the
+trade-off in plain words for a student or solo developer.
+
+Skip a question when its answer is already known (from `$ARGUMENTS`, Step 0, or an earlier wave).
+If every question of a wave is known, skip the wave entirely and mention the values in the
+pre-flight table instead.
+
+## Argument keys
+
+`key=value` pairs in `$ARGUMENTS` pre-answer questions. Unknown keys are ignored with a warning.
+
+| Key | Values | Question it answers |
+| --- | --- | --- |
+| `name` | kebab-case project name | Project name |
+| `stack` | a blueprint `id` (e.g. `nextjs-fullstack`, `fastapi`) or free text | Stack |
+| `arch` | `modular-monolith`, `layered` | Architecture |
+| `team` | `solo`, `team` | Who is building |
+| `db` | `sqlite`, `postgres`, `none` | Database |
+| `pm` | `pnpm`, `npm`, `uv`, `pip` | Package manager |
+| `quality` | `standard`, `standard-ci` | Quality and CI |
+| `depth` | `slice`, `skeleton` | Boilerplate depth |
+| `harness` | `minimal`, `standard`, `full` | AI harness level |
+| `extras` | comma list of `openapi`, `docker`, `team-kit`, `context7` | Extras |
+
+Example: `/slash-scaffold:scaffold todo app stack=fastapi arch=layered db=sqlite harness=standard --yes`.
+With `--yes` and all required keys present (`stack`, `arch`), use the recommended default for every
+other question and do not call AskUserQuestion at all. This is how headless runs (`claude -p`) and
+CI use the skill.
+
+## Wave 1 of 3: Foundation
+
+Start the message with the one-line inspection summary, then ask.
+
+### Greenfield
+
+1. **Stack** (header `Stack`)
+   - "Next.js full-stack (Recommended)": TypeScript, App Router, API routes and UI in one app.
+     Recommend when Node is installed or the idea mentions a web UI.
+   - "FastAPI": Python 3.12+ API with uv. Recommend instead when Python is present and Node is
+     not, or the idea is API-only, data or ML flavoured.
+   - Any other stack arrives through "Other". Treat it as experimental (see fallback.md).
+   List only stacks that have a blueprint with `status: stable`; add experimental blueprints with
+   "(experimental)" in the label if there is room.
+2. **Architecture** (header `Architecture`)
+   - "Modular monolith (Recommended)": code grouped by feature (`modules/tasks/...`). Easy to split
+     work between team members, each owns a module.
+   - "Layered": code grouped by role (`routes/`, `services/`, `repositories/`). Familiar from
+     courses, fine for small apps.
+   Microservices and monorepos are out of scope for v1. If the user asks for them via "Other",
+   explain that and offer the modular monolith as the closest supported option.
+3. **Who is building** (header `Team`)
+   - "Just me": solo side project.
+   - "A team of 2 to 6": adds the team kit (module ownership guide, PR and issue templates).
+4. **Project name** (header `Name`), only if not given in `$ARGUMENTS`:
+   - "<folder name>" (the current directory name, kebab-cased), recommended when the folder is
+     empty and has a meaningful name.
+   - "<slug from the idea>" derived from the free text in `$ARGUMENTS`, if any.
+   The user can type another name through "Other". Validate it as kebab-case.
+
+### Retrofit
+
+Do not ask for the stack. State what was detected ("Detected: Next.js 15 with pnpm, no tests
+configured.") and ask:
+
+1. **Is this right?** (header `Detected`): "Yes, that's my stack (Recommended)" / "No, let me
+   correct it". On "No", ask a follow-up for the stack.
+2. **What to add** (header `Scope`, `multiSelect: true`):
+   - "AI harness": CLAUDE.md, docs and Claude Code settings tailored to this repo.
+   - "Quality gates": lint, format and test setup if missing, plus CI.
+   - "Example slice": a `tasks` module that shows the target architecture.
+   - "Team kit": module ownership guide and GitHub templates.
+3. **Architecture** (header `Architecture`): describe what the current layout looks like, and
+   offer "Keep current layout (Recommended)", "Modular monolith", "Layered". Retrofit never moves
+   existing files; a different architecture only affects new code and the docs.
+
+## Wave 2 of 3: Data and quality
+
+1. **Database** (header `Database`)
+   - "SQLite (Recommended)": a file on disk, nothing to install, perfect for coursework and demos.
+   - "PostgreSQL via Docker": closer to production; needs Docker. Only recommend if Docker exists.
+   - "No database": the slice keeps tasks in memory.
+2. **Package manager** (header `Packages`), options depend on the stack and Step 0:
+   - Next.js: "pnpm" if installed, otherwise "npm (Recommended)".
+   - FastAPI: "uv (Recommended)" if installed or installable, otherwise "pip + venv".
+   Skip this question when only one option is available.
+3. **Quality and CI** (header `Quality`)
+   - "Standard + GitHub Actions (Recommended)": lint, format, type check, tests, and a CI workflow
+     that runs them on every push and PR.
+   - "Standard, no CI": the same checks locally only.
+4. **Boilerplate depth** (header `Depth`)
+   - "Golden vertical slice (Recommended)": `/health` plus a complete `tasks` CRUD module with
+     tests. It is the reference pattern Claude and teammates copy for new features.
+   - "Skeleton only": folder structure, config and `/health` with its test.
+
+## Wave 3 of 3: AI-native harness
+
+1. **Harness level** (header `AI harness`)
+   - "Standard (Recommended)": CLAUDE.md, `docs/architecture.md`, `.claude/settings.json` with
+     safe pre-approved commands, and the `/plan-feature` and `/verify` project skills.
+   - "Minimal": just CLAUDE.md with commands, folder map and gotchas.
+   - "Full, spec-driven": Standard plus `specs/` with a spec template and module ownership rules,
+     so several people (or several Claude sessions) can work in parallel. Recommend for teams.
+2. **Extras** (header `Extras`, `multiSelect: true`), only show options that apply:
+   - "OpenAPI docs": interactive API docs page (built into FastAPI; added for Next.js).
+   - "Docker dev setup": Dockerfile and docker-compose.yml (forced on if Postgres was chosen).
+   - "Team kit": module ownership guide, PR and issue templates (pre-selected for teams; mention
+     that in the description since multiSelect has no default state).
+   - "Context7 rules": tells Claude in CLAUDE.md to look up current library docs via Context7 MCP
+     before using an unfamiliar API.
+
+Authentication boilerplate is intentionally not offered in v1: it is easy to get subtly wrong and
+hard to verify automatically.

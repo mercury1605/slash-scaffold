@@ -1,1 +1,119 @@
 # slash-scaffold
+
+> Start a project with Claude Code that **builds, passes its tests and explains itself** from the first minute.
+
+`slash-scaffold` is a [Claude Code](https://code.claude.com) plugin that adds a `/scaffold`
+skill. It asks you a few multiple-choice questions, then:
+
+1. **Runs the framework's own CLI** (`create-next-app`, `uv init`, ...) so the base project is
+   exactly what the framework maintainers ship.
+2. **Applies an architecture** you chose: modular monolith or layered.
+3. **Adds a golden vertical slice**: a `/health` endpoint and a complete `tasks` CRUD module with
+   tests. It is the example that you, your teammates and Claude copy for every new feature.
+4. **Sets up an AI-native workflow**: `CLAUDE.md`, `docs/architecture.md`,
+   `.claude/settings.json`, and `/plan-feature` and `/verify` skills for the new project.
+5. **Verifies everything**: install, lint, type check, build and tests must pass before
+   `/scaffold` says it is done. If something still fails, it tells you exactly what.
+
+It is made for **solo side projects and university student teams**: defaults run on a laptop
+with nothing extra installed (SQLite, no Docker, no cloud accounts), and team mode adds a module
+ownership guide plus pull request and issue templates so a group can split the work cleanly.
+
+> **Status: early development (v0.1.0-dev).** The orchestrator is in place; the first two
+> blueprints (Next.js full-stack and FastAPI) are next. Until they land, every stack runs in
+> experimental mode. See the [roadmap](docs/roadmap.md).
+
+## Install
+
+Requires Claude Code with plugin support. Inside Claude Code:
+
+```
+/plugin marketplace add mercury1605/slash-scaffold
+/plugin install slash-scaffold@slash-scaffold
+```
+
+On Claude Code 2.1.275 or later you can do it in one step:
+
+```
+/plugin install slash-scaffold --marketplace mercury1605/slash-scaffold
+```
+
+From a terminal instead:
+
+```bash
+claude plugin marketplace add mercury1605/slash-scaffold
+claude plugin install slash-scaffold@slash-scaffold
+```
+
+## Usage
+
+Open Claude Code in an **empty folder** (new project) or in an **existing repository** (retrofit),
+then run:
+
+```
+/slash-scaffold:scaffold a todo app for our software engineering course
+```
+
+Plugin skills are namespaced by the plugin name. If no other command is called `/scaffold`, the
+short form `/scaffold` works too.
+
+You will get at most three rounds of questions, each answered by clicking an option:
+
+| Round | Asks about |
+| --- | --- |
+| 1. Foundation | stack, architecture, solo or team, project name |
+| 2. Data and quality | database, package manager, lint/test/CI level, boilerplate depth |
+| 3. AI harness | how much of the Claude Code workflow to generate, optional extras |
+
+Then it shows a pre-flight summary of every command and file, and waits for you to proceed.
+
+### Skip the questions
+
+Pass answers as `key=value` pairs, and `--yes` to skip the confirmation (useful in scripts and CI):
+
+```
+/slash-scaffold:scaffold todo-api stack=fastapi arch=modular-monolith db=sqlite harness=standard --yes
+```
+
+All keys are listed in [`skills/scaffold/references/interview.md`](skills/scaffold/references/interview.md).
+
+### Existing projects (retrofit)
+
+In a folder that already has code, `/scaffold` detects your stack and **never overwrites, moves or
+deletes your files**. When it wants to change a file that exists, it writes
+`<file>.scaffold-proposed` next to it so you can review the diff and accept it yourself.
+
+### `scaffold.lock.json`
+
+Every run writes `scaffold.lock.json` with your choices, the tool versions and the verify results,
+so the scaffold can be reproduced (and, in a later version, upgraded). Commit it.
+
+## Supported stacks (v1)
+
+| Stack | Architectures | Status |
+| --- | --- | --- |
+| Next.js full-stack (TypeScript) | modular monolith, layered | planned (phase 2) |
+| FastAPI (Python 3.12+, uv) | modular monolith, layered | planned (phase 2) |
+| Anything else | modular monolith, layered | experimental fallback |
+
+Microservices and monorepos are deliberately out of scope for v1.
+
+## How it works
+
+```
+skills/scaffold/
+├── SKILL.md            # orchestrator: inspect → interview → pre-flight → generate → verify → lock file
+├── references/         # interview script, retrofit rules, lock file format, fallback rules
+└── blueprints/         # one file per stack; only the chosen one is loaded
+```
+
+The orchestrator is stack-agnostic. Everything specific to a stack lives in a blueprint that
+follows the [blueprint spec](docs/blueprint-spec.md), so adding a stack never touches the core.
+
+## Contributing
+
+New blueprints are the most valuable contribution. Read [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE)

@@ -1,0 +1,14 @@
+{
+  "name": "slash-scaffold",
+  "displayName": "slash-scaffold",
+  "version": "0.1.0-dev",
+  "description": "Interview-driven project scaffolding for Claude Code: native framework CLI, architecture overlay, a tested golden vertical slice, and an AI-native SDLC harness. Every scaffold is verified (build, test, lint) before it is reported done.",
+  "author": {
+    "name": "mercury1605",
+    "url": "https://github.com/mercury1605"
+  },
+  "homepage": "https://github.com/mercury1605/slash-scaffold",
+  "repository": "https://github.com/mercury1605/slash-scaffold",
+  "license": "MIT",
+  "keywords": ["scaffold", "boilerplate", "nextjs", "fastapi", "architecture", "claude-md", "sdlc"]
+}

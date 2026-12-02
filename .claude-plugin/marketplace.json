@@ -1,0 +1,17 @@
+{
+  "name": "slash-scaffold",
+  "description": "Marketplace for the slash-scaffold Claude Code plugin.",
+  "owner": {
+    "name": "mercury1605",
+    "url": "https://github.com/mercury1605"
+  },
+  "plugins": [
+    {
+      "name": "slash-scaffold",
+      "source": "./",
+      "description": "Interview-driven, verified project scaffolding: native CLI + architecture overlay + golden vertical slice + AI-native SDLC harness.",
+      "category": "development",
+      "tags": ["scaffold", "nextjs", "fastapi"]
+    }
+  ]
+}
