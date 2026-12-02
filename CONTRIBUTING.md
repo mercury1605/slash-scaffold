@@ -39,7 +39,15 @@ CI runs the same check on every pull request.
 1. Copy `skills/scaffold/blueprints/_template.md` to `skills/scaffold/blueprints/<id>.md`.
 2. Fill in all seven sections described in [docs/blueprint-spec.md](docs/blueprint-spec.md).
    Section 7 (Verify commands) is mandatory.
-3. Keep `status: experimental` until you have run, in a clean empty folder, for every
+3. Put the verified source files in `skills/scaffold/blueprints/<id>/` and teach
+   `scripts/verify-blueprint.sh` how to render them, so CI can check every combination without an
+   LLM:
+
+   ```bash
+   scripts/verify-blueprint.sh <id> <architecture> <database>
+   ```
+
+4. Keep `status: experimental` until you have also run, in a clean empty folder, for every
    architecture and database the blueprint lists:
 
    ```
@@ -47,7 +55,7 @@ CI runs the same check on every pull request.
    ```
 
    and Verify passed each time.
-4. Open a PR and paste the `verify` block of each `scaffold.lock.json` into the description.
+5. Open a PR and paste the `verify` block of each `scaffold.lock.json` into the description.
 
 ## Ground rules for all changes
 

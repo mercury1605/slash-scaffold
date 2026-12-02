@@ -21,7 +21,7 @@ pre-flight table instead.
 | `arch` | `modular-monolith`, `layered` | Architecture |
 | `team` | `solo`, `team` | Who is building |
 | `db` | `sqlite`, `postgres`, `none` | Database |
-| `pm` | `pnpm`, `npm`, `uv`, `pip` | Package manager |
+| `pm` | a value from the blueprint's `package-managers` (v1: `npm`, `uv`) | Package manager |
 | `quality` | `standard`, `standard-ci` | Quality and CI |
 | `depth` | `slice`, `skeleton` | Boilerplate depth |
 | `harness` | `minimal`, `standard`, `full` | AI harness level |
@@ -84,10 +84,9 @@ configured.") and ask:
    - "SQLite (Recommended)": a file on disk, nothing to install, perfect for coursework and demos.
    - "PostgreSQL via Docker": closer to production; needs Docker. Only recommend if Docker exists.
    - "No database": the slice keeps tasks in memory.
-2. **Package manager** (header `Packages`), options depend on the stack and Step 0:
-   - Next.js: "pnpm" if installed, otherwise "npm (Recommended)".
-   - FastAPI: "uv (Recommended)" if installed or installable, otherwise "pip + venv".
-   Skip this question when only one option is available.
+2. **Package manager** (header `Packages`): only ask when the blueprint's `package-managers`
+   lists more than one. In v1 both blueprints have one (`npm` for Next.js, `uv` for FastAPI), so
+   this question is skipped; if the required tool is missing, say how to install it.
 3. **Quality and CI** (header `Quality`)
    - "Standard + GitHub Actions (Recommended)": lint, format, type check, tests, and a CI workflow
      that runs them on every push and PR.
@@ -106,7 +105,7 @@ configured.") and ask:
    - "Full, spec-driven": Standard plus `specs/` with a spec template and module ownership rules,
      so several people (or several Claude sessions) can work in parallel. Recommend for teams.
 2. **Extras** (header `Extras`, `multiSelect: true`), only show options that apply:
-   - "OpenAPI docs": interactive API docs page (built into FastAPI; added for Next.js).
+   - "OpenAPI docs": interactive API docs page (FastAPI only, built in at `/docs`).
    - "Docker dev setup": Dockerfile and docker-compose.yml (forced on if Postgres was chosen).
    - "Team kit": module ownership guide, PR and issue templates (pre-selected for teams; mention
      that in the description since multiSelect has no default state).

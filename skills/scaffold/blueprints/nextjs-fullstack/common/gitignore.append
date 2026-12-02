@@ -1,0 +1,6 @@
+
+# slash-scaffold
+*.db
+*.db-journal
+.env*.local
+!.env.example
