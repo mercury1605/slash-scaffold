@@ -85,9 +85,24 @@ All keys are listed in [`skills/scaffold/references/interview.md`](skills/scaffo
 
 ### Existing projects (retrofit)
 
-In a folder that already has code, `/scaffold` detects your stack and **never overwrites, moves or
-deletes your files**. When it wants to change a file that exists, it writes
-`<file>.scaffold-proposed` next to it so you can review the diff and accept it yourself.
+In a folder that already has code, `/scaffold` inspects the project (read-only), detects your stack
+and the check commands you already have (`package.json` scripts, Ruff, mypy, pytest, `go test`, ...),
+and adds the AI harness and team kit around them. It **never overwrites, moves or deletes your
+files** and never adds an example slice, tests or CI unless you ask for it.
+
+- Your `CLAUDE.md`, `.claude/settings.json` and friends are kept. If one already exists, the new
+  version is written next to it as `<file>.scaffold-proposed`; for settings, the proposal is your
+  file with the new permission rules merged in. Review with `diff`, accept by renaming.
+- Your existing checks are run once before anything is written (a baseline), so a failure that was
+  already there is never blamed on the scaffold.
+- If the project has no lint or test command yet, the generated `CLAUDE.md` says so instead of
+  inventing one, and the "Quality gates" scope can add them.
+
+### Other stacks (fallback)
+
+For a stack without a blueprint (Go, Spring Boot, Laravel, ...), `/scaffold` follows the same
+steps with up-to-date documentation lookups, labels the result **experimental**, and still verifies
+it. Its harness data goes through the same validator as the built-in blueprints.
 
 ### `scaffold.lock.json`
 
@@ -114,7 +129,7 @@ skills/scaffold/
 ├── SKILL.md            # orchestrator: inspect → interview → pre-flight → generate → verify → lock file
 ├── references/         # interview script, retrofit rules, lock file format, fallback rules
 ├── harness/            # templates for CLAUDE.md, docs, .claude/, specs/, team kit
-├── scripts/            # render_harness.py: deterministic harness renderer
+├── scripts/            # inspect_project.py, render_harness.py, write_lock.py (stdlib only)
 └── blueprints/         # <stack>.md instructions + <stack>/ verified reference files
 ```
 

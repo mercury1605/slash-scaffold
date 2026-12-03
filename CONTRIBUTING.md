@@ -26,6 +26,12 @@ claude --plugin-dir /path/to/your/clone/of/slash-scaffold
 Then run `/slash-scaffold:scaffold` inside that session. After editing the skill, run
 `/reload-plugins` or start a new session.
 
+Run the offline tests (standard library only, Python 3.9+):
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
 Check the manifests and skill before opening a PR:
 
 ```bash
@@ -56,6 +62,22 @@ CI runs the same check on every pull request.
 
    and Verify passed each time.
 5. Open a PR and paste the `verify` block of each `scaffold.lock.json` into the description.
+
+## Running `/scaffold` headless (scripts and CI)
+
+Pass every answer as `key=value` plus `--yes` (see `skills/scaffold/references/interview.md`) and
+pre-approve what the skill needs. Use a throwaway folder:
+
+```bash
+cd "$(mktemp -d)"
+claude --plugin-dir /path/to/slash-scaffold -p \
+  "/slash-scaffold:scaffold demo stack=fastapi arch=layered db=sqlite harness=standard --yes" \
+  --permission-mode acceptEdits \
+  --allowedTools "Bash(uv *)" "Bash(python3 *)" "Bash(git status*)" "Bash(ls*)"
+```
+
+In an existing repository this is retrofit mode: nothing is overwritten, and files that already
+exist get a `*.scaffold-proposed` sibling.
 
 ## Ground rules for all changes
 

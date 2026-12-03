@@ -12,6 +12,22 @@ existing work is never put at risk. These rules override anything a blueprint sa
   allowed only if it was listed in the pre-flight and the user proceeded.
 - Never commit, stash, reset or switch branches.
 
+## Inspecting
+
+Run `scripts/inspect_project.py` (see SKILL.md Step 0). Everything in retrofit mode is derived from
+what it reports: the stack, the package manager, the project's own check commands, the existing
+harness files and an architecture guess with evidence. Rules:
+
+- The `verify` list contains only commands that already exist in the project (a `lint` script, a
+  configured `ruff`, ...). Never invent a check the project does not have.
+- If there is no test command, say so in the pre-flight and offer the "Quality gates" scope. Do not
+  add tests, linters or CI to a project unless the user selected that scope.
+- A matching blueprint is used only for its stack gotchas, and only when the framework version is
+  compatible (the inspector adds a note when it is not, for example Next.js older than 16). The
+  golden slice, reference files and `ci/` are never copied into an existing project, unless the
+  user selected "Example slice" or "Quality gates", and then only as new files.
+- Treat the architecture guess as a hypothesis: confirm it with the user in Wave 1.
+
 ## How to write
 
 For every file you want to produce:
@@ -27,6 +43,13 @@ For structured files that the user will want to merge (`package.json` scripts,
 `.claude/settings.json`, `pyproject.toml` tool sections), the proposed file must be the complete
 merged result (original content plus your additions), so that the user can review it with a plain
 `diff` and accept it by renaming it.
+
+## Settings and structured files
+
+`.claude/settings.json` is merged, never replaced: the proposal keeps every existing key and rule
+and adds the allow and deny rules for the project's check commands. `render_harness.py` does this
+when the file exists. For `package.json` or `pyproject.toml` changes, write the complete merged file
+as a proposal too.
 
 ## Before Verify: baseline
 

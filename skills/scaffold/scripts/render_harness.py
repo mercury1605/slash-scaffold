@@ -7,15 +7,21 @@ available, and by scripts/verify-blueprint.sh in CI.
     python3 render_harness.py --blueprint-dir <skills/scaffold/blueprints/<id>> \
         --arch modular-monolith --db sqlite --level standard [--team] --name my-app --out <project>
 
+    # retrofit or fallback: stack facts from a harness.json written by inspect_project.py or by Claude
+    python3 render_harness.py --harness-file <harness.json> --arch existing --db existing --no-slice ...
+
 Inputs:
   <blueprint-dir>/harness.json   stack facts (commands, verify steps, architecture, gotchas)
   ../harness/<part>/**           templates; parts: minimal, standard, full, team
 
 Templates use {{PLACEHOLDER}} values and block conditionals on their own lines:
-  <!-- if:standard --> ... <!-- endif -->   (tags: standard, full, team; blocks may nest)
+  <!-- if:standard --> ... <!-- endif -->   (tags: standard, full, team, slice, noslice; may nest)
+The `slice` tag is active unless --no-slice is given (then `noslice` is) (retrofit without the example slice), because
+some text points at the generated `tasks` golden slice.
 
 Retrofit safety: a file that already exists is never overwritten; the rendered version is written
-next to it as <file>.scaffold-proposed. The script prints one JSON object listing created and
+next to it as <file>.scaffold-proposed. For .claude/settings.json the proposal is the existing file
+with the new permission rules merged in. The script prints one JSON object listing created and
 proposed paths, for scaffold.lock.json.
 """
 
@@ -58,9 +64,50 @@ def ownership_table(arch: dict, units_title: str) -> str:
     return "\n".join(rows)
 
 
+REQUIRED_KEYS = {
+    "stackName": str, "devUrl": str, "healthPath": str, "commands": list, "verify": list, "allow": list,
+    "deny": list, "secretFiles": list, "database": dict, "schemaChange": str, "testing": str, "gotchas": list,
+    "architectures": dict,
+}
+REQUIRED_ARCH_KEYS = {
+    "name": str, "tree": str, "rules": list, "addFeature": str, "units": str, "unitList": list, "diagram": str,
+}
+
+
+def validate(data: dict, source: Path) -> None:
+    """Fail with a readable message when a (possibly hand- or Claude-written) harness.json is incomplete."""
+    problems = [f"missing or not a {t.__name__}: {k}" for k, t in REQUIRED_KEYS.items() if not isinstance(data.get(k), t)]
+    for i, step in enumerate(data.get("verify") or []):
+        if not (isinstance(step, dict) and step.get("name") and step.get("run")):
+            problems.append(f"verify[{i}] needs 'name' and 'run'")
+    for i, cmd in enumerate(data.get("commands") or []):
+        if not (isinstance(cmd, dict) and cmd.get("name") and cmd.get("run") and cmd.get("purpose")):
+            problems.append(f"commands[{i}] needs 'name', 'run' and 'purpose'")
+    for arch_id, arch in (data.get("architectures") or {}).items():
+        problems += [f"architectures.{arch_id}: missing or not a {t.__name__}: {k}"
+                     for k, t in REQUIRED_ARCH_KEYS.items() if not isinstance(arch.get(k), t)]
+        if not arch.get("units", "").endswith("s"):
+            problems.append(f"architectures.{arch_id}.units must be a plural noun such as 'modules' or 'layers'")
+        for j, unit in enumerate(arch.get("unitList") or []):
+            if not (isinstance(unit, dict) and unit.get("name") and isinstance(unit.get("paths"), list)):
+                problems.append(f"architectures.{arch_id}.unitList[{j}] needs 'name' and a 'paths' list")
+    if problems:
+        raise SystemExit(f"{source}: invalid harness data:\n  - " + "\n  - ".join(problems))
+
+
 def build_values(data: dict, arch_id: str, db: str, name: str, today: str) -> dict[str, str]:
     arch = data["architectures"][arch_id]
     dev = next((c["run"] for c in data["commands"] if c["name"] == "dev"), "")
+    if dev:
+        dev_line = f"- Dev server: `{dev}`" + (f" → {data['devUrl']}" if data["devUrl"] else "")
+        if data["devUrl"] and data["healthPath"]:
+            dev_line += f" (health check: {data['devUrl']}{data['healthPath']})"
+    else:
+        dev_line = ""
+    verify_list = numbered_commands(data["verify"]) or (
+        "_No checks are configured yet. Add lint and test commands to the project, then list them here,"
+        " in `.claude/skills/verify/SKILL.md` and in `.claude/settings.json`._"
+    )
     units = arch["units"]  # "modules" or "layers"
     unit = units[:-1]
     verify_tools = [f"Bash({s['run']})" for s in data["verify"]]
@@ -69,14 +116,14 @@ def build_values(data: dict, arch_id: str, db: str, name: str, today: str) -> di
         "STACK_NAME": data["stackName"],
         "ARCH_NAME": arch["name"],
         "DATABASE": data["database"][db],
-        "DEV_COMMAND": dev,
+        "DEV_LINE": dev_line,
         "DEV_URL": data["devUrl"],
         "HEALTH_URL": data["devUrl"] + data["healthPath"],
         "EXTRA_URLS": "\n".join(f"- {label}: {url}" for label, url in data.get("extraUrls", {}).items()),
         "COMMANDS_TABLE": commands_table(data["commands"], data["verify"]),
-        "VERIFY_LIST": numbered_commands(data["verify"]),
-        "VERIFY_NAMES": ", ".join(s["name"] for s in data["verify"]),
-        "VERIFY_ALLOWED_TOOLS": "\n".join(f'  - "{t}"' for t in verify_tools),
+        "VERIFY_LIST": verify_list,
+        "VERIFY_NAMES": ", ".join(s["name"] for s in data["verify"]) or "none configured yet",
+        "VERIFY_ALLOWED_TOOLS": "\n".join(f'  - "{t}"' for t in verify_tools) or "  []",
         "ARCH_TREE": arch["tree"],
         "ARCH_RULES": bullets(arch["rules"]),
         "ADD_FEATURE": arch["addFeature"],
@@ -126,14 +173,20 @@ def render(text: str, values: dict[str, str], tags: set[str], source: Path) -> s
     return re.sub(r"\n{3,}", "\n\n", text).rstrip("\n") + "\n"
 
 
-def settings_json(data: dict) -> str:
+def settings_json(data: dict, existing: Path | None = None) -> str:
+    """New settings, or the existing file with our rules merged in (nothing of the user's is removed)."""
     verify_tools = [f"Bash({s['run']})" for s in data["verify"]]
-    allow = list(dict.fromkeys(verify_tools + data["allow"]))
-    deny = list(dict.fromkeys(data["deny"] + [f"Read(./{p})" for p in data["secretFiles"]]))
-    settings = {
-        "$schema": "https://json.schemastore.org/claude-code-settings.json",
-        "permissions": {"allow": allow, "deny": deny},
-    }
+    allow = verify_tools + data["allow"]
+    deny = data["deny"] + [f"Read(./{p})" for p in data["secretFiles"]]
+    settings: dict = {"$schema": "https://json.schemastore.org/claude-code-settings.json"}
+    if existing is not None and existing.exists():
+        try:
+            settings = json.loads(existing.read_text(encoding="utf-8"))
+        except ValueError as exc:
+            raise SystemExit(f"{existing}: not valid JSON ({exc}); fix it before merging permissions") from exc
+    permissions = settings.setdefault("permissions", {})
+    permissions["allow"] = list(dict.fromkeys(permissions.get("allow", []) + allow))
+    permissions["deny"] = list(dict.fromkeys(permissions.get("deny", []) + deny))
     return json.dumps(settings, indent=2) + "\n"
 
 
@@ -151,24 +204,29 @@ def write(out: Path, rel: str, content: str, result: dict[str, list[str]]) -> No
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--blueprint-dir", required=True, type=Path)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--blueprint-dir", type=Path, help="blueprint folder containing harness.json")
+    source.add_argument("--harness-file", type=Path, help="any harness.json (retrofit or fallback)")
     parser.add_argument("--arch", required=True)
     parser.add_argument("--db", default="sqlite")
     parser.add_argument("--level", choices=LEVELS, default="standard")
     parser.add_argument("--team", action="store_true", help="add the team kit (docs/team.md, GitHub templates)")
+    parser.add_argument("--no-slice", action="store_true", help="the project has no generated tasks golden slice")
     parser.add_argument("--name", required=True)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--today", default=dt.date.today().isoformat())
     args = parser.parse_args(argv)
 
-    data = json.loads((args.blueprint_dir / "harness.json").read_text(encoding="utf-8"))
+    harness_file = args.harness_file or args.blueprint_dir / "harness.json"
+    data = json.loads(harness_file.read_text(encoding="utf-8"))
+    validate(data, harness_file)
     if args.arch not in data["architectures"]:
         parser.error(f"architecture {args.arch!r} not in {sorted(data['architectures'])}")
     if args.db not in data["database"]:
         parser.error(f"database {args.db!r} not in {sorted(data['database'])}")
 
     level_index = LEVELS.index(args.level)
-    tags = {lvl for lvl in LEVELS[1 : level_index + 1]} | ({"team"} if args.team else set())
+    tags = set(LEVELS[1 : level_index + 1]) | ({"team"} if args.team else set()) | ({"noslice"} if args.no_slice else {"slice"})
     parts = list(LEVELS[: level_index + 1]) + (["team"] if args.team else [])
     values = build_values(data, args.arch, args.db, args.name, args.today)
 
@@ -179,7 +237,7 @@ def main(argv: list[str] | None = None) -> int:
             rel = src.relative_to(root).as_posix()
             write(args.out, rel, render(src.read_text(encoding="utf-8"), values, tags, src), result)
     if level_index >= 1:
-        write(args.out, ".claude/settings.json", settings_json(data), result)
+        write(args.out, ".claude/settings.json", settings_json(data, args.out / ".claude/settings.json"), result)
 
     json.dump(result, sys.stdout, indent=2)
     sys.stdout.write("\n")
