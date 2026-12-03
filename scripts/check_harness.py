@@ -1,5 +1,8 @@
 """Structural checks for a rendered harness. Run with: uv run --with pyyaml python scripts/check_harness.py <project>
 
+In a retrofit, files that already existed were written as `<file>.scaffold-proposed`; those are
+checked in place of the originals.
+
 Checks: no template markers left, SKILL.md frontmatter is valid YAML with name and description,
 .claude/settings.json is valid and pre-approves every verify command, and every command that
 /verify runs is also listed in CLAUDE.md.
@@ -14,7 +17,15 @@ import yaml
 
 root = Path(sys.argv[1])
 errors: list[str] = []
-harness_files = [root / "CLAUDE.md", *root.glob(".claude/**/*"), *root.glob("docs/*.md"),
+
+
+def resolve(rel: str) -> Path:
+    """The file the harness wrote: the proposal when the project already had its own."""
+    proposed = root / (rel + ".scaffold-proposed")
+    return proposed if proposed.exists() else root / rel
+
+
+harness_files = [resolve("CLAUDE.md"), *root.glob(".claude/**/*"), *root.glob("docs/*.md"),
                  *root.glob("specs/*.md"), *root.glob(".github/**/*.md")]
 
 for f in (p for p in harness_files if p.is_file()):
@@ -22,7 +33,7 @@ for f in (p for p in harness_files if p.is_file()):
     if re.search(r"\{\{[A-Z_]+\}\}|<!-- (if:\w+|endif) -->", text):
         errors.append(f"{f}: template marker left")
 
-claude_md = (root / "CLAUDE.md").read_text(encoding="utf-8")
+claude_md = resolve("CLAUDE.md").read_text(encoding="utf-8")
 
 for skill in root.glob(".claude/skills/*/SKILL.md"):
     text = skill.read_text(encoding="utf-8")
@@ -38,7 +49,7 @@ for skill in root.glob(".claude/skills/*/SKILL.md"):
         errors.append(f"{skill}: name {meta.get('name')!r} != folder {skill.parent.name!r}")
     if skill.parent.name == "verify":
         tools = meta.get("allowed-tools") or []
-        settings = json.loads((root / ".claude/settings.json").read_text(encoding="utf-8"))
+        settings = json.loads(resolve(".claude/settings.json").read_text(encoding="utf-8"))
         allow = settings["permissions"]["allow"]
         for tool in tools:
             cmd = re.fullmatch(r"Bash\((.*)\)", tool)

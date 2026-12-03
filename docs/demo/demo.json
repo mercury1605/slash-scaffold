@@ -1,0 +1,21 @@
+{
+  "caption": "Real headless run, answers passed as arguments. Interactively these are clickable questions.",
+  "command": "/slash-scaffold:scaffold todo-api stack=fastapi arch=modular-monolith db=sqlite harness=standard team=team --yes",
+  "steps": [
+    {"title": "Inspect the folder (read-only)", "details": ["python3 scripts/inspect_project.py .  ->  empty folder, greenfield"]},
+    {"title": "Load the blueprint: blueprints/fastapi.md", "details": ["tools: python 3.13, uv 0.11, git 2.43"]},
+    {"title": "Native init", "details": ["uv init --bare --name todo-api --python 3.12 --no-workspace", "uv add \"fastapi[standard]\" sqlmodel pydantic-settings"]},
+    {"title": "Copy the verified reference files", "details": ["common/ + modular-monolith/ + ci/  ->  app/, tests/, .github/workflows/ci.yml"]},
+    {"title": "Render the AI harness", "details": ["python3 scripts/render_harness.py --level standard --team", "CLAUDE.md, docs/architecture.md, .claude/settings.json, /plan-feature, /verify, docs/team.md"]},
+    {"title": "Verify (mandatory)", "checks": ["uv sync", "uv run ruff format --check .", "uv run ruff check .", "uv run mypy app tests", "uv run pytest  (7 passed)", "GET /api/health  ->  ok"]},
+    {"title": "Write scaffold.lock.json", "details": ["python3 scripts/write_lock.py"]}
+  ],
+  "report": [
+    "Verified: format, lint, mypy, pytest (7 tests) and an /api/health smoke test all",
+    "pass on the first attempt.",
+    "",
+    "Run it:  uv run fastapi dev app/main.py   (docs at http://127.0.0.1:8000/docs)",
+    "Created: app (modular monolith + tasks slice), tests, CI, CLAUDE.md, /plan-feature,",
+    "         /verify, docs/architecture.md, team kit, scaffold.lock.json"
+  ]
+}
