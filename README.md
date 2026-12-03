@@ -30,7 +30,7 @@ ownership guide plus pull request and issue templates so a group can split the w
 <sub>A real headless run (answers passed as arguments); interactively, the same choices are
 clickable questions. Rendered from [`docs/demo/demo.json`](docs/demo/demo.json).</sub>
 
-> **Status: v0.1.0.** First release; see the
+> **Status: v0.1.1.** First release; see the
 > [changelog](CHANGELOG.md) and the [roadmap](docs/roadmap.md).
 
 ## Install

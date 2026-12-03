@@ -9,7 +9,7 @@ version) upgrade the scaffold. It contains no secrets and should be committed.
 ```json
 {
   "lockVersion": 1,
-  "generator": { "name": "slash-scaffold", "version": "0.1.0" },
+  "generator": { "name": "slash-scaffold", "version": "0.1.1" },
   "generatedAt": "2026-12-02T20:45:00Z",
   "mode": "greenfield",
   "project": { "name": "todo-api" },

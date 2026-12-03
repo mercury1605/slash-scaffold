@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 - 2026-12-03
 
 - Greenfield runs now `git init -b main` and create the first commit (`chore: scaffold with slash-scaffold`)
   as soon as Verify passes. Skipped in retrofit mode, inside an existing repository, on a failed
