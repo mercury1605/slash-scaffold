@@ -1,6 +1,6 @@
 ---
 name: plan-feature
-description: Plan a feature or change for this project before writing any code. Produces a step-by-step implementation plan that follows CLAUDE.md, the architecture rules and the golden tasks slice.
+description: Plan a feature or change for this project before writing any code. Produces a step-by-step implementation plan that follows CLAUDE.md, the architecture rules and the existing code patterns.
 argument-hint: "<what you want to build or change>"
 disable-model-invocation: true
 ---
@@ -12,8 +12,14 @@ Request: $ARGUMENTS
 Do not edit any source file in this step. The output is a plan for the user to review.
 
 1. Read `CLAUDE.md` and `docs/architecture.md`.
+<!-- if:slice -->
 2. Find the code the request touches. Use the `tasks` feature as the reference for structure,
    validation, errors and tests.
+<!-- endif -->
+<!-- if:noslice -->
+2. Find the code the request touches and the most similar existing feature; use it as the
+   reference for structure, validation, errors and tests.
+<!-- endif -->
 3. If the request is ambiguous, ask up to 3 short questions first (use AskUserQuestion when it is
    available), then continue.
 4. Write the plan with these sections:

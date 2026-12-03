@@ -3,6 +3,7 @@ name: scaffold
 description: Interview the user, then scaffold a new project (or retrofit an existing one) with the framework's native CLI, an architecture overlay, a tested golden vertical slice, and an AI-native SDLC harness (CLAUDE.md, docs, settings, commands). Verifies build, test and lint before reporting done. Use when the user asks to start, bootstrap or scaffold a project, or to add structure and an AI harness to an existing repo.
 argument-hint: "[project idea or name] [key=value ...] [--yes]"
 disable-model-invocation: true
+allowed-tools: Read Glob Bash(python3 *skills/scaffold/scripts/*)
 ---
 
 # /scaffold orchestrator
@@ -41,6 +42,19 @@ User arguments: `$ARGUMENTS`
 ## Step 0: Silent inspection (no questions)
 
 Gather facts quietly before asking anything. Use read-only commands and the Read/Glob tools.
+
+If `python3` is available, run the inspector first. It is read-only and does steps 1 to 4 below
+deterministically; then only fill in what it could not determine:
+
+```bash
+python3 "${CLAUDE_SKILL_DIR}/scripts/inspect_project.py" .
+```
+
+It prints JSON: `mode`, `stack` (with the matching `blueprint` id when there is one), the
+`packageManager`, the project's own `commands` and ordered `verify` list (taken from
+`package.json` scripts or the Python tool config, never invented), an `architecture` guess with
+evidence, existing `harnessFiles`, `tools` versions and a `tree`. Treat the architecture guess as
+a hypothesis to confirm with the user, not a fact.
 
 1. **Directory state.** List the working directory (including hidden files). Classify:
    - `greenfield`: empty, or only contains `.git/`, `README*`, `LICENSE*`, `.gitignore`, `.DS_Store`.
@@ -111,7 +125,7 @@ list to show progress if it is available.
    Postgres only if chosen; `.env.example` always; never write a real `.env` with secrets).
 4. **Golden vertical slice**: blueprint section 5 (`/health` plus the `tasks` CRUD module and its
    tests). With "Skeleton only", create just `/health` and its test.
-5. **AI-native harness**: render it from the templates in `${CLAUDE_SKILL_DIR}/harness/` and the
+5. **AI-native harness** (greenfield and blueprint-based; for retrofit and fallback see below): render it from the templates in `${CLAUDE_SKILL_DIR}/harness/` and the
    blueprint's `harness.json` (commands, verify steps, architecture, gotchas). If `python3` is
    available, run the renderer instead of writing the files yourself:
 
@@ -133,6 +147,28 @@ list to show progress if it is available.
      `/plan-feature` (plan before coding) and `/verify` (run the checks). There is no `/plan`
      skill because Claude Code already has a built-in `/plan`.
    - `full`: plus `specs/` (workflow and template); `/plan-feature` then saves plans as specs.
+   **Retrofit** (existing project, even when its stack has a blueprint): never copy the blueprint's
+   slice or reference files. Generate the harness from the project's own facts, then render it with
+   `--no-slice`, so nothing refers to a `tasks` slice that does not exist:
+
+   ```bash
+   python3 "${CLAUDE_SKILL_DIR}/scripts/inspect_project.py" . --emit-harness "$TMPDIR/harness.json"
+   python3 "${CLAUDE_SKILL_DIR}/scripts/render_harness.py" --harness-file "$TMPDIR/harness.json" \
+     --arch existing --db existing --level <level> [--team] --no-slice --name <name> --out .
+   ```
+
+   The emitted `harness.json` uses the project's real check commands. Review it before rendering,
+   and edit it when the project needs something the inspector could not know (for example a
+   `make check` target). If the inspector found no checks, the harness says so honestly; offer the
+   "Quality gates" scope instead of inventing commands. Existing `CLAUDE.md`, `AGENTS.md`,
+   `.claude/settings.json` and the like become `*.scaffold-proposed`; the settings proposal is the
+   user's file with the new permission rules merged in. Mention an existing `AGENTS.md`,
+   `.cursorrules` or Copilot instructions in the report and offer to reconcile them with `CLAUDE.md`.
+
+   **Fallback** (no blueprint): write a `harness.json` for the stack following the keys in
+   `docs/blueprint-spec.md` section 6 (one architecture entry, with the same shape as a blueprint),
+   after you have verified the commands, then render it the same way with `--harness-file`.
+   The renderer rejects incomplete data with a list of what is missing; fix and re-run.
 6. **Team kit** (`--team`, when the user is a team or picked it as an extra): `docs/team.md`
    (ownership table per module or layer, branches, PR flow, parallel work with git worktrees),
    `.github/pull_request_template.md` and issue templates.
@@ -168,7 +204,12 @@ The scaffold is **done** only when every Verify command passes. If any still fai
 ## Step 7: Write `scaffold.lock.json`
 
 Write `scaffold.lock.json` at the project root following
-[references/lockfile.md](references/lockfile.md). Record every choice, the blueprint id and
+[references/lockfile.md](references/lockfile.md). If `python3` is available, let the script do it,
+so the format and validation are always right: pipe a JSON object with your choices, toolchain,
+commands, verify results and file lists into
+`python3 "${CLAUDE_SKILL_DIR}/scripts/write_lock.py" --out .` (the object's shape is in the
+script's docstring). It adds the generator, version and time, rejects inconsistent data, and never
+overwrites an existing lock file. Record every choice, the blueprint id and
 version, the toolchain versions found in Step 0, the verify commands and their results, and the
 lists of created and proposed files. Write it even if Verify failed, so the run can be resumed.
 In retrofit mode, if `scaffold.lock.json` already exists, write `scaffold.lock.json.scaffold-proposed`.

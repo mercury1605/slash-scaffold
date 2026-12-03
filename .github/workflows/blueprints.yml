@@ -4,10 +4,10 @@ name: Verify blueprints
 # and runs the blueprint's Verify commands. Nightly runs catch upstream CLI or package changes.
 on:
   pull_request:
-    paths: ["skills/scaffold/blueprints/**", "skills/scaffold/harness/**", "skills/scaffold/scripts/**", "scripts/**", ".github/workflows/blueprints.yml"]
+    paths: ["skills/scaffold/blueprints/**", "skills/scaffold/harness/**", "skills/scaffold/scripts/**", "scripts/**", "tests/**", ".github/workflows/blueprints.yml"]
   push:
     branches: [main]
-    paths: ["skills/scaffold/blueprints/**", "skills/scaffold/harness/**", "skills/scaffold/scripts/**", "scripts/**"]
+    paths: ["skills/scaffold/blueprints/**", "skills/scaffold/harness/**", "skills/scaffold/scripts/**", "scripts/**", "tests/**"]
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
@@ -16,6 +16,20 @@ permissions:
   contents: read
 
 jobs:
+  unit:
+    # Retrofit, fallback validation and lock file tests (standard library only, offline).
+    # ubuntu-24.04 because newer runner images no longer ship Python 3.9.
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        python: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m unittest discover -s tests -v
+
   harness:
     # Every harness level, with and without the team kit, for every stack and architecture.
     runs-on: ubuntu-latest

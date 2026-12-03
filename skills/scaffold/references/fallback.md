@@ -16,6 +16,12 @@ overlay, golden slice, harness, Verify) with honest labelling.
    the [blueprint template](../blueprints/_template.md): metadata, native init, architecture
    mapping, production overlay, golden slice, harness injections, verify commands. Show the
    native init command and the verify commands in the pre-flight table.
+   Write the harness data to a temporary `harness.json` (keys in `docs/blueprint-spec.md`
+   section 6, with one architecture entry per supported architecture) and render the harness with
+   `render_harness.py --harness-file <file> --arch <architecture> --db <database>`. The renderer
+   validates the file and lists everything that is missing, so incomplete data cannot produce a
+   half-empty `CLAUDE.md`. Copy that `harness.json` into the final report as the starting point of
+   a blueprint contribution.
 4. **Only modular monolith and layered** are supported, as for stable stacks.
 5. **Verify is still mandatory.** The fallback is held to the same pass criteria.
 6. **Lock file:** set `blueprint.id` to a slug of the stack, `blueprint.status` to
