@@ -113,6 +113,12 @@ it. Its harness data goes through the same validator as the built-in blueprints.
 Every run writes `scaffold.lock.json` with your choices, the tool versions and the verify results,
 so the scaffold can be reproduced (and, in a later version, upgraded). Commit it.
 
+### Git
+
+On a new project the skill runs `git init -b main` and makes one first commit once Verify has
+passed, so you start from a clean, verified state. It never adds a remote or pushes, never touches
+an existing repository, and does nothing in retrofit mode. Pass `git=false` to skip it.
+
 ## Supported stacks (v1)
 
 | Stack | Architectures | Status |

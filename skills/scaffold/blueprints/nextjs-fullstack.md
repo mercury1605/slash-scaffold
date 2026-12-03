@@ -63,7 +63,7 @@ CI=1 npx -y create-next-app@16 <dir> --ts --tailwind --eslint --app --src-dir --
   already holds `README.md`, `LICENSE`, `.gitignore` or `.git/`, create the app in a temporary
   sibling folder, then move its files in, skipping any path that already exists (merge
   `.gitignore` by appending missing lines). Use `.` only for a truly empty folder.
-- `--disable-git`: the orchestrator never creates commits; the final report suggests `git init`.
+- `--disable-git`: the orchestrator runs `git init` and the first commit itself (SKILL.md Step 7b), after Verify passes.
 - **Cleanup:** delete `src/app/page.tsx` (replaced by the reference file) and `public/*.svg`.
   Keep `layout.tsx`, `globals.css` and `favicon.ico`; set `metadata.title` in `layout.tsx` to
   the project name.

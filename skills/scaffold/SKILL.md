@@ -3,7 +3,7 @@ name: scaffold
 description: Interview the user, then scaffold a new project (or retrofit an existing one) with the framework's native CLI, an architecture overlay, a tested golden vertical slice, and an AI-native SDLC harness (CLAUDE.md, docs, settings, commands). Verifies build, test and lint before reporting done. Use when the user asks to start, bootstrap or scaffold a project, or to add structure and an AI harness to an existing repo.
 argument-hint: "[project idea or name] [key=value ...] [--yes]"
 disable-model-invocation: true
-allowed-tools: Read Glob Bash(python3 *skills/scaffold/scripts/*)
+allowed-tools: Read Glob Bash(python3 *skills/scaffold/scripts/*) Bash(git init*) Bash(git add*) Bash(git commit*) Bash(git rev-parse*)
 ---
 
 # /scaffold orchestrator
@@ -214,6 +214,23 @@ version, the toolchain versions found in Step 0, the verify commands and their r
 lists of created and proposed files. Write it even if Verify failed, so the run can be resumed.
 In retrofit mode, if `scaffold.lock.json` already exists, write `scaffold.lock.json.scaffold-proposed`.
 
+## Step 7b: Initial git commit (greenfield only)
+
+Run this only when all of these hold: mode is `greenfield`, every Verify command passed, the
+`git` argument is not `false`, `git` is installed, and the directory is not already inside a
+repository (`git rev-parse --is-inside-work-tree` fails). Otherwise skip it silently, and never
+do it in retrofit mode or after a failed Verify.
+
+1. `git init -b main` (fall back to `git init` plus `git symbolic-ref HEAD refs/heads/main` on
+   git older than 2.28).
+2. `git add -A`. The blueprint's `.gitignore` keeps `node_modules`, `.venv`, `.env`, build output
+   and local databases out. Do not add anything by name.
+3. `git commit -m "chore: scaffold with slash-scaffold"`. If git has no `user.name` or
+   `user.email`, do not invent one: leave the files staged and tell the user to run the commit
+   themselves.
+4. Record `"git": {"initialized": true, "commit": "<short sha>"}` in the report. Never add a
+   remote and never push.
+
 ## Step 8: Final report
 
 Keep it short and concrete:
@@ -223,5 +240,6 @@ Keep it short and concrete:
 3. What was created, grouped by purpose (app, slice, harness, team kit). In retrofit mode, list
    every `*.scaffold-proposed` file and how to review it (for example
    `diff CLAUDE.md CLAUDE.md.scaffold-proposed`).
-4. Suggested next steps: `git init` and a first commit if there is no repository yet (do not
-   commit for the user), then try `/plan-feature` on a first feature if the harness includes it.
+4. Suggested next steps: say whether Step 7b created the repository and first commit. If it was
+   skipped because there is no repository and `git=false` or no git identity, suggest `git init`
+   and a first commit. Never commit in retrofit mode. Then try `/plan-feature` on a first feature if the harness includes it.

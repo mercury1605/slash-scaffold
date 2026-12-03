@@ -53,6 +53,10 @@ case "$MODE" in
     check_lock greenfield
     check_harness
     [ -f "$PROJECT/.github/workflows/ci.yml" ] || fail "CI workflow missing"
+    # A passed greenfield run ends with a repository and exactly one clean first commit.
+    [ "$(cd "$PROJECT" && git rev-list --count HEAD 2>/dev/null)" = "1" ] || fail "no first commit"
+    [ -z "$(cd "$PROJECT" && git status --porcelain)" ] || fail "working tree not clean after first commit"
+    [ -z "$(cd "$PROJECT" && git remote)" ] || fail "scaffold must not add a remote"
     # Independent re-run of the checks Claude says passed, with the commands from the blueprint.
     while IFS=$'\t' read -r name cmd; do
       echo "=== independent $name: $cmd"; ( cd "$PROJECT" && bash -c "$cmd" </dev/null ) || fail "$name failed on re-run"
