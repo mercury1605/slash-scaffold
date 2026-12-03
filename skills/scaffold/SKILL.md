@@ -99,7 +99,10 @@ part the user wants to change, then show the pre-flight again. On "Cancel", stop
 
 ## Step 5: Generate
 
-Load the single blueprint for the chosen stack, then work through it in this order. Use the task
+Load the single blueprint for the chosen stack, then work through it in this order. If the
+blueprint has a reference folder (`${CLAUDE_SKILL_DIR}/blueprints/<id>/`), copy its files as the
+blueprint describes and replace the placeholders; do not rewrite them from memory, because they
+are the verified version. Use the task
 list to show progress if it is available.
 
 1. **Native init** (greenfield only): blueprint section 2. Never run a native init in retrofit mode.

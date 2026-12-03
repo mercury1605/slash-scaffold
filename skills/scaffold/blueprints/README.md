@@ -6,11 +6,13 @@ stack the user picks.
 
 | Blueprint | Status | Phase |
 | --- | --- | --- |
-| `nextjs-fullstack.md` | planned | Phase 2 |
-| `fastapi.md` | planned | Phase 2 |
+| `nextjs-fullstack.md` + `nextjs-fullstack/` | stable | Phase 2 |
+| `fastapi.md` + `fastapi/` | stable | Phase 2 |
 
-Until these exist, every stack runs through the experimental fallback
-(`../references/fallback.md`).
+The `<id>/` folder next to a blueprint holds its verified reference files (golden slice, config,
+Docker, CI). Check them with `scripts/verify-blueprint.sh <id> <architecture> <database>`.
+
+Any other stack runs through the experimental fallback (`../references/fallback.md`).
 
 To add a blueprint, copy [`_template.md`](_template.md) and follow
 [the blueprint spec](../../../docs/blueprint-spec.md).

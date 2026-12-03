@@ -5,7 +5,10 @@ A blueprint tells the `/scaffold` orchestrator how to build one stack. The orche
 owns everything stack-specific. Only the one blueprint the user picks is loaded, so blueprints
 can be detailed without costing context for other stacks.
 
-Blueprints live in `skills/scaffold/blueprints/<id>.md`. Start from
+Blueprints live in `skills/scaffold/blueprints/<id>.md`, with their verified reference files
+(golden slice source, config, tests, Docker, CI) in `skills/scaffold/blueprints/<id>/`. Shipping
+real files instead of describing code in prose is what makes the output reproducible and testable
+by `scripts/verify-blueprint.sh`. Start from
 [`_template.md`](../skills/scaffold/blueprints/_template.md).
 
 ## File layout

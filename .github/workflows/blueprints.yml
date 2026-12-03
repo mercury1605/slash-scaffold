@@ -1,0 +1,36 @@
+name: Verify blueprints
+
+# Renders every blueprint combination from its reference files (no LLM involved)
+# and runs the blueprint's Verify commands. Nightly runs catch upstream CLI or package changes.
+on:
+  pull_request:
+    paths: ["skills/scaffold/blueprints/**", "scripts/verify-blueprint.sh", ".github/workflows/blueprints.yml"]
+  push:
+    branches: [main]
+    paths: ["skills/scaffold/blueprints/**", "scripts/verify-blueprint.sh"]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        stack: [fastapi, nextjs-fullstack]
+        architecture: [modular-monolith, layered]
+        database: [sqlite, none, postgres]
+    name: ${{ matrix.stack }} / ${{ matrix.architecture }} / ${{ matrix.database }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: astral-sh/setup-uv@v6
+      - name: Render and verify
+        run: scripts/verify-blueprint.sh "${{ matrix.stack }}" "${{ matrix.architecture }}" "${{ matrix.database }}" "$RUNNER_TEMP/demo"

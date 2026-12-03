@@ -19,9 +19,9 @@ It is made for **solo side projects and university student teams**: defaults run
 with nothing extra installed (SQLite, no Docker, no cloud accounts), and team mode adds a module
 ownership guide plus pull request and issue templates so a group can split the work cleanly.
 
-> **Status: early development (v0.1.0-dev).** The orchestrator is in place; the first two
-> blueprints (Next.js full-stack and FastAPI) are next. Until they land, every stack runs in
-> experimental mode. See the [roadmap](docs/roadmap.md).
+> **Status: early development (v0.1.0-dev).** The orchestrator and the first two blueprints
+> (Next.js full-stack and FastAPI) are in place. The generated AI harness is refined in the next
+> phase. See the [roadmap](docs/roadmap.md).
 
 ## Install
 
@@ -92,9 +92,12 @@ so the scaffold can be reproduced (and, in a later version, upgraded). Commit it
 
 | Stack | Architectures | Status |
 | --- | --- | --- |
-| Next.js full-stack (TypeScript) | modular monolith, layered | planned (phase 2) |
-| FastAPI (Python 3.12+, uv) | modular monolith, layered | planned (phase 2) |
+| Next.js full-stack: Next.js 16, Drizzle, Zod, Vitest, Tailwind | modular monolith, layered | stable |
+| FastAPI: Python 3.12+, uv, SQLModel, pytest, Ruff, mypy | modular monolith, layered | stable |
 | Anything else | modular monolith, layered | experimental fallback |
+
+Every stable blueprint supports SQLite (default), in-memory, and PostgreSQL via Docker Compose.
+All 12 combinations are rendered and verified in CI on every blueprint change and nightly.
 
 Microservices and monorepos are deliberately out of scope for v1.
 
@@ -104,7 +107,7 @@ Microservices and monorepos are deliberately out of scope for v1.
 skills/scaffold/
 ├── SKILL.md            # orchestrator: inspect → interview → pre-flight → generate → verify → lock file
 ├── references/         # interview script, retrofit rules, lock file format, fallback rules
-└── blueprints/         # one file per stack; only the chosen one is loaded
+└── blueprints/         # <stack>.md instructions + <stack>/ verified reference files
 ```
 
 The orchestrator is stack-agnostic. Everything specific to a stack lives in a blueprint that
