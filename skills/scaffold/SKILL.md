@@ -111,21 +111,36 @@ list to show progress if it is available.
    Postgres only if chosen; `.env.example` always; never write a real `.env` with secrets).
 4. **Golden vertical slice**: blueprint section 5 (`/health` plus the `tasks` CRUD module and its
    tests). With "Skeleton only", create just `/health` and its test.
-5. **AI-native harness**: blueprint section 6, at the chosen level:
-   - `minimal`: `CLAUDE.md` with commands, folder map, conventions and stack gotchas.
-   - `standard`: minimal plus `docs/architecture.md`, `.claude/settings.json` with the
-     blueprint's allowed commands, and two project skills: `.claude/skills/plan-feature/SKILL.md`
-     (`/plan-feature`: write a plan before coding) and `.claude/skills/verify/SKILL.md`
-     (`/verify`: run the verify commands). Do not name a skill `plan`, because Claude Code
-     already has a built-in `/plan`.
-   - `full`: standard plus `specs/` (with a spec template), a module ownership guide in
-     `docs/team.md`, and, for teams, `.github/pull_request_template.md` and issue templates.
-6. **Team kit** (if the user is a team or chose it as an extra): a "Who owns which module" table
-   in `docs/team.md`, branch and PR conventions in `CONTRIBUTING.md`, and the GitHub templates.
+5. **AI-native harness**: render it from the templates in `${CLAUDE_SKILL_DIR}/harness/` and the
+   blueprint's `harness.json` (commands, verify steps, architecture, gotchas). If `python3` is
+   available, run the renderer instead of writing the files yourself:
+
+   ```bash
+   python3 "${CLAUDE_SKILL_DIR}/scripts/render_harness.py" \
+     --blueprint-dir "${CLAUDE_SKILL_DIR}/blueprints/<id>" --arch <architecture> --db <database> \
+     --level <minimal|standard|full> [--team] --name <project-name> --out .
+   ```
+
+   It prints the created and proposed files for the lock file, and never overwrites an existing
+   file (it writes `<file>.scaffold-proposed` instead). Without `python3`, render the templates by
+   hand following the rules in the renderer's docstring: keep `<!-- if:<tag> -->` blocks whose tag
+   is active (`standard` for standard and full, `full`, `team`), fill every `{{PLACEHOLDER}}`
+   from `harness.json`, and build `.claude/settings.json` from its `verify`, `allow`, `deny` and
+   `secretFiles`. What each level adds:
+   - `minimal`: `CLAUDE.md` (commands, definition of done, architecture rules, conventions, gotchas).
+   - `standard`: plus `docs/architecture.md`, `.claude/settings.json` (pre-approves exactly the
+     verify and other safe commands, denies reading `.env` files), and two project skills:
+     `/plan-feature` (plan before coding) and `/verify` (run the checks). There is no `/plan`
+     skill because Claude Code already has a built-in `/plan`.
+   - `full`: plus `specs/` (workflow and template); `/plan-feature` then saves plans as specs.
+6. **Team kit** (`--team`, when the user is a team or picked it as an extra): `docs/team.md`
+   (ownership table per module or layer, branches, PR flow, parallel work with git worktrees),
+   `.github/pull_request_template.md` and issue templates.
+7. **CI** (quality = standard + GitHub Actions): the blueprint's `ci/` folder.
 
 Every generated file must be consistent with the others: the commands in `CLAUDE.md`, in
-`.claude/skills/verify/SKILL.md`, in CI and in `scaffold.lock.json` are the same commands as blueprint
-section 7.
+`.claude/skills/verify/SKILL.md`, in CI and in `scaffold.lock.json` all come from the `verify` list
+in the blueprint's `harness.json`, which matches blueprint section 7.
 
 ## Step 6: Verify (mandatory)
 

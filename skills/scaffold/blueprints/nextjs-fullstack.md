@@ -186,6 +186,10 @@ the tasks files and routes; make `page.tsx` a static page with the project name.
 
 ## 6. AI Harness Injections
 
+The machine-readable source for the harness is `nextjs-fullstack/harness.json` (commands, verify
+steps, allow/deny lists, architecture trees and rules, gotchas); `/scaffold` renders it with
+`scripts/render_harness.py`. Keep this section and `harness.json` in sync.
+
 - **Commands**
 
   | Purpose | Command |

@@ -4,10 +4,10 @@ name: Verify blueprints
 # and runs the blueprint's Verify commands. Nightly runs catch upstream CLI or package changes.
 on:
   pull_request:
-    paths: ["skills/scaffold/blueprints/**", "scripts/verify-blueprint.sh", ".github/workflows/blueprints.yml"]
+    paths: ["skills/scaffold/blueprints/**", "skills/scaffold/harness/**", "skills/scaffold/scripts/**", "scripts/**", ".github/workflows/blueprints.yml"]
   push:
     branches: [main]
-    paths: ["skills/scaffold/blueprints/**", "scripts/verify-blueprint.sh"]
+    paths: ["skills/scaffold/blueprints/**", "skills/scaffold/harness/**", "skills/scaffold/scripts/**", "scripts/**"]
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
@@ -16,6 +16,40 @@ permissions:
   contents: read
 
 jobs:
+  harness:
+    # Every harness level, with and without the team kit, for every stack and architecture.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Render and check all harness variants
+        run: |
+          set -euo pipefail
+          for stack in fastapi nextjs-fullstack; do
+            for arch in modular-monolith layered; do
+              for level in minimal standard full; do
+                for team in "" "--team"; do
+                  out="$RUNNER_TEMP/h/$stack-$arch-$level${team:+-team}"
+                  python3 skills/scaffold/scripts/render_harness.py --blueprint-dir "skills/scaffold/blueprints/$stack" \
+                    --arch "$arch" --level "$level" $team --name demo --out "$out" > /dev/null
+                  if [ "$level" = minimal ]; then
+                    ! grep -rqE '\{\{|<!-- (if|endif)' "$out" && echo "ok $out"
+                  else
+                    uv run -q --no-project --with pyyaml python scripts/check_harness.py "$out"
+                  fi
+                done
+              done
+            done
+          done
+      - name: Retrofit never overwrites
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/retrofit"; mkdir -p "$out"; echo "my notes" > "$out/CLAUDE.md"
+          python3 skills/scaffold/scripts/render_harness.py --blueprint-dir skills/scaffold/blueprints/fastapi \
+            --arch layered --level standard --name demo --out "$out"
+          test "$(cat "$out/CLAUDE.md")" = "my notes"
+          test -s "$out/CLAUDE.md.scaffold-proposed"
+
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 20
