@@ -18,7 +18,8 @@ permissions:
 jobs:
   unit:
     # Retrofit, fallback validation and lock file tests (standard library only, offline).
-    runs-on: ubuntu-latest
+    # ubuntu-24.04 because newer runner images no longer ship Python 3.9.
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
         python: ["3.9", "3.13"]
