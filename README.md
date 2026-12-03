@@ -25,9 +25,13 @@ It is made for **solo side projects and university student teams**: defaults run
 with nothing extra installed (SQLite, no Docker, no cloud accounts), and team mode adds a module
 ownership guide plus pull request and issue templates so a group can split the work cleanly.
 
-> **Status: early development (v0.1.0-dev).** The orchestrator, the first two blueprints
-> (Next.js full-stack and FastAPI) and the AI harness are in place. Retrofit hardening and the
-> v0.1.0 release are next. See the [roadmap](docs/roadmap.md).
+![A real headless /scaffold run: inspect, blueprint, native init, verified reference files, harness, verify, lock file](docs/demo/demo.gif)
+
+<sub>A real headless run (answers passed as arguments); interactively, the same choices are
+clickable questions. Rendered from [`docs/demo/demo.json`](docs/demo/demo.json).</sub>
+
+> **Status: release candidate for v0.1.0.** Everything in the roadmap is in place; see the
+> [changelog](CHANGELOG.md) and the [roadmap](docs/roadmap.md).
 
 ## Install
 
@@ -121,6 +125,15 @@ Every stable blueprint supports SQLite (default), in-memory, and PostgreSQL via 
 All 12 combinations are rendered and verified in CI on every blueprint change and nightly.
 
 Microservices and monorepos are deliberately out of scope for v1.
+
+## Quality: how this repo tests itself
+
+| Check | What it proves | When |
+| --- | --- | --- |
+| `claude plugin validate --strict` | manifests and skill are valid | every push and PR |
+| Blueprint matrix (12 combinations) | every stack × architecture × database builds, passes lint, type check, tests and a health smoke test, including the harness | PRs that touch blueprints, and nightly |
+| Harness and retrofit unit tests | 24 harness variants render cleanly; retrofit never overwrites; settings merge; lock file validates (Python 3.9 and 3.13) | every push and PR |
+| Real-Claude end-to-end | the actual `/scaffold` skill, run headless with `claude -p`, produces a project whose checks pass when re-run independently, and a retrofit leaves the user's files untouched | weekly and on demand (needs an `ANTHROPIC_API_KEY` secret) |
 
 ## How it works
 

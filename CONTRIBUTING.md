@@ -79,6 +79,14 @@ claude --plugin-dir /path/to/slash-scaffold -p \
 In an existing repository this is retrofit mode: nothing is overwritten, and files that already
 exist get a `*.scaffold-proposed` sibling.
 
+To run the same end-to-end check the weekly workflow runs (it calls the API, roughly $0.3 to $1
+per run):
+
+```bash
+scripts/e2e-scaffold.sh greenfield fastapi layered sqlite
+scripts/e2e-scaffold.sh retrofit
+```
+
 ## Ground rules for all changes
 
 - Everything is written in English.

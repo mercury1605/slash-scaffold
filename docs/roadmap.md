@@ -7,6 +7,6 @@
 | 2. First blueprints | `nextjs-fullstack` and `fastapi` with verified reference files, modular monolith and layered, SQLite / in-memory / Postgres, golden vertical slice (`/health` + `tasks` CRUD + tests), LLM-free `scripts/verify-blueprint.sh` and a CI matrix (nightly + on change) | done |
 | 3. AI-native SDLC layer | Harness templates + `harness.json` per blueprint, deterministic renderer, three levels (minimal, standard, full) plus team kit; `/verify` checked with a real Claude run (no permission prompts) and harness checks in the CI matrix | done |
 | 4. Retrofit and fallback | `inspect_project.py` (read-only detection of stack, real check commands, architecture guess), retrofit harness from the project's own commands with merged settings and no example-slice claims, validated fallback harness data, `write_lock.py`, offline tests in CI; checked with real `/scaffold` retrofit runs | done |
-| 5. CI and v0.1.0 | Nightly headless runs (`claude -p`) of the full `/scaffold` flow, demo GIF, tag v0.1.0 (LLM-free blueprint checks already run nightly since phase 2) | next |
+| 5. CI and v0.1.0 | `scripts/e2e-scaffold.sh` and a weekly workflow running the real `/scaffold` skill headless (needs `ANTHROPIC_API_KEY`), demo GIF from a real run, changelog; the v0.1.0 tag is the maintainer's call | done, tag pending |
 
 Out of scope for v1: microservices, monorepos, authentication boilerplate, `/scaffold upgrade`.
