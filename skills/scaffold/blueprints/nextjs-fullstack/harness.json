@@ -1,0 +1,169 @@
+{
+  "stackName": "Next.js 16 full-stack (TypeScript, App Router, Drizzle ORM)",
+  "devUrl": "http://localhost:3000",
+  "healthPath": "/api/health",
+  "extraUrls": {},
+  "commands": [
+    {
+      "name": "install",
+      "run": "npm install",
+      "purpose": "Install dependencies"
+    },
+    {
+      "name": "dev",
+      "run": "npm run dev",
+      "purpose": "Start the dev server"
+    },
+    {
+      "name": "test-watch",
+      "run": "npx vitest",
+      "purpose": "Run tests in watch mode"
+    },
+    {
+      "name": "db-generate",
+      "run": "npm run db:generate",
+      "purpose": "Create a migration after changing src/db/schema.ts"
+    },
+    {
+      "name": "add-dependency",
+      "run": "npm install <package>",
+      "purpose": "Add a dependency (use -D for dev tools)"
+    }
+  ],
+  "verify": [
+    {
+      "name": "lint",
+      "run": "npm run lint"
+    },
+    {
+      "name": "typecheck",
+      "run": "npm run typecheck"
+    },
+    {
+      "name": "test",
+      "run": "npm test"
+    },
+    {
+      "name": "build",
+      "run": "npm run build"
+    }
+  ],
+  "allow": [
+    "Bash(npm run lint)",
+    "Bash(npm run lint *)",
+    "Bash(npm run typecheck)",
+    "Bash(npm test)",
+    "Bash(npm test *)",
+    "Bash(npx vitest *)",
+    "Bash(npm run build)",
+    "Bash(npm run db:generate)",
+    "Bash(npm install)",
+    "Bash(git status)",
+    "Bash(git diff *)",
+    "Bash(git log *)"
+  ],
+  "deny": [
+    "Bash(npm publish *)",
+    "Bash(npx drizzle-kit push*)",
+    "Bash(docker compose down -v*)"
+  ],
+  "secretFiles": [
+    ".env",
+    ".env.*"
+  ],
+  "database": {
+    "sqlite": "SQLite file `dev.db` via libSQL (created on first request). Change with `DATABASE_URL`.",
+    "none": "In-memory SQLite: data is lost on restart. Set `DATABASE_URL` to a file or Postgres URL to persist it.",
+    "postgres": "PostgreSQL 17 in Docker: `docker compose up -d --wait db`. Tests use PGlite (in-process Postgres) and need no Docker."
+  },
+  "schemaChange": "Edit `src/db/schema.ts`, run `npm run db:generate`, and commit the new SQL in `drizzle/`. Migrations are applied automatically on first database use. Never use `drizzle-kit push`.",
+  "testing": "Vitest, files named `*.test.ts` next to the code. HTTP tests call the handlers directly (not the route files) against a fresh in-memory database per test; unit tests call services with a fake store. Every endpoint needs a happy-path test and a validation-failure test.",
+  "gotchas": [
+    "Cache Components is on: anything that reads the database during render must sit inside `<Suspense>` after `await connection()`. Do not add `export const dynamic`; it is not allowed with Cache Components.",
+    "`GET` route handlers are prerendered at build time unless the route file calls `await connection()`. Keep that call in the route file, not in the tested handler (it throws outside a request).",
+    "Server Components cannot use hooks or event handlers. Put interactivity in `\"use client\"` components and mutations in server actions that call the service, then `revalidatePath`.",
+    "Never import `@/db/*` or repositories from client components.",
+    "Validate every request body with Zod before it reaches a service; return Problem Details (`problem()` helper) for errors.",
+    "`next/font/google` downloads fonts during `npm run build`; offline builds need `next/font/local` instead."
+  ],
+  "architectures": {
+    "modular-monolith": {
+      "name": "Modular monolith",
+      "tree": "src/\n├── app/                        # Next.js routing only (pages, thin route files)\n├── db/                         # schema.ts (all tables), client.ts (getDb, ping)\n├── shared/http/problem.ts      # Problem Details helpers, NotFoundError\n└── modules/\n    ├── health/http.ts\n    └── tasks/\n        ├── index.ts            # public surface of the module\n        ├── validation.ts       # Zod request schemas\n        ├── repository.ts       # Drizzle queries\n        ├── service.ts          # business rules\n        ├── http.ts             # route handler logic\n        ├── actions.ts          # server actions\n        ├── components/         # UI for this feature\n        └── *.test.ts",
+      "rules": [
+        "Inside a module: `http / actions / components → service → repository → db`.",
+        "Code outside a module imports only from `@/modules/<name>` (its `index.ts`), or a route file imports the module's `http.ts`.",
+        "Modules never import another module's internals; `shared/` and `db/` never import from `modules/`."
+      ],
+      "addFeature": "Add the table to `src/db/schema.ts` and run `npm run db:generate`; copy `src/modules/tasks/` to `src/modules/<feature>/` and rename; add thin route files under `src/app/api/<feature>/`; keep tests next to the code.",
+      "units": "modules",
+      "unitList": [
+        {
+          "name": "health",
+          "paths": [
+            "src/modules/health/"
+          ]
+        },
+        {
+          "name": "tasks",
+          "paths": [
+            "src/modules/tasks/",
+            "src/app/api/tasks/"
+          ]
+        },
+        {
+          "name": "shared + db",
+          "paths": [
+            "src/shared/",
+            "src/db/",
+            "drizzle/"
+          ]
+        }
+      ],
+      "diagram": "flowchart LR\n  browser([Browser]) --> app[src/app: pages + route files]\n  app --> tasks\n  app --> health[modules/health]\n  subgraph tasks[modules/tasks]\n    http[http.ts / actions.ts / components] --> service --> repository\n  end\n  repository --> db[(src/db: Drizzle)]\n  health --> db"
+    },
+    "layered": {
+      "name": "Layered",
+      "tree": "src/\n├── app/                        # routing: pages and thin route files\n├── components/                 # UI components\n├── actions/                    # server actions\n├── controllers/                # HTTP handler logic (+ tests)\n├── services/                   # business rules (+ unit tests)\n├── repositories/               # Drizzle queries\n├── validation/                 # Zod request schemas\n├── lib/problem.ts              # Problem Details helpers\n└── db/                         # schema.ts, client.ts",
+      "rules": [
+        "`app → controllers / actions / components → services → repositories → db`.",
+        "Lower layers never import upper layers; components never import repositories or `db`.",
+        "Route files stay thin: `await connection()` if needed, then call a controller."
+      ],
+      "addFeature": "Add the table to `src/db/schema.ts` and run `npm run db:generate`; add one file per layer (`validation/`, `repositories/`, `services/`, `controllers/`, `actions/`, `components/`) and thin route files under `src/app/api/<feature>/`; add controller and service tests.",
+      "units": "layers",
+      "unitList": [
+        {
+          "name": "UI",
+          "paths": [
+            "src/app/",
+            "src/components/",
+            "src/actions/"
+          ]
+        },
+        {
+          "name": "controllers",
+          "paths": [
+            "src/controllers/"
+          ]
+        },
+        {
+          "name": "services",
+          "paths": [
+            "src/services/",
+            "src/validation/"
+          ]
+        },
+        {
+          "name": "data",
+          "paths": [
+            "src/repositories/",
+            "src/db/",
+            "drizzle/"
+          ]
+        }
+      ],
+      "diagram": "flowchart TD\n  browser([Browser]) --> app[src/app]\n  app --> controllers\n  app --> components --> actions\n  controllers --> services\n  actions --> services\n  services --> repositories --> db[(src/db: Drizzle)]"
+    }
+  }
+}

@@ -7,6 +7,7 @@
 #   stack:        fastapi | nextjs-fullstack
 #   architecture: modular-monolith | layered
 #   database:     sqlite (default) | none | postgres
+# Environment: HARNESS_LEVEL=minimal|standard|full (default full), TEAM=1|0 (default 1)
 set -euo pipefail
 
 STACK=${1:?stack}
@@ -38,7 +39,19 @@ substitute() { # substitute placeholders in text files
     -print0 | xargs -0 sed -i "s|{{PROJECT_NAME}}|$NAME|g; s|{{DEFAULT_DATABASE_URL}}|$DB_URL|g"
 }
 
-step() { echo; echo "=== $1: $2"; local t0=$SECONDS; bash -c "$2"; echo "--- $1 passed in $((SECONDS - t0))s"; }
+step() { echo; echo "=== $1: $2"; local t0=$SECONDS; bash -c "$2" </dev/null; echo "--- $1 passed in $((SECONDS - t0))s"; }
+
+# Render the AI harness exactly as /scaffold does, check its structure, then run the verify
+# commands it lists, so CLAUDE.md, /verify and settings.json are tested together with the code.
+harness_and_verify() {
+  local team_flag=""; [ "${TEAM:-1}" = 1 ] && team_flag="--team"
+  python3 "$ROOT/skills/scaffold/scripts/render_harness.py" --blueprint-dir "$BP" --arch "$ARCH" --db "$DB" \
+    --level "${HARNESS_LEVEL:-full}" $team_flag --name "$NAME" --out "$OUT"
+  uv run -q --no-project --with pyyaml python "$ROOT/scripts/check_harness.py" "$OUT"
+  while IFS=$'\t' read -r name cmd; do step "$name" "$cmd"; done < <(python3 -c '
+import json, sys
+for s in json.load(open(sys.argv[1]))["verify"]: print(s["name"] + "\t" + s["run"])' "$BP/harness.json")
+}
 
 case "$STACK" in
   fastapi)
@@ -59,10 +72,7 @@ case "$STACK" in
     cat pyproject.tools.toml >> pyproject.toml && rm pyproject.tools.toml
     substitute
     step install "uv sync"
-    step format-check "uv run ruff format --check ."
-    step lint "uv run ruff check ."
-    step typecheck "uv run mypy app tests"
-    step test "uv run pytest"
+    harness_and_verify
     SMOKE_DB="sqlite://"
     if [ "$DB" = postgres ]; then
       step db-up "docker compose up -d --wait db"

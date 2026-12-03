@@ -158,6 +158,10 @@ of the chosen architecture; remove the tasks router import and registration from
 
 ## 6. AI Harness Injections
 
+The machine-readable source for the harness is `fastapi/harness.json` (commands, verify steps,
+allow/deny lists, architecture trees and rules, gotchas); `/scaffold` renders it with
+`scripts/render_harness.py`. Keep this section and `harness.json` in sync.
+
 - **Commands**
 
   | Purpose | Command |

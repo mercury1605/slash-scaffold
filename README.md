@@ -10,8 +10,14 @@ skill. It asks you a few multiple-choice questions, then:
 2. **Applies an architecture** you chose: modular monolith or layered.
 3. **Adds a golden vertical slice**: a `/health` endpoint and a complete `tasks` CRUD module with
    tests. It is the example that you, your teammates and Claude copy for every new feature.
-4. **Sets up an AI-native workflow**: `CLAUDE.md`, `docs/architecture.md`,
-   `.claude/settings.json`, and `/plan-feature` and `/verify` skills for the new project.
+4. **Sets up an AI-native workflow** at the level you pick:
+   - *Minimal*: a `CLAUDE.md` with commands, a definition of done, architecture rules and stack
+     gotchas.
+   - *Standard*: plus `docs/architecture.md`, a `.claude/settings.json` that pre-approves only
+     the safe check commands, and two project skills: `/plan-feature` (plan before coding) and
+     `/verify` (run every check).
+   - *Full*: plus `specs/`, so plans become reviewable specs before any code is written.
+   - *Team kit* (any level): module ownership table, branch and PR rules, PR and issue templates.
 5. **Verifies everything**: install, lint, type check, build and tests must pass before
    `/scaffold` says it is done. If something still fails, it tells you exactly what.
 
@@ -19,9 +25,9 @@ It is made for **solo side projects and university student teams**: defaults run
 with nothing extra installed (SQLite, no Docker, no cloud accounts), and team mode adds a module
 ownership guide plus pull request and issue templates so a group can split the work cleanly.
 
-> **Status: early development (v0.1.0-dev).** The orchestrator and the first two blueprints
-> (Next.js full-stack and FastAPI) are in place. The generated AI harness is refined in the next
-> phase. See the [roadmap](docs/roadmap.md).
+> **Status: early development (v0.1.0-dev).** The orchestrator, the first two blueprints
+> (Next.js full-stack and FastAPI) and the AI harness are in place. Retrofit hardening and the
+> v0.1.0 release are next. See the [roadmap](docs/roadmap.md).
 
 ## Install
 
@@ -107,6 +113,8 @@ Microservices and monorepos are deliberately out of scope for v1.
 skills/scaffold/
 ├── SKILL.md            # orchestrator: inspect → interview → pre-flight → generate → verify → lock file
 ├── references/         # interview script, retrofit rules, lock file format, fallback rules
+├── harness/            # templates for CLAUDE.md, docs, .claude/, specs/, team kit
+├── scripts/            # render_harness.py: deterministic harness renderer
 └── blueprints/         # <stack>.md instructions + <stack>/ verified reference files
 ```
 

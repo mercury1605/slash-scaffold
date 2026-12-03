@@ -115,6 +115,17 @@ blueprint must make clear which parts belong to the skeleton.
 
 ### 6. AI Harness Injections
 
+Ship the data as `<id>/harness.json`; the shared templates in `skills/scaffold/harness/` turn it
+into `CLAUDE.md`, `docs/architecture.md`, `.claude/settings.json`, the `/plan-feature` and
+`/verify` skills, `specs/` and the team kit. Keys (see `fastapi/harness.json` for a full example):
+`stackName`, `devUrl`, `healthPath`, `extraUrls`, `commands[]` (`name`, `run`, `purpose`; include
+one named `dev`), `verify[]` (`name`, `run`, in order; must equal section 7 minus install and
+smoke), `allow[]`, `deny[]`, `secretFiles[]`, `database{sqlite,none,postgres}`, `schemaChange`,
+`testing`, `gotchas[]`, and per architecture: `name`, `tree`, `rules[]`, `addFeature`, `units`
+(`modules` or `layers`), `unitList[]` (`name`, `paths[]`), `diagram` (Mermaid).
+
+The section in the Markdown blueprint describes the same content for humans:
+
 Content the orchestrator puts into the generated project's harness:
 
 - Commands: install, dev, lint, format, typecheck, build, test (must match section 7).

@@ -26,10 +26,7 @@ substitute
 npx drizzle-kit generate --name init
 
 step install "npm install"
-step lint "npm run lint"
-step typecheck "npm run typecheck"
-step test "npm test"
-step build "npm run build"
+harness_and_verify
 if [ "$DB" = postgres ]; then
   step db-up "docker compose up -d --wait db"
   trap 'cd "$OUT" && docker compose down -v >/dev/null 2>&1 || true' EXIT
