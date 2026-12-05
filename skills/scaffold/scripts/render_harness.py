@@ -69,6 +69,7 @@ REQUIRED_KEYS = {
     "deny": list, "secretFiles": list, "database": dict, "schemaChange": str, "testing": str, "gotchas": list,
     "architectures": dict,
 }
+# Optional keys: "formatFile" {"run": "<cmd with {file}>", "extensions": [..]}, "protectedPaths" [globs].
 REQUIRED_ARCH_KEYS = {
     "name": str, "tree": str, "rules": list, "addFeature": str, "units": str, "unitList": list, "diagram": str,
 }
@@ -77,6 +78,12 @@ REQUIRED_ARCH_KEYS = {
 def validate(data: dict, source: Path) -> None:
     """Fail with a readable message when a (possibly hand- or Claude-written) harness.json is incomplete."""
     problems = [f"missing or not a {t.__name__}: {k}" for k, t in REQUIRED_KEYS.items() if not isinstance(data.get(k), t)]
+    fmt = data.get("formatFile")
+    if fmt is not None and not (isinstance(fmt, dict) and "{file}" in str(fmt.get("run", ""))
+                                and isinstance(fmt.get("extensions"), list)):
+        problems.append("formatFile needs 'run' (containing {file}) and an 'extensions' list")
+    if not isinstance(data.get("protectedPaths", []), list):
+        problems.append("protectedPaths must be a list of globs")
     for i, step in enumerate(data.get("verify") or []):
         if not (isinstance(step, dict) and step.get("name") and step.get("run")):
             problems.append(f"verify[{i}] needs 'name' and 'run'")
@@ -173,6 +180,27 @@ def render(text: str, values: dict[str, str], tags: set[str], source: Path) -> s
     return re.sub(r"\n{3,}", "\n\n", text).rstrip("\n") + "\n"
 
 
+HOOKS = [
+    ("PreToolUse", "Edit|Write|MultiEdit", ".claude/hooks/protect_paths.py"),
+    ("PostToolUse", "Edit|Write|MultiEdit", ".claude/hooks/format_on_edit.py"),
+]
+
+
+def hook_command(script: str) -> str:
+    return f'python3 "$CLAUDE_PROJECT_DIR/{script}"'
+
+
+def merge_hooks(settings: dict) -> None:
+    """Add our hooks; a hook command that is already registered is not added twice."""
+    events = settings.setdefault("hooks", {})
+    for event, matcher, script in HOOKS:
+        command = hook_command(script)
+        groups = events.setdefault(event, [])
+        if any(h.get("command") == command for g in groups for h in g.get("hooks", [])):
+            continue
+        groups.append({"matcher": matcher, "hooks": [{"type": "command", "command": command}]})
+
+
 def settings_json(data: dict, existing: Path | None = None) -> str:
     """New settings, or the existing file with our rules merged in (nothing of the user's is removed)."""
     verify_tools = [f"Bash({s['run']})" for s in data["verify"]]
@@ -187,6 +215,7 @@ def settings_json(data: dict, existing: Path | None = None) -> str:
     permissions = settings.setdefault("permissions", {})
     permissions["allow"] = list(dict.fromkeys(permissions.get("allow", []) + allow))
     permissions["deny"] = list(dict.fromkeys(permissions.get("deny", []) + deny))
+    merge_hooks(settings)
     return json.dumps(settings, indent=2) + "\n"
 
 
@@ -238,6 +267,8 @@ def main(argv: list[str] | None = None) -> int:
             write(args.out, rel, render(src.read_text(encoding="utf-8"), values, tags, src), result)
     if level_index >= 1:
         write(args.out, ".claude/settings.json", settings_json(data, args.out / ".claude/settings.json"), result)
+        hook_config = {"formatFile": data.get("formatFile") or {}, "protected": data.get("protectedPaths") or []}
+        write(args.out, ".claude/hooks/config.json", json.dumps(hook_config, indent=2) + "\n", result)
 
     json.dump(result, sys.stdout, indent=2)
     sys.stdout.write("\n")

@@ -50,6 +50,10 @@
       "run": "uv run pytest"
     }
   ],
+  "formatFile": {
+    "run": "uv run ruff format {file}",
+    "extensions": [".py"]
+  },
   "allow": [
     "Bash(uv sync)",
     "Bash(uv run ruff format *)",
