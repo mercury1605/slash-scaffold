@@ -73,9 +73,11 @@ See `docs/architecture.md` for the reasoning, request flow and decision log.
 ## Workflow with Claude Code
 
 1. **Plan first.** For anything bigger than a small fix, run `/plan-feature <what you want>`.
-   Claude reads this file and `docs/architecture.md`, then writes a plan before touching code.
+   Claude reads this file and `docs/architecture.md`, then saves a plan as a spec in `specs/`;
+   review and edit it before saying "go".
 <!-- if:full -->
-   The plan is saved as a spec in `specs/`; review and edit it before saying "go".
+   For a new feature, start one step earlier with `/capture-intent <idea>`, which writes a short
+   file in `intent/`; the spec then records which intent it came from.
 <!-- endif -->
 2. **Implement** following the plan and the existing patterns. If the code departs from the plan,
    update the plan or spec in the same commit.
