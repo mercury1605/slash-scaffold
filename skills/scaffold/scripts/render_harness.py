@@ -45,8 +45,13 @@ def bullets(items: list[str]) -> str:
     return "\n".join(f"- {item}" for item in items)
 
 
-def numbered_commands(steps: list[dict[str, str]]) -> str:
-    return "\n".join(f"{i}. **{s['name']}**: `{s['run']}`" for i, s in enumerate(steps, 1))
+def numbered_commands(steps: list[dict[str, str]], with_healthy: bool = False) -> str:
+    """One numbered line per check; with_healthy appends what a passing run looks like, when known."""
+    lines = []
+    for i, s in enumerate(steps, 1):
+        healthy = f" (healthy output: {s['healthy']})" if with_healthy and s.get("healthy") else ""
+        lines.append(f"{i}. **{s['name']}**: `{s['run']}`{healthy}")
+    return "\n".join(lines)
 
 
 def commands_table(commands: list[dict[str, str]], verify: list[dict[str, str]]) -> str:
@@ -87,6 +92,9 @@ def validate(data: dict, source: Path) -> None:
     for i, step in enumerate(data.get("verify") or []):
         if not (isinstance(step, dict) and step.get("name") and step.get("run")):
             problems.append(f"verify[{i}] needs 'name' and 'run'")
+    for i, step in enumerate(data.get("verify") or []):
+        if "healthy" in step and not isinstance(step["healthy"], str):
+            problems.append(f"verify[{i}].healthy must be a string")
     for i, cmd in enumerate(data.get("commands") or []):
         if not (isinstance(cmd, dict) and cmd.get("name") and cmd.get("run") and cmd.get("purpose")):
             problems.append(f"commands[{i}] needs 'name', 'run' and 'purpose'")
@@ -129,6 +137,7 @@ def build_values(data: dict, arch_id: str, db: str, name: str, today: str) -> di
         "EXTRA_URLS": "\n".join(f"- {label}: {url}" for label, url in data.get("extraUrls", {}).items()),
         "COMMANDS_TABLE": commands_table(data["commands"], data["verify"]),
         "VERIFY_LIST": verify_list,
+        "VERIFY_LIST_HEALTHY": numbered_commands(data["verify"], with_healthy=True) or verify_list,
         "VERIFY_NAMES": ", ".join(s["name"] for s in data["verify"]) or "none configured yet",
         "VERIFY_ALLOWED_TOOLS": "\n".join(f'  - "{t}"' for t in verify_tools) or "  []",
         "ARCH_TREE": arch["tree"],

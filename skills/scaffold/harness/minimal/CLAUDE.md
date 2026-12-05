@@ -16,10 +16,10 @@
 
 A change is done only when all of these pass, in this order:
 
-{{VERIFY_LIST}}
+{{VERIFY_LIST_HEALTHY}}
 
 <!-- if:standard -->
-Run them with `/verify`.
+Run them with `/verify`, and paste the output when you report the task done.
 
 <!-- endif -->
 Never make a check pass by deleting or skipping tests, adding `skip`/`only`, adding lint-disable or
@@ -63,10 +63,12 @@ See `docs/architecture.md` for the reasoning, request flow and decision log.
   `.env.example`. Never commit `.env` files or secrets, and never read them unless asked.
 - Keep changes small and focused; do not reformat or refactor unrelated code.
 
-## Stack gotchas
+## Things Claude gets wrong
 
 {{GOTCHAS}}
 <!-- if:standard -->
+- When Claude makes the same mistake twice, add a one-line correction here so the next session
+  does not repeat it. Keep this file under a page: delete lines that went stale.
 
 ## Workflow with Claude Code
 
@@ -75,8 +77,17 @@ See `docs/architecture.md` for the reasoning, request flow and decision log.
 <!-- if:full -->
    The plan is saved as a spec in `specs/`; review and edit it before saying "go".
 <!-- endif -->
-2. **Implement** following the plan and the existing patterns.
-3. **Verify** with `/verify` before calling anything done.
+2. **Implement** following the plan and the existing patterns. If the code departs from the plan,
+   update the plan or spec in the same commit.
+3. **Verify** with `/verify` before calling anything done. For anything bigger than a small fix,
+   also ask the `verifier` subagent (`.claude/agents/verifier.md`) for a fresh-context check.
+
+## Guardrails
+
+Hooks in `.claude/hooks/` run on every edit: they block changes to `.env` files and lockfiles and
+format the edited file. If an edit is blocked, follow the message instead of working around it.
+For a bug fix, create `.claude/guard-tests.on` to also block edits to test files (write the failing
+test first, commit it, then fix the code); delete the file when the fix is done.
 <!-- endif -->
 <!-- if:team -->
 

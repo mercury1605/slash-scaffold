@@ -35,24 +35,30 @@
   "verify": [
     {
       "name": "format-check",
-      "run": "uv run ruff format --check ."
+      "run": "uv run ruff format --check .",
+      "healthy": "N files already formatted"
     },
     {
       "name": "lint",
-      "run": "uv run ruff check ."
+      "run": "uv run ruff check .",
+      "healthy": "All checks passed!"
     },
     {
       "name": "typecheck",
-      "run": "uv run mypy app tests"
+      "run": "uv run mypy app tests",
+      "healthy": "Success: no issues found"
     },
     {
       "name": "test",
-      "run": "uv run pytest"
+      "run": "uv run pytest",
+      "healthy": "N passed\", no failures"
     }
   ],
   "formatFile": {
     "run": "uv run ruff format {file}",
-    "extensions": [".py"]
+    "extensions": [
+      ".py"
+    ]
   },
   "allow": [
     "Bash(uv sync)",
