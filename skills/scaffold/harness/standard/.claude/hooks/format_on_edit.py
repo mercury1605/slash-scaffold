@@ -6,6 +6,7 @@ Does nothing when it is not configured, the file type does not match, or the for
 It never fails the session: a formatter error is ignored (the Verify checks catch real problems).
 """
 
+import contextlib
 import json
 import os
 import shlex
@@ -37,10 +38,8 @@ def main() -> None:
     except ValueError:
         return
     cmd = [part.replace("{file}", str(target)) for part in shlex.split(fmt["run"])]
-    try:
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
         subprocess.run(cmd, cwd=project, capture_output=True, timeout=30, check=False)
-    except (OSError, subprocess.SubprocessError):
-        pass
 
 
 if __name__ == "__main__":

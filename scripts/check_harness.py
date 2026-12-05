@@ -3,13 +3,17 @@
 In a retrofit, files that already existed were written as `<file>.scaffold-proposed`; those are
 checked in place of the originals.
 
-Checks: no template markers left, SKILL.md frontmatter is valid YAML with name and description,
+Checks: no template markers left, agents and hooks are well formed (hook scripts compile and block or
+allow sample edits correctly, settings.json only points at hook scripts that exist), CLAUDE.md stays
+short, a full harness has its intent skill and files, SKILL.md frontmatter is valid YAML with name and description,
 .claude/settings.json is valid and pre-approves every verify command, and every command that
 /verify runs is also listed in CLAUDE.md.
 """
 
 import json
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -25,8 +29,11 @@ def resolve(rel: str) -> Path:
     return proposed if proposed.exists() else root / rel
 
 
+MAX_CLAUDE_MD_LINES = 150  # the playbook's rule: keep it under a page; stale lines cost context
+
 harness_files = [resolve("CLAUDE.md"), *root.glob(".claude/**/*"), *root.glob("docs/*.md"),
-                 *root.glob("specs/*.md"), *root.glob(".github/**/*.md")]
+                 *root.glob("specs/*.md"), *root.glob("intent/*.md"), resolve("REVIEW.md"),
+                 *root.glob(".github/**/*.md")]
 
 for f in (p for p in harness_files if p.is_file()):
     text = f.read_text(encoding="utf-8")
@@ -34,6 +41,53 @@ for f in (p for p in harness_files if p.is_file()):
         errors.append(f"{f}: template marker left")
 
 claude_md = resolve("CLAUDE.md").read_text(encoding="utf-8")
+if len(claude_md.splitlines()) > MAX_CLAUDE_MD_LINES:
+    errors.append(f"CLAUDE.md is {len(claude_md.splitlines())} lines; keep it under {MAX_CLAUDE_MD_LINES}")
+
+for agent in root.glob(".claude/agents/*.md"):
+    m = re.match(r"^---\n(.*?)\n---\n", agent.read_text(encoding="utf-8"), re.S)
+    meta = yaml.safe_load(m.group(1)) if m else None
+    if not isinstance(meta, dict):
+        errors.append(f"{agent}: missing frontmatter")
+        continue
+    for key in ("name", "description", "tools"):
+        if not isinstance(meta.get(key), str) or not meta[key]:
+            errors.append(f"{agent}: frontmatter needs a string {key!r}")
+    if meta.get("name") != agent.name.removesuffix(".md").removesuffix(".scaffold-proposed"):
+        errors.append(f"{agent}: name {meta.get('name')!r} does not match the file name")
+
+if (root / "intent").exists() and not (root / ".claude/skills/capture-intent/SKILL.md").exists():
+    errors.append("intent/ exists but .claude/skills/capture-intent/SKILL.md is missing")
+
+
+def run_hook(script: str, file_path: str) -> int:
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(root)}
+    payload = json.dumps({"tool_input": {"file_path": file_path}})
+    return subprocess.run([sys.executable, str(resolve(script)), ], input=payload, text=True,
+                          capture_output=True, env=env, cwd=root).returncode
+
+
+settings_path = resolve(".claude/settings.json")
+if settings_path.exists():
+    hooks = json.loads(settings_path.read_text(encoding="utf-8")).get("hooks", {})
+    for groups in hooks.values():
+        for group in groups:
+            for hook in group.get("hooks", []):
+                m = re.search(r"\$CLAUDE_PROJECT_DIR/(\S+?\.py)", hook.get("command", ""))
+                if m and not resolve(m.group(1)).exists():
+                    errors.append(f"settings.json hook points at a missing script: {m.group(1)}")
+if (root / ".claude/hooks/protect_paths.py").exists() or (root / ".claude/hooks/protect_paths.py.scaffold-proposed").exists():
+    for script in sorted(root.glob(".claude/hooks/*.py*")):
+        try:
+            compile(script.read_text(encoding="utf-8"), str(script), "exec")
+        except SyntaxError as exc:
+            errors.append(f"{script}: {exc}")
+    if run_hook(".claude/hooks/protect_paths.py", ".env") != 2:
+        errors.append("protect_paths hook does not block editing .env")
+    if run_hook(".claude/hooks/protect_paths.py", ".env.example") != 0:
+        errors.append("protect_paths hook blocks editing .env.example")
+    if run_hook(".claude/hooks/protect_paths.py", "README.md") != 0:
+        errors.append("protect_paths hook blocks an ordinary file")
 
 for skill in root.glob(".claude/skills/*/SKILL.md"):
     text = skill.read_text(encoding="utf-8")

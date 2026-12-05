@@ -273,7 +273,9 @@ def main(argv: list[str] | None = None) -> int:
         root = HARNESS_DIR / part
         for src in sorted(p for p in root.rglob("*") if p.is_file()):
             rel = src.relative_to(root).as_posix()
-            write(args.out, rel, render(src.read_text(encoding="utf-8"), values, tags, src), result)
+            text = src.read_text(encoding="utf-8")
+            # Python hooks are copied verbatim: render() would collapse the blank lines ruff format expects.
+            write(args.out, rel, text if src.suffix == ".py" else render(text, values, tags, src), result)
     if level_index >= 1:
         write(args.out, ".claude/settings.json", settings_json(data, args.out / ".claude/settings.json"), result)
         hook_config = {"formatFile": data.get("formatFile") or {}, "protected": data.get("protectedPaths") or []}
