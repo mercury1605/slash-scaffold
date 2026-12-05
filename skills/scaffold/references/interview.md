@@ -100,11 +100,13 @@ configured.") and ask:
 ## Wave 3 of 3: AI-native harness
 
 1. **Harness level** (header `AI harness`)
-   - "Standard (Recommended)": CLAUDE.md, `docs/architecture.md`, `.claude/settings.json` with
-     safe pre-approved commands, and the `/plan-feature` and `/verify` project skills.
+   - "Standard (Recommended)": CLAUDE.md, `docs/architecture.md`, `REVIEW.md`, `specs/`,
+     `.claude/settings.json` with safe pre-approved commands, guardrail hooks, a `verifier`
+     subagent, and the `/plan-feature` and `/verify` project skills.
    - "Minimal": just CLAUDE.md with commands, folder map and gotchas.
-   - "Full, spec-driven": Standard plus `specs/` with a spec template and module ownership rules,
-     so several people (or several Claude sessions) can work in parallel. Recommend for teams.
+   - "Full, spec-driven": Standard plus `intent/` and `/capture-intent`, so an idea becomes an
+     intent, then a spec, then code, all committed. Several people (or several Claude sessions)
+     can work in parallel. Recommend for teams.
 2. **Extras** (header `Extras`, `multiSelect: true`), only show options that apply:
    - "OpenAPI docs": interactive API docs page (FastAPI only, built in at `/docs`).
    - "Docker dev setup": Dockerfile and docker-compose.yml (forced on if Postgres was chosen).

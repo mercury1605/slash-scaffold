@@ -46,7 +46,7 @@ MODULAR_DIRS = {"modules", "features", "domains", "slices"}
 LAYERED_DIRS = {"controllers", "routes", "routers", "services", "repositories", "repository", "models", "handlers"}
 HARNESS_CANDIDATES = [
     "CLAUDE.md", "AGENTS.md", ".claude/settings.json", ".claude/settings.local.json", ".claude/commands",
-    ".claude/skills", "docs/architecture.md", "specs", ".github/workflows", ".github/pull_request_template.md",
+    ".claude/skills", ".claude/agents", ".claude/hooks", "docs/architecture.md", "specs", "intent", "REVIEW.md", ".github/workflows", ".github/pull_request_template.md",
     ".github/ISSUE_TEMPLATE", "CONTRIBUTING.md", ".cursorrules", ".github/copilot-instructions.md",
 ]
 VERIFY_ORDER = ["format-check", "lint", "typecheck", "test", "build"]

@@ -12,6 +12,10 @@ Request: $ARGUMENTS
 Do not edit any source file in this step. The output is a plan for the user to review.
 
 1. Read `CLAUDE.md` and `docs/architecture.md`.
+<!-- if:full -->
+   If the request points at a file in `intent/` (or an accepted intent clearly matches it), read it
+   too: the plan must answer its open questions and respect its constraints.
+<!-- endif -->
 <!-- if:slice -->
 2. Find the code the request touches. Use the `tasks` feature as the reference for structure,
    validation, errors and tests.
@@ -32,10 +36,13 @@ Do not edit any source file in this step. The output is a plan for the user to r
    - **Tests**: the tests to add (at least one happy path and one validation failure per endpoint).
    - **Risks and open questions**.
    - **Steps**: a numbered order of work, small enough that each step can be verified.
-<!-- if:full -->
 5. Save the plan as `specs/<YYYY-MM-DD>-<short-slug>.md` using `specs/_template.md`, with status
-   `draft`. Tell the user the path and ask them to review it.
+   `draft`.
+<!-- if:full -->
+   Set `intent:` in its header to the intent file it came from.
 <!-- endif -->
+   Tell the user the path and ask them to review it. While implementing, if the code has to depart
+   from the plan, update the spec in the same commit.
 <!-- if:team -->
 6. Check `docs/team.md`: list the owners of every {{UNIT_SINGULAR}} the plan touches, so the
    user knows who to involve.

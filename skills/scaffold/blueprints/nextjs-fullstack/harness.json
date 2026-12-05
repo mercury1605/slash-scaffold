@@ -33,19 +33,23 @@
   "verify": [
     {
       "name": "lint",
-      "run": "npm run lint"
+      "run": "npm run lint",
+      "healthy": "no errors or warnings"
     },
     {
       "name": "typecheck",
-      "run": "npm run typecheck"
+      "run": "npm run typecheck",
+      "healthy": "no output (exit 0)"
     },
     {
       "name": "test",
-      "run": "npm test"
+      "run": "npm test",
+      "healthy": "Tests N passed (N)"
     },
     {
       "name": "build",
-      "run": "npm run build"
+      "run": "npm run build",
+      "healthy": "Compiled successfully\", route list printed"
     }
   ],
   "allow": [

@@ -14,9 +14,12 @@ skill. It asks you a few multiple-choice questions, then:
    - *Minimal*: a `CLAUDE.md` with commands, a definition of done, architecture rules and stack
      gotchas.
    - *Standard*: plus `docs/architecture.md`, a `.claude/settings.json` that pre-approves only
-     the safe check commands, and two project skills: `/plan-feature` (plan before coding) and
-     `/verify` (run every check).
-   - *Full*: plus `specs/`, so plans become reviewable specs before any code is written.
+     the safe check commands, guardrail hooks (no edits to `.env` files or lockfiles, the edited
+     file is formatted), a `verifier` subagent that checks the work with a fresh context, a
+     `REVIEW.md` review policy, `specs/`, and two project skills: `/plan-feature` (plan before
+     coding, saved as a spec) and `/verify` (run every check).
+   - *Full*: plus `intent/` and `/capture-intent`, so an idea becomes an intent, then a spec, then
+     code, and every step is committed.
    - *Team kit* (any level): module ownership table, branch and PR rules, PR and issue templates.
 5. **Verifies everything**: install, lint, type check, build and tests must pass before
    `/scaffold` says it is done. If something still fails, it tells you exactly what.
@@ -30,7 +33,7 @@ ownership guide plus pull request and issue templates so a group can split the w
 <sub>A real headless run (answers passed as arguments); interactively, the same choices are
 clickable questions. Rendered from [`docs/demo/demo.json`](docs/demo/demo.json).</sub>
 
-> **Status: v0.1.1.** First release; see the
+> **Status: v0.2.0.** See the
 > [changelog](CHANGELOG.md) and the [roadmap](docs/roadmap.md).
 
 ## Install

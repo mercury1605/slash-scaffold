@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.2.0 - 2026-12-05
+
+Applies practices from Anthropic's AI-native SDLC playbook to the generated harness.
+
+- **Guardrail hooks** (standard and full): `.claude/hooks/protect_paths.py` blocks edits to `.env`
+  files and lockfiles (and any paths listed in `.claude/hooks/config.json`) and explains why;
+  `format_on_edit.py` formats the edited file (FastAPI blueprint: Ruff). An opt-in test guard,
+  `.claude/guard-tests.on`, blocks edits to test files during a bug fix. Hooks are merged into an
+  existing `.claude/settings.json` without duplicates; retrofit never overwrites anything.
+- **`verifier` subagent** (`.claude/agents/verifier.md`): fresh-context check that runs the checks and
+  the app and reports differences from the plan. It never fixes anything.
+- **`REVIEW.md`** review policy (bugs, security, compliance with the spec) and a PR template that
+  checks the spec, the verifier and `REVIEW.md`.
+- **intent -> spec chain**: `specs/` now ships at the standard level and `/plan-feature` always saves
+  the plan as a spec; the full level adds `intent/` and `/capture-intent`, and specs record their
+  `intent:`. Specs are updated when the code departs from them.
+- **CLAUDE.md**: healthy-output hints per check, "paste the output when done", a rule to record
+  repeated mistakes, a Guardrails section.
+- **Checks**: `scripts/check_harness.py` validates agents, hooks (including sample block/allow runs),
+  settings and the CLAUDE.md length; new offline tests in `tests/test_harness.py`.
+
 ## 0.1.1 - 2026-12-03
 
 - Greenfield runs now `git init -b main` and create the first commit (`chore: scaffold with slash-scaffold`)

@@ -1,6 +1,9 @@
 ---
 title: <short title>
 status: draft
+<!-- if:full -->
+intent: <intent/<date>-<slug>.md, or "none">
+<!-- endif -->
 owner: <name>
 date: <YYYY-MM-DD>
 ---
