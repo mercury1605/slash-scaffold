@@ -8,5 +8,6 @@
 | 3. AI-native SDLC layer | Harness templates + `harness.json` per blueprint, deterministic renderer, three levels (minimal, standard, full) plus team kit; `/verify` checked with a real Claude run (no permission prompts) and harness checks in the CI matrix | done |
 | 4. Retrofit and fallback | `inspect_project.py` (read-only detection of stack, real check commands, architecture guess), retrofit harness from the project's own commands with merged settings and no example-slice claims, validated fallback harness data, `write_lock.py`, offline tests in CI; checked with real `/scaffold` retrofit runs | done |
 | 5. CI and v0.1.0 | `scripts/e2e-scaffold.sh` and a weekly workflow running the real `/scaffold` skill headless (needs `ANTHROPIC_API_KEY`), demo GIF from a real run, changelog; the v0.1.0 tag is the maintainer's call | done, tag pending |
+| 6. v0.2.0 | Guardrail hooks, `verifier` subagent, `REVIEW.md`, intent -> spec chain, harness checks and tests (from the AI-native SDLC playbook) | done |
 
 Out of scope for v1: microservices, monorepos, authentication boilerplate, `/scaffold upgrade`.

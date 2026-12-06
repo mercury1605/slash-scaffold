@@ -9,7 +9,9 @@
 
 ## Checklist
 
-- [ ] Follows the architecture rules in `CLAUDE.md`
+- [ ] Follows the architecture rules in `CLAUDE.md` and matches the spec (if the code departed from it, the spec is updated)
+- [ ] Ran the `verifier` subagent for anything bigger than a small fix
+- [ ] Checked against `REVIEW.md` (bugs, security, compliance); at most a few nits left
 - [ ] Owners of the {{UNITS}} I touched are requested as reviewers (`docs/team.md`)
 - [ ] No secrets, `.env` files or debug leftovers
 - [ ] Docs updated if behaviour or setup changed
