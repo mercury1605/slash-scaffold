@@ -82,13 +82,35 @@ Then it shows a pre-flight summary of every command and file, and waits for you 
 
 ### Skip the questions
 
-Pass answers as `key=value` pairs, and `--yes` to skip the confirmation (useful in scripts and CI):
+Pass answers as `key=value` pairs, and `--yes` to skip the confirmation (useful in scripts and CI).
+`--yes` is only honoured when `stack` and `arch` are given; every other question then takes its
+recommended default and nothing is asked:
 
 ```
 /slash-scaffold:scaffold todo-api stack=fastapi arch=modular-monolith db=sqlite harness=standard --yes
 ```
 
 All keys are listed in [`skills/scaffold/references/interview.md`](skills/scaffold/references/interview.md).
+
+### What happens, step by step
+
+1. **Inspect (silent).** Reads the folder (read-only) to decide the mode: *greenfield* (empty),
+   *retrofit* (has code) or *already scaffolded* (has `scaffold.lock.json`; `/scaffold upgrade` does
+   not exist yet, so it offers retrofit for missing harness pieces or stops). It also checks
+   which tools you have (Node, Python, uv, Docker, git) so it never recommends something you
+   cannot run.
+2. **Interview.** Up to three clickable waves, skipping anything you already passed as arguments.
+3. **Pre-flight.** Shows every choice, the exact CLI commands and the files it will create (and,
+   in retrofit, the files that would become `*.scaffold-proposed`). Nothing is written until you
+   say Proceed.
+4. **Generate.** Native CLI, architecture, production overlay (only what you chose), golden slice,
+   harness, team kit and CI, copied from verified reference files rather than written from memory.
+5. **Verify.** Install, lint, type check, build and tests run in order. A failing step gets up to
+   3 fix attempts on the generated code; it may not skip tests, add `xfail` or lint-disable
+   comments, or loosen strictness. If it still fails, the report says so with the last output.
+6. **Lock file and first commit.** Writes `scaffold.lock.json`, then, on a new project whose Verify
+   passed, makes the first git commit.
+7. **Report.** One line with the result, how to run the app, what was created and next steps.
 
 ### Existing projects (retrofit)
 
@@ -122,6 +144,19 @@ On a new project the skill runs `git init -b main` and makes one first commit on
 passed, so you start from a clean, verified state. It never adds a remote or pushes, never touches
 an existing repository, and does nothing in retrofit mode. Pass `git=false` to skip it.
 
+## After scaffolding: the daily loop
+
+With the Standard or Full harness, the generated project gives you (and your teammates) a
+repeatable way to work with Claude Code:
+
+1. `/capture-intent` (Full only): turn a rough idea into an intent file.
+2. `/plan-feature`: Claude plans before coding and saves the plan as a spec in `specs/`.
+3. Implement, copying the `tasks` slice. Guardrail hooks block edits to `.env` files and
+   lockfiles and format each edited file.
+4. `/verify`: runs every check from `CLAUDE.md`; the `verifier` subagent re-checks with a fresh
+   context and reports differences from the spec.
+5. Open a PR; `REVIEW.md` and the PR template say what a reviewer should look for.
+
 ## Supported stacks (v1)
 
 | Stack | Architectures | Status |
@@ -142,7 +177,7 @@ Microservices and monorepos are deliberately out of scope for v1.
 | `claude plugin validate --strict` | manifests and skill are valid | every push and PR |
 | Blueprint matrix (12 combinations) | every stack × architecture × database builds, passes lint, type check, tests and a health smoke test, including the harness | PRs that touch blueprints, and nightly |
 | Harness and retrofit unit tests | 24 harness variants render cleanly; retrofit never overwrites; settings merge; lock file validates (Python 3.9 and 3.13) | every push and PR |
-| Real-Claude end-to-end | the actual `/scaffold` skill, run headless with `claude -p`, produces a project whose checks pass when re-run independently, and a retrofit leaves the user's files untouched | weekly and on demand (needs an `ANTHROPIC_API_KEY` secret) |
+| Real-Claude end-to-end | the actual `/scaffold` skill, run headless with `claude -p`, produces a project whose checks pass when re-run independently, and a retrofit leaves the user's files untouched | weekly and on demand; skipped until the repository has an `ANTHROPIC_API_KEY` secret |
 
 ## How it works
 
