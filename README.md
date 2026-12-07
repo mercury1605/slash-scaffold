@@ -156,6 +156,7 @@ generated earlier are left alone (even if you edited them), and files you delete
 The lock file records the upgrade, then your own checks run to confirm nothing broke. Raise the
 harness level with `--level full` or add the team kit with `--team`. Offline, you can also run
 `python3 skills/scaffold/scripts/upgrade_project.py <project> --dry-run`.
+See [docs/upgrading.md](docs/upgrading.md) for the full walkthrough.
 
 ### Git
 
@@ -195,8 +196,9 @@ Microservices and monorepos are deliberately out of scope for v1.
 | Check | What it proves | When |
 | --- | --- | --- |
 | `claude plugin validate --strict` | manifests and skill are valid | every push and PR |
-| Blueprint matrix (12 combinations) | every stack × architecture × database builds, passes lint, type check, tests and a health smoke test, including the harness | PRs that touch blueprints, and nightly |
+| Blueprint matrix (18 combinations) | every stack × architecture × database builds, passes lint, type check, tests and a health smoke test, including the harness | PRs that touch blueprints, and nightly |
 | Harness and retrofit unit tests | 24 harness variants render cleanly; retrofit never overwrites; settings merge; lock file validates (Python 3.9 and 3.13) | every push and PR |
+| Windows check | generated hooks and git metrics run on `windows-latest` (unit tests plus a harness check) | every push and PR |
 | Real-Claude end-to-end | the actual `/scaffold` skill, run headless with `claude -p`, produces a project whose checks pass when re-run independently, and a retrofit leaves the user's files untouched | weekly and on demand; skipped until the repository has an `ANTHROPIC_API_KEY` secret |
 
 ## How it works
@@ -206,7 +208,7 @@ skills/scaffold/
 ├── SKILL.md            # orchestrator: inspect → interview → pre-flight → generate → verify → lock file
 ├── references/         # interview script, retrofit rules, lock file format, fallback rules
 ├── harness/            # templates for CLAUDE.md, docs, .claude/, specs/, team kit
-├── scripts/            # inspect_project.py, render_harness.py, write_lock.py (stdlib only)
+├── scripts/            # inspect_project.py, render_harness.py, write_lock.py, upgrade_project.py (stdlib only)
 └── blueprints/         # <stack>.md instructions + <stack>/ verified reference files
 ```
 
