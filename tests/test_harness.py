@@ -219,7 +219,7 @@ class HarnessTests(unittest.TestCase):
         self.assertIn("Commits: 2", run(sys.executable, str(script)).stdout)
 
     def test_blueprints_have_healthy_hints_and_valid_optional_keys(self) -> None:
-        for blueprint in ("fastapi", "nextjs-fullstack"):
+        for blueprint in ("fastapi", "nextjs-fullstack", "nestjs-api"):
             data = json.loads((BLUEPRINTS / blueprint / "harness.json").read_text(encoding="utf-8"))
             self.assertTrue(all(step.get("healthy") for step in data["verify"]), blueprint)
         render(self.out, blueprint="nextjs-fullstack")

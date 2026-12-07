@@ -17,7 +17,7 @@ pre-flight table instead.
 | Key | Values | Question it answers |
 | --- | --- | --- |
 | `name` | kebab-case project name | Project name |
-| `stack` | a blueprint `id` (e.g. `nextjs-fullstack`, `fastapi`) or free text | Stack |
+| `stack` | a blueprint `id` (e.g. `nextjs-fullstack`, `fastapi`, `nestjs-api`) or free text | Stack |
 | `arch` | `modular-monolith`, `layered` | Architecture |
 | `team` | `solo`, `team` | Who is building |
 | `db` | `sqlite`, `postgres`, `none` | Database |

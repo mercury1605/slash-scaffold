@@ -23,6 +23,11 @@
   extend with `blockedCommands` in `.claude/hooks/config.json`.
   - **`claude --worktree`** documented in `docs/team.md` for parallel sessions.
   - **`/postmortem`** project skill and a `lessons/` folder for blameless post-mortems.
+- **NestJS API blueprint** (`nestjs-api`, stable): NestJS 12, Drizzle ORM, Zod, Vitest, oxlint and Prettier;
+  modular monolith and layered; SQLite, in-memory or PostgreSQL (PGlite in tests). Golden slice is
+  `/api/health` plus `tasks` CRUD with 8 tests. Included in the verify matrix (now 18 combinations).
+- `tests/test_blueprints.py`: every blueprint must have all seven sections, a matching
+  `harness.json`, full CI matrix coverage, and a `verified-with` date before it can be `stable`.
 
 ## 0.2.0 - 2026-12-05
 

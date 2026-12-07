@@ -27,6 +27,7 @@ jobs:
           - { mode: greenfield, stack: fastapi, architecture: layered }
           - { mode: greenfield, stack: nextjs-fullstack, architecture: modular-monolith }
           - { mode: greenfield, stack: nextjs-fullstack, architecture: layered }
+          - { mode: greenfield, stack: nestjs-api, architecture: modular-monolith }
           - { mode: retrofit, stack: nextjs-fullstack, architecture: layered }
     name: ${{ matrix.mode }} / ${{ matrix.stack }} / ${{ matrix.architecture }}
     env:

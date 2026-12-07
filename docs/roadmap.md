@@ -10,5 +10,6 @@
 | 5. CI and v0.1.0 | `scripts/e2e-scaffold.sh` and a weekly workflow running the real `/scaffold` skill headless (needs `ANTHROPIC_API_KEY`), demo GIF from a real run, changelog; the v0.1.0 tag is the maintainer's call | done, tag pending |
 | 6. v0.2.0 | Guardrail hooks, `verifier` subagent, `REVIEW.md`, intent -> spec chain, harness checks and tests (from the AI-native SDLC playbook) | done |
 | 7. v0.3.0 | `/scaffold upgrade`: bring projects scaffolded with 0.1.x up to the current harness from `scaffold.lock.json`, creating only missing files and proposing the rest (`upgrade_project.py`, offline tests) | in progress |
+| 8. Third blueprint | `nestjs-api` (NestJS 12, Drizzle, Zod, Vitest) with the same golden slice, added to the nightly verify matrix; blueprint consistency tests | done |
 
 Out of scope for now: microservices, monorepos, authentication boilerplate.

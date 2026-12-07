@@ -182,10 +182,11 @@ repeatable way to work with Claude Code:
 | --- | --- | --- |
 | Next.js full-stack: Next.js 16, Drizzle, Zod, Vitest, Tailwind | modular monolith, layered | stable |
 | FastAPI: Python 3.12+, uv, SQLModel, pytest, Ruff, mypy | modular monolith, layered | stable |
+| NestJS API: NestJS 12, Drizzle, Zod, Vitest | modular monolith, layered | stable |
 | Anything else | modular monolith, layered | experimental fallback |
 
 Every stable blueprint supports SQLite (default), in-memory, and PostgreSQL via Docker Compose.
-All 12 combinations are rendered and verified in CI on every blueprint change and nightly.
+All 18 combinations (3 stacks x 2 architectures x 3 databases) are rendered and verified in CI on every blueprint change and nightly.
 
 Microservices and monorepos are deliberately out of scope for v1.
 
