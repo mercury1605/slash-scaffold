@@ -152,6 +152,9 @@ def build_values(data: dict, arch_id: str, db: str, name: str, today: str) -> di
         "UNIT_SINGULAR_TITLE": unit.capitalize(),
         "UNIT_PATH_EXAMPLE": "/" + arch["unitList"][0]["paths"][0],
         "OWNERSHIP_TABLE": ownership_table(arch, unit.capitalize()),
+        "CODEOWNERS_LINES": "\n".join(
+            f"/{path.lstrip('/')} @github-username" for unit in arch["unitList"] for path in unit["paths"]
+        ),
         "TODAY": today,
     }
 
@@ -195,14 +198,28 @@ HOOKS = [
 ]
 
 
+TEAM_HOOKS = [("PreToolUse", "Bash", ".claude/hooks/block_deploy.py")]
+
+
 def hook_command(script: str) -> str:
-    return f'python3 "$CLAUDE_PROJECT_DIR/{script}"'
+    """Run a hook script with whichever Python launcher works.
+
+    Claude Code runs hook commands through a POSIX shell on every OS (Git Bash on Windows), where
+    `python3` is often missing or a Microsoft Store stub. Try python3, python, then py, using the
+    first one that really runs. When none does, the hook is skipped with a warning (exit 1 is not
+    a block) instead of breaking the session.
+    """
+    return (
+        'PY=$(for p in python3 python py; do "$p" -c "" >/dev/null 2>&1 && echo "$p" && break; done); '
+        f'if [ -n "$PY" ]; then "$PY" "$CLAUDE_PROJECT_DIR/{script}"; '
+        'else echo "slash-scaffold hook skipped: Python 3 not found" >&2; exit 1; fi'
+    )
 
 
-def merge_hooks(settings: dict) -> None:
+def merge_hooks(settings: dict, team: bool = False) -> None:
     """Add our hooks; a hook command that is already registered is not added twice."""
     events = settings.setdefault("hooks", {})
-    for event, matcher, script in HOOKS:
+    for event, matcher, script in HOOKS + (TEAM_HOOKS if team else []):
         command = hook_command(script)
         groups = events.setdefault(event, [])
         if any(h.get("command") == command for g in groups for h in g.get("hooks", [])):
@@ -210,7 +227,7 @@ def merge_hooks(settings: dict) -> None:
         groups.append({"matcher": matcher, "hooks": [{"type": "command", "command": command}]})
 
 
-def settings_json(data: dict, existing: Path | None = None) -> str:
+def settings_json(data: dict, existing: Path | None = None, team: bool = False) -> str:
     """New settings, or the existing file with our rules merged in (nothing of the user's is removed)."""
     verify_tools = [f"Bash({s['run']})" for s in data["verify"]]
     allow = verify_tools + data["allow"]
@@ -224,8 +241,14 @@ def settings_json(data: dict, existing: Path | None = None) -> str:
     permissions = settings.setdefault("permissions", {})
     permissions["allow"] = list(dict.fromkeys(permissions.get("allow", []) + allow))
     permissions["deny"] = list(dict.fromkeys(permissions.get("deny", []) + deny))
-    merge_hooks(settings)
+    merge_hooks(settings, team)
     return json.dumps(settings, indent=2) + "\n"
+
+
+def write_lf(path: Path, content: str) -> None:
+    """Write UTF-8 with LF endings on every OS (Path.write_text has no newline argument before 3.10)."""
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(content)
 
 
 def write(out: Path, rel: str, content: str, result: dict[str, list[str]]) -> None:
@@ -233,10 +256,10 @@ def write(out: Path, rel: str, content: str, result: dict[str, list[str]]) -> No
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.exists():
         proposed = target.with_name(target.name + ".scaffold-proposed")
-        proposed.write_text(content, encoding="utf-8")
-        result["proposed"].append(str(proposed.relative_to(out)))
+        write_lf(proposed, content)
+        result["proposed"].append(proposed.relative_to(out).as_posix())
     else:
-        target.write_text(content, encoding="utf-8")
+        write_lf(target, content)
         result["created"].append(rel)
 
 
@@ -273,11 +296,13 @@ def main(argv: list[str] | None = None) -> int:
         root = HARNESS_DIR / part
         for src in sorted(p for p in root.rglob("*") if p.is_file()):
             rel = src.relative_to(root).as_posix()
+            if part == "team" and level_index == 0 and rel.startswith(".claude/"):
+                continue  # hooks and skills need the standard harness (settings.json registers them)
             text = src.read_text(encoding="utf-8")
             # Python hooks are copied verbatim: render() would collapse the blank lines ruff format expects.
             write(args.out, rel, text if src.suffix == ".py" else render(text, values, tags, src), result)
     if level_index >= 1:
-        write(args.out, ".claude/settings.json", settings_json(data, args.out / ".claude/settings.json"), result)
+        write(args.out, ".claude/settings.json", settings_json(data, args.out / ".claude/settings.json", args.team), result)
         hook_config = {"formatFile": data.get("formatFile") or {}, "protected": data.get("protectedPaths") or []}
         write(args.out, ".claude/hooks/config.json", json.dumps(hook_config, indent=2) + "\n", result)
 

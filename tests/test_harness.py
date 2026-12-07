@@ -5,6 +5,7 @@ Run: python3 -m unittest discover -s tests -v
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -71,6 +72,53 @@ class HarnessTests(unittest.TestCase):
         for allowed in (".env.example", "app/main.py", "tests/test_x.py", "README.md"):
             self.assertEqual(run_hook(self.out, "protect_paths.py", allowed).returncode, 0, allowed)
 
+    def test_team_kit_adds_codeowners_lessons_postmortem_and_deploy_hook(self) -> None:
+        result = render(self.out, level="standard", team=True)
+        for expected in (".github/CODEOWNERS", "lessons/README.md", ".claude/skills/postmortem/SKILL.md",
+                         ".claude/hooks/block_deploy.py"):
+            self.assertIn(expected, result["created"])
+        codeowners = (self.out / ".github/CODEOWNERS").read_text(encoding="utf-8")
+        self.assertIn("@github-username", codeowners)
+        self.assertRegex(codeowners, r"(?m)^/\S+ @github-username$")
+        settings = json.loads((self.out / ".claude/settings.json").read_text(encoding="utf-8"))
+        commands = [h["command"] for g in settings["hooks"]["PreToolUse"] for h in g["hooks"]]
+        self.assertEqual(sum("block_deploy.py" in c for c in commands), 1)
+        team_doc = (self.out / "docs/team.md").read_text(encoding="utf-8")
+        self.assertIn("claude --worktree", team_doc)
+        self.assertIn("Require review from Code Owners", team_doc)
+        solo = Path(self._tmp.name) / "solo"
+        render(solo, level="standard")
+        self.assertFalse((solo / ".claude/hooks/block_deploy.py").exists())
+        self.assertNotIn("block_deploy", (solo / ".claude/settings.json").read_text(encoding="utf-8"))
+        minimal = Path(self._tmp.name) / "minimal"
+        files = render(minimal, level="minimal", team=True)["created"]
+        self.assertIn(".github/CODEOWNERS", files)
+        self.assertFalse(any(f.startswith(".claude/") for f in files))
+
+    def test_block_deploy_hook(self) -> None:
+        render(self.out, level="standard", team=True)
+        script = self.out / ".claude/hooks/block_deploy.py"
+
+        def run(command: str) -> int:
+            env = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.out)}
+            return subprocess.run([sys.executable, str(script)], input=json.dumps({"tool_input": {"command": command}}),
+                                  text=True, capture_output=True, env=env).returncode
+
+        for blocked in ("alembic upgrade head", "npx prisma migrate deploy", "vercel deploy --prod",
+                        "terraform apply -auto-approve", "uv run alembic upgrade head", "python manage.py migrate",
+                        "npm publish", "kubectl apply -f x.yaml"):
+            self.assertEqual(run(blocked), 2, blocked)
+        for allowed in ("npm test", "uv run pytest", "alembic revision --autogenerate -m x", "git status",
+                        "ruff check .", "alembic history"):
+            self.assertEqual(run(allowed), 0, allowed)
+        config = self.out / ".claude/hooks/config.json"
+        data = json.loads(config.read_text(encoding="utf-8"))
+        data["blockedCommands"] = [r"\bmake\s+ship\b"]
+        config.write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(run("make ship"), 2)
+        self.assertEqual(subprocess.run([sys.executable, str(script)], input="garbage", text=True,
+                                        capture_output=True).returncode, 0)
+
     def test_guard_tests_is_off_until_the_marker_file_exists(self) -> None:
         render(self.out)
         self.assertEqual(run_hook(self.out, "protect_paths.py", "tests/test_tasks_api.py").returncode, 0)
@@ -90,7 +138,8 @@ class HarnessTests(unittest.TestCase):
     def test_format_hook_runs_the_configured_command(self) -> None:
         render(self.out)
         marker = self.out / "formatted.txt"
-        config = {"formatFile": {"run": f"{sys.executable} -c \"import sys; open({str(marker)!r}, 'w').write(sys.argv[1])\" {{file}}",
+        python, marker_path = Path(sys.executable).as_posix(), marker.as_posix()  # shlex treats backslashes as escapes
+        config = {"formatFile": {"run": f"{python} -c \"import sys; open({marker_path!r}, 'w').write(sys.argv[1])\" {{file}}",
                                  "extensions": [".py"]}, "protected": []}
         (self.out / ".claude/hooks/config.json").write_text(json.dumps(config), encoding="utf-8")
         (self.out / "a.py").write_text("x=1\n", encoding="utf-8")
@@ -119,6 +168,55 @@ class HarnessTests(unittest.TestCase):
         render(self.out)
         again = json.loads((self.out / ".claude/settings.json.scaffold-proposed").read_text(encoding="utf-8"))
         self.assertEqual(again["hooks"], proposed["hooks"])
+
+    def test_hook_command_runs_through_a_posix_shell(self) -> None:
+        """Claude Code runs hook commands in sh (Git Bash on Windows): the launcher must find Python."""
+        shell = shutil.which("bash") or shutil.which("sh")
+        if not shell:
+            self.skipTest("no POSIX shell on this machine")
+        render(self.out)
+        settings = json.loads((self.out / ".claude/settings.json").read_text(encoding="utf-8"))
+        command = settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+        env = {**os.environ, "CLAUDE_PROJECT_DIR": self.out.as_posix()}
+        for file_path, expected in ((".env", 2), ("README.md", 0)):
+            result = subprocess.run([shell, "-c", command], input=json.dumps({"tool_input": {"file_path": file_path}}),
+                                    text=True, capture_output=True, env=env, cwd=self.out)
+            self.assertEqual(result.returncode, expected, (file_path, result.stderr))
+
+    def test_hook_matching_ignores_case_and_backslashes(self) -> None:
+        render(self.out)
+        cases = [".ENV", "Package-Lock.json"] + (["sub\\.env.local"] if os.name == "nt" else [])
+        for file_path in cases:
+            self.assertEqual(run_hook(self.out, "protect_paths.py", file_path).returncode, 2, file_path)
+
+    def test_rendered_files_use_lf_line_endings(self) -> None:
+        render(self.out)
+        for path in (self.out / ".claude").rglob("*"):
+            if path.is_file():
+                self.assertNotIn(b"\r\n", path.read_bytes(), str(path))
+
+    def test_git_metrics_script(self) -> None:
+        if not shutil.which("git"):
+            self.skipTest("git not installed")
+        render(self.out)
+        script = self.out / ".claude/scripts/git_metrics.py"
+        run = lambda *a: subprocess.run(a, cwd=self.out, capture_output=True, text=True, check=True)  # noqa: E731
+        empty = run(sys.executable, str(script))
+        self.assertIn("No git metrics", empty.stdout)
+        run("git", "init", "-q", "-b", "main")
+        run("git", "config", "user.name", "Test"); run("git", "config", "user.email", "t@example.com")  # noqa: E702
+        (self.out / "app.py").write_text("x = 1\n", encoding="utf-8")
+        (self.out / "test_app.py").write_text("assert True\n", encoding="utf-8")
+        run("git", "add", "app.py", "test_app.py")
+        run("git", "commit", "-q", "-m", "feat: add app", "-m", "Co-Authored-By: Claude <noreply@anthropic.com>")
+        (self.out / "app.py").write_text("x = 2\n", encoding="utf-8")
+        run("git", "commit", "-q", "-am", "quick change")
+        metrics = json.loads(run(sys.executable, str(script), "--json").stdout)
+        self.assertEqual(metrics["commits"], 2)
+        self.assertEqual(metrics["commits_touching_tests_pct"], 50.0)
+        self.assertEqual(metrics["claude_coauthored_pct"], 50.0)
+        self.assertEqual(metrics["conventional_subjects_pct"], 50.0)
+        self.assertIn("Commits: 2", run(sys.executable, str(script)).stdout)
 
     def test_blueprints_have_healthy_hints_and_valid_optional_keys(self) -> None:
         for blueprint in ("fastapi", "nextjs-fullstack", "nestjs-api"):

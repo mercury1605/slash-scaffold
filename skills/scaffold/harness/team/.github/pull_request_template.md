@@ -15,3 +15,4 @@
 - [ ] Owners of the {{UNITS}} I touched are requested as reviewers (`docs/team.md`)
 - [ ] No secrets, `.env` files or debug leftovers
 - [ ] Docs updated if behaviour or setup changed
+- [ ] No deploy or migration was run by Claude; migrations are reviewed and run by a person

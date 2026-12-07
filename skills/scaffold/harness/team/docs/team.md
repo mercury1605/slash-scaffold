@@ -9,8 +9,21 @@ keeps its tests green. Add a row when you create a new {{UNIT_SINGULAR}}.
 
 {{OWNERSHIP_TABLE}}
 
-Optional: turn this table into a `.github/CODEOWNERS` file so GitHub requests reviews
-automatically, for example `{{UNIT_PATH_EXAMPLE}} @github-username`.
+`.github/CODEOWNERS` already lists these paths. Replace each `@github-username` with the real
+owner so GitHub requests their review automatically (for example `{{UNIT_PATH_EXAMPLE}} @github-username`),
+and keep the file and this table in sync.
+
+### Protect `main` (once, in GitHub)
+
+A CODEOWNERS file only asks for reviews; branch protection makes them mandatory. In the repository,
+go to Settings, Branches, Add branch ruleset (or classic rule) for `main` and turn on:
+
+- Require a pull request before merging, with at least 1 approval.
+- Require review from Code Owners.
+- Require status checks to pass (pick the CI job) and require branches to be up to date.
+- Block force pushes and branch deletion.
+
+This also keeps Claude honest: anything it writes reaches `main` only as a reviewed pull request.
 
 ## Branches and commits
 
@@ -29,8 +42,21 @@ automatically, for example `{{UNIT_PATH_EXAMPLE}} @github-username`.
 
 ## Working in parallel with Claude Code
 
-- Each person works on their own branch. To run several Claude sessions on one machine, use a
-  separate git worktree per branch: `git worktree add ../{{PROJECT_NAME}}-<name> -b feat/<name>`.
+- Each person works on their own branch. To run several Claude sessions on one machine, give each
+  its own worktree: `claude --worktree feat-<name>` creates a separate checkout on its own branch
+  and starts Claude in it, so sessions cannot overwrite each other's files. Plain git works too:
+  `git worktree add ../{{PROJECT_NAME}}-<name> -b feat/<name>`. Remove it when the PR is merged:
+  `git worktree remove ../{{PROJECT_NAME}}-<name>`.
 - Agree on shared pieces first (database schema, shared helpers, API contracts) and change them
   in their own small PR, because everyone depends on them.
 - Claude follows `CLAUDE.md` for everyone, so team-wide rules belong there, not in personal prompts.
+
+## Safety rails and lessons
+
+- `.claude/hooks/block_deploy.py` stops Claude from running deploy, publish and database
+  migration commands (for example `vercel deploy`, `alembic upgrade`, `prisma migrate deploy`,
+  `terraform apply`). Claude prepares the change and tells you the command; a person runs it after
+  review. Add your own patterns under `"blockedCommands"` in `.claude/hooks/config.json`.
+- When something breaks and is fixed, run `/postmortem <what happened>`. It writes a blameless
+  note to `lessons/`; review and commit it like any other change. Claude reads `lessons/` when it
+  investigates, so the team does not repeat the same mistake.

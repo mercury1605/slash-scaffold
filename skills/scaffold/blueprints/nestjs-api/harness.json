@@ -172,5 +172,11 @@
       ],
       "diagram": "flowchart TD\n  client([Client]) --> controllers\n  controllers --> services --> repositories --> db[(src/db: Drizzle)]"
     }
+  },
+  "formatFile": {
+    "run": "npx prettier --write {file}",
+    "extensions": [
+      ".ts"
+    ]
   }
 }
