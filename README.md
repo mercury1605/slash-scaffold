@@ -16,8 +16,9 @@ skill. It asks you a few multiple-choice questions, then:
    - *Standard*: plus `docs/architecture.md`, a `.claude/settings.json` that pre-approves only
      the safe check commands, guardrail hooks (no edits to `.env` files or lockfiles, the edited
      file is formatted), a `verifier` subagent that checks the work with a fresh context, a
-     `REVIEW.md` review policy, `specs/`, and two project skills: `/plan-feature` (plan before
-     coding, saved as a spec) and `/verify` (run every check).
+     `REVIEW.md` review policy, `specs/`, and three project skills: `/plan-feature` (plan before
+     coding, saved as a spec), `/verify` (run every check) and `/metrics` (commit rhythm, size,
+     test coverage of changes and Claude co-authoring, read from git). Hooks work on Windows too.
    - *Full*: plus `intent/` and `/capture-intent`, so an idea becomes an intent, then a spec, then
      code, and every step is committed.
    - *Team kit* (any level): module ownership table, branch and PR rules, PR and issue templates.
