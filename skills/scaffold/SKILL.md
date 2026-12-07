@@ -201,8 +201,12 @@ list to show progress if it is available.
    after you have verified the commands, then render it the same way with `--harness-file`.
    The renderer rejects incomplete data with a list of what is missing; fix and re-run.
 6. **Team kit** (`--team`, when the user is a team or picked it as an extra): `docs/team.md`
-   (ownership table per module or layer, branches, PR flow, parallel work with git worktrees),
-   `.github/pull_request_template.md` and issue templates.
+   (ownership table per module or layer, branches, PR flow, branch-protection steps, parallel work
+   with `claude --worktree`), `.github/CODEOWNERS` (placeholders to replace with real GitHub
+   logins), `.github/pull_request_template.md` and issue templates. With the standard or full
+   harness it also adds the `block_deploy.py` hook (blocks deploy and migration commands), the
+   `/postmortem` skill and a `lessons/` folder. In the report, tell the user to fill in the
+   CODEOWNERS logins and enable branch protection on `main`.
 7. **CI** (quality = standard + GitHub Actions): the blueprint's `ci/` folder.
 
 Every generated file must be consistent with the others: the commands in `CLAUDE.md`, in

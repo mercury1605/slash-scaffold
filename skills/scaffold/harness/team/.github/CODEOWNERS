@@ -1,0 +1,11 @@
+# Code owners: GitHub requests a review from these people automatically.
+# Replace every @github-username with a real login or team, then keep this file in sync with
+# the ownership table in docs/team.md. The last matching line wins.
+# To make the reviews mandatory, turn on branch protection (see docs/team.md).
+
+{{CODEOWNERS_LINES}}
+
+# Rules for Claude and the safety hooks: change them only with the whole team's review.
+/CLAUDE.md @github-username
+/.claude/ @github-username
+/.github/ @github-username

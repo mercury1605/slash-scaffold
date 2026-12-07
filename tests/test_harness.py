@@ -72,6 +72,53 @@ class HarnessTests(unittest.TestCase):
         for allowed in (".env.example", "app/main.py", "tests/test_x.py", "README.md"):
             self.assertEqual(run_hook(self.out, "protect_paths.py", allowed).returncode, 0, allowed)
 
+    def test_team_kit_adds_codeowners_lessons_postmortem_and_deploy_hook(self) -> None:
+        result = render(self.out, level="standard", team=True)
+        for expected in (".github/CODEOWNERS", "lessons/README.md", ".claude/skills/postmortem/SKILL.md",
+                         ".claude/hooks/block_deploy.py"):
+            self.assertIn(expected, result["created"])
+        codeowners = (self.out / ".github/CODEOWNERS").read_text(encoding="utf-8")
+        self.assertIn("@github-username", codeowners)
+        self.assertRegex(codeowners, r"(?m)^/\S+ @github-username$")
+        settings = json.loads((self.out / ".claude/settings.json").read_text(encoding="utf-8"))
+        commands = [h["command"] for g in settings["hooks"]["PreToolUse"] for h in g["hooks"]]
+        self.assertEqual(sum("block_deploy.py" in c for c in commands), 1)
+        team_doc = (self.out / "docs/team.md").read_text(encoding="utf-8")
+        self.assertIn("claude --worktree", team_doc)
+        self.assertIn("Require review from Code Owners", team_doc)
+        solo = Path(self._tmp.name) / "solo"
+        render(solo, level="standard")
+        self.assertFalse((solo / ".claude/hooks/block_deploy.py").exists())
+        self.assertNotIn("block_deploy", (solo / ".claude/settings.json").read_text(encoding="utf-8"))
+        minimal = Path(self._tmp.name) / "minimal"
+        files = render(minimal, level="minimal", team=True)["created"]
+        self.assertIn(".github/CODEOWNERS", files)
+        self.assertFalse(any(f.startswith(".claude/") for f in files))
+
+    def test_block_deploy_hook(self) -> None:
+        render(self.out, level="standard", team=True)
+        script = self.out / ".claude/hooks/block_deploy.py"
+
+        def run(command: str) -> int:
+            env = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.out)}
+            return subprocess.run([sys.executable, str(script)], input=json.dumps({"tool_input": {"command": command}}),
+                                  text=True, capture_output=True, env=env).returncode
+
+        for blocked in ("alembic upgrade head", "npx prisma migrate deploy", "vercel deploy --prod",
+                        "terraform apply -auto-approve", "uv run alembic upgrade head", "python manage.py migrate",
+                        "npm publish", "kubectl apply -f x.yaml"):
+            self.assertEqual(run(blocked), 2, blocked)
+        for allowed in ("npm test", "uv run pytest", "alembic revision --autogenerate -m x", "git status",
+                        "ruff check .", "alembic history"):
+            self.assertEqual(run(allowed), 0, allowed)
+        config = self.out / ".claude/hooks/config.json"
+        data = json.loads(config.read_text(encoding="utf-8"))
+        data["blockedCommands"] = [r"\bmake\s+ship\b"]
+        config.write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(run("make ship"), 2)
+        self.assertEqual(subprocess.run([sys.executable, str(script)], input="garbage", text=True,
+                                        capture_output=True).returncode, 0)
+
     def test_guard_tests_is_off_until_the_marker_file_exists(self) -> None:
         render(self.out)
         self.assertEqual(run_hook(self.out, "protect_paths.py", "tests/test_tasks_api.py").returncode, 0)

@@ -107,7 +107,7 @@ def modernize_hook_commands(settings: dict, render_harness) -> None:
                     hook["command"] = legacy[hook["command"]]
 
 
-def merged_settings(project: Path, rendered: Path) -> str | None:
+def merged_settings(project: Path, rendered: Path, team: bool = False) -> str | None:
     """The user's settings.json with our rules and hooks merged in, or None when nothing would change."""
     existing = project / ".claude/settings.json"
     fresh = json.loads(rendered.read_text(encoding="utf-8"))
@@ -123,7 +123,7 @@ def merged_settings(project: Path, rendered: Path) -> str | None:
         perms[key] = list(dict.fromkeys(perms.get(key, []) + fresh.get("permissions", {}).get(key, [])))
     render_harness = load_module("render_harness")
     modernize_hook_commands(merged, render_harness)
-    render_harness.merge_hooks(merged)
+    render_harness.merge_hooks(merged, team)
     if merged == current:
         return ""
     return json.dumps(merged, indent=2) + "\n"
@@ -142,7 +142,7 @@ def upgrade(project: Path, level: str | None, team: bool, dry_run: bool, today: 
             target = project / rel
             content = src.read_text(encoding="utf-8")
             if rel == ".claude/settings.json" and target.exists():
-                merged = merged_settings(project, src)
+                merged = merged_settings(project, src, params["team"])
                 pending = target.with_name(target.name + ".scaffold-proposed")
                 if merged and pending.exists() and pending.read_text(encoding="utf-8") == merged:
                     result["kept"].append(rel + ".scaffold-proposed")  # same proposal still waiting for review

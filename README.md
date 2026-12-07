@@ -21,7 +21,7 @@ skill. It asks you a few multiple-choice questions, then:
      test coverage of changes and Claude co-authoring, read from git). Hooks work on Windows too.
    - *Full*: plus `intent/` and `/capture-intent`, so an idea becomes an intent, then a spec, then
      code, and every step is committed.
-   - *Team kit* (any level): module ownership table, branch and PR rules, PR and issue templates.
+   - *Team kit* (any level): module ownership table and CODEOWNERS, branch protection and PR rules, PR and issue templates; with the standard or full harness also a hook that blocks deploy/migration commands, `/postmortem` and `lessons/`.
 5. **Verifies everything**: install, lint, type check, build and tests must pass before
    `/scaffold` says it is done. If something still fails, it tells you exactly what.
 

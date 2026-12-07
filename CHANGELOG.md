@@ -15,6 +15,14 @@
   become `*.scaffold-proposed` (settings are merged, and the old `python3` hook commands are swapped for the new launcher-picking ones), files from earlier runs are left alone and
   deleted ones stay deleted. The lock gains an `upgrades` history. Offline tests in
   `tests/test_upgrade.py`; the logic is `skills/scaffold/scripts/upgrade_project.py`.
+- **Team kit safety** (guide stages 5 and 6):
+  - **`.github/CODEOWNERS`** generated from the ownership table, plus branch-protection steps in
+  `docs/team.md` that make code-owner review mandatory.
+  - **`block_deploy.py` hook** (team + standard or full): blocks deploy, publish and database
+  migration commands (Vercel, Fly, kubectl, terraform, alembic, prisma, manage.py migrate, ...);
+  extend with `blockedCommands` in `.claude/hooks/config.json`.
+  - **`claude --worktree`** documented in `docs/team.md` for parallel sessions.
+  - **`/postmortem`** project skill and a `lessons/` folder for blameless post-mortems.
 
 ## 0.2.0 - 2026-12-05
 
