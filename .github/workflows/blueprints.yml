@@ -39,7 +39,7 @@ jobs:
       - name: Render and check all harness variants
         run: |
           set -euo pipefail
-          for stack in fastapi nextjs-fullstack; do
+          for stack in fastapi nextjs-fullstack nestjs-api; do
             for arch in modular-monolith layered; do
               for level in minimal standard full; do
                 for team in "" "--team"; do
@@ -70,7 +70,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stack: [fastapi, nextjs-fullstack]
+        stack: [fastapi, nextjs-fullstack, nestjs-api]
         architecture: [modular-monolith, layered]
         database: [sqlite, none, postgres]
     name: ${{ matrix.stack }} / ${{ matrix.architecture }} / ${{ matrix.database }}

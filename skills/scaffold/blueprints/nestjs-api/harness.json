@@ -1,0 +1,176 @@
+{
+  "stackName": "NestJS 12 API (TypeScript, Express, Drizzle ORM, Vitest)",
+  "devUrl": "http://localhost:3000",
+  "healthPath": "/api/health",
+  "extraUrls": {},
+  "commands": [
+    {
+      "name": "install",
+      "run": "npm install",
+      "purpose": "Install dependencies"
+    },
+    {
+      "name": "dev",
+      "run": "npm run start:dev",
+      "purpose": "Start the dev server with reload"
+    },
+    {
+      "name": "format",
+      "run": "npm run format",
+      "purpose": "Format all files with Prettier"
+    },
+    {
+      "name": "test-watch",
+      "run": "npx vitest",
+      "purpose": "Run tests in watch mode"
+    },
+    {
+      "name": "db-generate",
+      "run": "npm run db:generate",
+      "purpose": "Create a migration after changing src/db/schema.ts"
+    },
+    {
+      "name": "add-dependency",
+      "run": "npm install <package>",
+      "purpose": "Add a dependency (use -D for dev tools)"
+    }
+  ],
+  "verify": [
+    {
+      "name": "format-check",
+      "run": "npm run format:check",
+      "healthy": "All matched files use Prettier code style"
+    },
+    {
+      "name": "lint",
+      "run": "npm run lint",
+      "healthy": "no errors or warnings"
+    },
+    {
+      "name": "typecheck",
+      "run": "npm run typecheck",
+      "healthy": "no output (exit 0)"
+    },
+    {
+      "name": "test",
+      "run": "npm test",
+      "healthy": "Tests N passed (N)"
+    },
+    {
+      "name": "build",
+      "run": "npm run build",
+      "healthy": "no output (exit 0), dist/ created"
+    }
+  ],
+  "allow": [
+    "Bash(npm run lint)",
+    "Bash(npm run lint *)",
+    "Bash(npm run format)",
+    "Bash(npm run format:check)",
+    "Bash(npm run typecheck)",
+    "Bash(npm test)",
+    "Bash(npm test *)",
+    "Bash(npx vitest *)",
+    "Bash(npm run build)",
+    "Bash(npm run db:generate)",
+    "Bash(npm install)",
+    "Bash(git status)",
+    "Bash(git diff *)",
+    "Bash(git log *)"
+  ],
+  "deny": [
+    "Bash(npm publish *)",
+    "Bash(npx drizzle-kit push*)",
+    "Bash(docker compose down -v*)"
+  ],
+  "secretFiles": [
+    ".env",
+    ".env.*"
+  ],
+  "database": {
+    "sqlite": "SQLite file `dev.db` via libSQL (created on first start). Change with `DATABASE_URL`.",
+    "none": "In-memory SQLite: data is lost on restart. Set `DATABASE_URL` to a file or Postgres URL to persist it.",
+    "postgres": "PostgreSQL 17 in Docker: `docker compose up -d --wait db`. Tests use PGlite (in-process Postgres) and need no Docker."
+  },
+  "schemaChange": "Edit `src/db/schema.ts`, run `npm run db:generate`, and commit the new SQL in `drizzle/`. Migrations are applied automatically when the app starts. Never use `drizzle-kit push`.",
+  "testing": "Vitest, files named `*.spec.ts` next to the code. Unit tests call services with a fake `TaskStore`; API tests build the real app with `Test.createTestingModule({ imports: [AppModule] })`, call `configureApp(app)` and use supertest on a fresh in-memory database (see `vitest.setup.ts`). Every endpoint needs a happy-path test and a validation-failure test.",
+  "gotchas": [
+    "The project is ESM: relative imports end in `.js` (`import { X } from './x.js'`, even for `.ts` files), `__dirname` does not exist (use `import.meta.dirname`), and mocks are `vi.fn()`, not `jest.fn()`.",
+    "Nest dependency injection reads constructor types at runtime: import injected classes as values, never with `import type`, and use `@Inject(TOKEN)` for tokens such as `DB`.",
+    "Register every controller and provider in a module, and import that module (a missing provider fails at startup with `Nest can't resolve dependencies`). Services depend on the abstract `TaskStore`, not on Drizzle.",
+    "Validate every body with `@Body(new ZodPipe(schema))`; throw `NotFoundError` or `ValidationError` from `shared/http/problem.ts`. The global `ProblemDetailsFilter` turns all errors into RFC 9457 Problem Details.",
+    "Tests and `main.ts` must both call `configureApp(app)` (global `/api` prefix and error filter), or the tests no longer exercise the real app.",
+    "`.npmrc` sets `legacy-peer-deps=true` as a workaround for an npm 10 crash; remove it only after moving to npm 11 or newer."
+  ],
+  "architectures": {
+    "modular-monolith": {
+      "name": "Modular monolith",
+      "tree": "src/\n├── main.ts, app.module.ts, app.setup.ts   # bootstrap, root module, shared app config\n├── db/                         # schema.ts (all tables), client.ts, database.module.ts (DB token)\n├── shared/http/                # problem.ts (errors + filter), zod.pipe.ts, parse-id.pipe.ts\n└── modules/\n    ├── health/                 # controller, module, spec\n    └── tasks/\n        ├── tasks.module.ts     # wires the module\n        ├── tasks.controller.ts # HTTP endpoints\n        ├── tasks.service.ts    # business rules\n        ├── tasks.repository.ts # TaskStore (abstract) + Drizzle implementation\n        ├── tasks.validation.ts # Zod request schemas\n        └── *.spec.ts",
+      "rules": [
+        "Inside a module: `controller → service → repository → db`.",
+        "A module imports another module only through that module's `*.module.ts` and exported service, never its repository or validation.",
+        "`shared/` and `db/` never import from `modules/`."
+      ],
+      "addFeature": "Add the table to `src/db/schema.ts` and run `npm run db:generate`; copy `src/modules/tasks/` to `src/modules/<feature>/` and rename; import the new module in `src/app.module.ts`; keep specs next to the code.",
+      "units": "modules",
+      "unitList": [
+        {
+          "name": "health",
+          "paths": [
+            "src/modules/health/"
+          ]
+        },
+        {
+          "name": "tasks",
+          "paths": [
+            "src/modules/tasks/"
+          ]
+        },
+        {
+          "name": "shared + db",
+          "paths": [
+            "src/shared/",
+            "src/db/",
+            "drizzle/"
+          ]
+        }
+      ],
+      "diagram": "flowchart LR\n  client([Client]) --> app[AppModule]\n  app --> tasks\n  app --> health[modules/health]\n  subgraph tasks[modules/tasks]\n    controller --> service --> repository\n  end\n  repository --> db[(src/db: Drizzle)]\n  health --> db"
+    },
+    "layered": {
+      "name": "Layered",
+      "tree": "src/\n├── main.ts, app.module.ts, app.setup.ts   # bootstrap, root module (lists every provider), app config\n├── controllers/                # HTTP endpoints (+ specs)\n├── services/                   # business rules (+ unit tests)\n├── repositories/               # TaskStore (abstract) + Drizzle implementation\n├── validation/                 # Zod request schemas\n├── shared/http/                # problem.ts, zod.pipe.ts, parse-id.pipe.ts\n└── db/                         # schema.ts, client.ts, database.module.ts",
+      "rules": [
+        "`controllers → services → repositories → db`.",
+        "Lower layers never import upper layers; controllers never import repositories or `db`.",
+        "All controllers and providers are registered in `app.module.ts`."
+      ],
+      "addFeature": "Add the table to `src/db/schema.ts` and run `npm run db:generate`; add one file per layer (`validation/`, `repositories/`, `services/`, `controllers/`), register them in `src/app.module.ts`, and add specs.",
+      "units": "layers",
+      "unitList": [
+        {
+          "name": "controllers",
+          "paths": [
+            "src/controllers/"
+          ]
+        },
+        {
+          "name": "services",
+          "paths": [
+            "src/services/",
+            "src/validation/"
+          ]
+        },
+        {
+          "name": "data",
+          "paths": [
+            "src/repositories/",
+            "src/db/",
+            "drizzle/"
+          ]
+        }
+      ],
+      "diagram": "flowchart TD\n  client([Client]) --> controllers\n  controllers --> services --> repositories --> db[(src/db: Drizzle)]"
+    }
+  }
+}
