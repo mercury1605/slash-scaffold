@@ -30,6 +30,29 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m unittest discover -s tests -v
 
+  windows:
+    # The generated hooks and git metrics must work on Windows (hook commands run in Git Bash there).
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v6
+      - run: python -m unittest discover -s tests -v
+      - name: Render and check the harness, then run the hooks through bash
+        run: |
+          set -euo pipefail
+          for stack in fastapi nextjs-fullstack; do
+            out="$RUNNER_TEMP/win/$stack"
+            python skills/scaffold/scripts/render_harness.py --blueprint-dir "skills/scaffold/blueprints/$stack" \
+              --arch layered --level full --team --name demo --out "$out" > /dev/null
+            uv run -q --no-project --with pyyaml python scripts/check_harness.py "$out"
+          done
+
   harness:
     # Every harness level, with and without the team kit, for every stack and architecture.
     runs-on: ubuntu-latest
