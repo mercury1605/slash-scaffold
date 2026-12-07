@@ -1,0 +1,161 @@
+"""Offline tests for `/scaffold upgrade` (upgrade_project.py). Standard library only.
+
+Run: python3 -m unittest discover -s tests -v
+"""
+
+import hashlib
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = ROOT / "skills/scaffold/scripts"
+BLUEPRINT = ROOT / "skills/scaffold/blueprints/fastapi"
+NEW_IN_020 = [".claude/hooks/protect_paths.py", ".claude/hooks/format_on_edit.py", ".claude/hooks/config.json",
+              ".claude/agents/verifier.md", "REVIEW.md", "specs/README.md", "specs/_template.md"]
+
+
+def snapshot(base: Path) -> dict:
+    return {p.relative_to(base).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(base.rglob("*")) if p.is_file()}
+
+
+def upgrade(project: Path, *args: str) -> dict:
+    out = subprocess.run([sys.executable, str(SCRIPTS / "upgrade_project.py"), str(project), *args],
+                         capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)
+
+
+def make_old_project(base: Path, level: str = "standard") -> Path:
+    """A project as 0.1.x left it: today's harness minus the 0.2.0 additions, hook-less settings."""
+    subprocess.run([sys.executable, str(SCRIPTS / "render_harness.py"), "--blueprint-dir", str(BLUEPRINT),
+                    "--arch", "layered", "--db", "sqlite", "--level", level, "--name", "demo", "--out", str(base)],
+                   check=True, capture_output=True, text=True)
+    for rel in NEW_IN_020:
+        (base / rel).unlink(missing_ok=True)
+    settings = json.loads((base / ".claude/settings.json").read_text(encoding="utf-8"))
+    settings.pop("hooks")
+    (base / ".claude/settings.json").write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+    created = [rel for rel in snapshot(base)]
+    lock = {"lockVersion": 1, "generator": {"name": "slash-scaffold", "version": "0.1.1"},
+            "generatedAt": "2026-12-03T00:00:00Z", "mode": "greenfield", "project": {"name": "demo"},
+            "blueprint": {"id": "fastapi", "version": "1", "status": "stable", "source": "blueprint"},
+            "choices": {"stack": "fastapi", "architecture": "layered", "team": "solo", "database": "sqlite",
+                        "harness": level, "extras": []},
+            "files": {"created": created, "proposed": []}}
+    (base / "scaffold.lock.json").write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
+    return base
+
+
+class UpgradeTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.project = make_old_project(Path(self._tmp.name) / "demo")
+
+    def test_adds_missing_files_and_never_touches_existing_ones(self) -> None:
+        (self.project / "CLAUDE.md").write_text("my own notes\n", encoding="utf-8")
+        before = snapshot(self.project)
+        result = upgrade(self.project)
+        for rel in NEW_IN_020:
+            self.assertIn(rel, result["created"])
+            self.assertTrue((self.project / rel).exists())
+        after = snapshot(self.project)
+        for rel, digest in before.items():
+            if rel not in ("scaffold.lock.json", ".claude/settings.json.scaffold-proposed"):
+                self.assertEqual(after[rel], digest, f"{rel} changed")
+        self.assertEqual((self.project / "CLAUDE.md").read_text(encoding="utf-8"), "my own notes\n")
+        self.assertFalse((self.project / "CLAUDE.md.scaffold-proposed").exists())
+
+    def test_settings_become_a_merged_proposal(self) -> None:
+        settings = self.project / ".claude/settings.json"
+        data = json.loads(settings.read_text(encoding="utf-8"))
+        data["permissions"]["allow"].append("Bash(make mine)")
+        settings.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        original = settings.read_text(encoding="utf-8")
+        result = upgrade(self.project)
+        self.assertIn(".claude/settings.json.scaffold-proposed", result["proposed"])
+        self.assertEqual(settings.read_text(encoding="utf-8"), original)
+        proposal = json.loads((self.project / ".claude/settings.json.scaffold-proposed").read_text(encoding="utf-8"))
+        self.assertIn("Bash(make mine)", proposal["permissions"]["allow"])
+        self.assertIn("PreToolUse", proposal["hooks"])
+
+    def test_old_python3_hook_commands_are_replaced_not_duplicated(self) -> None:
+        settings = self.project / ".claude/settings.json"
+        data = json.loads(settings.read_text(encoding="utf-8"))
+        data["hooks"] = {"PreToolUse": [{"matcher": "Edit|Write|MultiEdit", "hooks": [
+            {"type": "command", "command": 'python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/protect_paths.py"'},
+            {"type": "command", "command": "echo mine"}]}]}
+        settings.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        result = upgrade(self.project)
+        self.assertIn(".claude/settings.json.scaffold-proposed", result["proposed"])
+        proposal = json.loads((self.project / ".claude/settings.json.scaffold-proposed").read_text(encoding="utf-8"))
+        commands = [h["command"] for g in proposal["hooks"]["PreToolUse"] for h in g["hooks"]]
+        self.assertEqual(len([c for c in commands if "protect_paths.py" in c]), 1)
+        self.assertFalse(any(c.startswith('python3 "$CLAUDE_PROJECT_DIR') for c in commands))
+        self.assertIn("echo mine", commands)
+
+    def test_user_file_that_is_not_in_the_lock_becomes_a_proposal(self) -> None:
+        (self.project / "REVIEW.md").write_text("our review rules\n", encoding="utf-8")
+        result = upgrade(self.project)
+        self.assertIn("REVIEW.md.scaffold-proposed", result["proposed"])
+        self.assertEqual((self.project / "REVIEW.md").read_text(encoding="utf-8"), "our review rules\n")
+
+    def test_deleted_files_from_the_lock_are_respected(self) -> None:
+        (self.project / "docs/architecture.md").unlink()
+        result = upgrade(self.project)
+        self.assertIn("docs/architecture.md", result["skipped"])
+        self.assertFalse((self.project / "docs/architecture.md").exists())
+
+    def test_lock_is_updated_and_second_run_is_a_no_op(self) -> None:
+        upgrade(self.project)
+        lock = json.loads((self.project / "scaffold.lock.json").read_text(encoding="utf-8"))
+        plugin = json.loads((ROOT / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(lock["generator"]["version"], plugin["version"])
+        self.assertEqual(lock["upgrades"][0]["from"], "0.1.1")
+        for rel in NEW_IN_020:
+            self.assertIn(rel, lock["files"]["created"])
+        again = upgrade(self.project)
+        self.assertEqual((again["created"], again["proposed"]), ([], []))
+
+    def test_dry_run_changes_nothing(self) -> None:
+        before = snapshot(self.project)
+        result = upgrade(self.project, "--dry-run")
+        self.assertTrue(result["dryRun"])
+        self.assertIn("REVIEW.md", result["created"])
+        self.assertEqual(snapshot(self.project), before)
+
+    def test_level_and_team_can_be_raised(self) -> None:
+        result = upgrade(self.project, "--level", "full", "--team")
+        self.assertIn("intent/_template.md", result["created"])
+        self.assertIn("docs/team.md", result["created"])
+        lock = json.loads((self.project / "scaffold.lock.json").read_text(encoding="utf-8"))
+        self.assertEqual(lock["choices"]["harness"], "full")
+
+    def test_refuses_without_a_lock_file(self) -> None:
+        (self.project / "scaffold.lock.json").unlink()
+        done = subprocess.run([sys.executable, str(SCRIPTS / "upgrade_project.py"), str(self.project)],
+                              capture_output=True, text=True)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("scaffold.lock.json", done.stderr)
+
+    def test_retrofit_lock_renders_without_the_slice(self) -> None:
+        (self.project / "pyproject.toml").write_text(
+            '[project]\nname = "demo"\ndependencies = ["fastapi"]\n[tool.ruff]\n[tool.pytest.ini_options]\n',
+            encoding="utf-8")
+        lock_path = self.project / "scaffold.lock.json"
+        lock = json.loads(lock_path.read_text(encoding="utf-8"))
+        lock["mode"] = "retrofit"
+        lock["blueprint"] = {"id": "fastapi", "version": "1", "status": "stable", "source": "blueprint"}
+        lock["choices"]["architecture"] = "existing"
+        lock_path.write_text(json.dumps(lock), encoding="utf-8")
+        result = upgrade(self.project)
+        self.assertIn("REVIEW.md", result["created"])
+        self.assertNotIn("slice", result)
+
+
+if __name__ == "__main__":
+    unittest.main()

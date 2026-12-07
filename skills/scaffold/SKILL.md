@@ -1,7 +1,7 @@
 ---
 name: scaffold
 description: Interview the user, then scaffold a new project (or retrofit an existing one) with the framework's native CLI, an architecture overlay, a tested golden vertical slice, and an AI-native SDLC harness (CLAUDE.md, docs, settings, commands). Verifies build, test and lint before reporting done. Use when the user asks to start, bootstrap or scaffold a project, or to add structure and an AI harness to an existing repo.
-argument-hint: "[project idea or name] [key=value ...] [--yes]"
+argument-hint: "[project idea or name | upgrade] [key=value ...] [--yes]"
 disable-model-invocation: true
 allowed-tools: Read Glob Bash(python3 *skills/scaffold/scripts/*) Bash(git init*) Bash(git add*) Bash(git commit*) Bash(git rev-parse*)
 ---
@@ -17,6 +17,7 @@ Reference files (read them only when the step says so, to save context):
 - Interview script: [references/interview.md](references/interview.md)
 - Retrofit rules: [references/retrofit.md](references/retrofit.md)
 - Lock file format: [references/lockfile.md](references/lockfile.md)
+- Upgrade rules: Upgrade mode below, and the docstring of `scripts/upgrade_project.py`
 - Fallback for stacks without a blueprint: [references/fallback.md](references/fallback.md)
 - Blueprints: `${CLAUDE_SKILL_DIR}/blueprints/<stack-id>.md` (load exactly one)
 
@@ -60,9 +61,10 @@ a hypothesis to confirm with the user, not a fact.
    - `greenfield`: empty, or only contains `.git/`, `README*`, `LICENSE*`, `.gitignore`, `.DS_Store`.
    - `retrofit`: contains source code or a manifest (`package.json`, `pyproject.toml`,
      `requirements.txt`, `pom.xml`, `build.gradle*`, `go.mod`, `Cargo.toml`, `composer.json`, ...).
-   - `already-scaffolded`: `scaffold.lock.json` exists. Read it, tell the user what it records, and
-     explain that `/scaffold upgrade` is not available yet. Offer (via AskUserQuestion) to run in
-     retrofit mode for missing harness pieces, or to stop.
+   - `already-scaffolded`: `scaffold.lock.json` exists. Read it, tell the user what it records
+     (generator version, harness level), and offer (via AskUserQuestion) to run the upgrade flow
+     below (recommended when the lock's generator version is older than this plugin's), to run in
+     retrofit mode for other missing pieces, or to stop.
 2. **Detect the stack** in retrofit mode from manifests and lock files (for example `next` in
    `package.json` dependencies, `fastapi` in `pyproject.toml`). Note the package manager from lock
    files (`pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `uv.lock`, `poetry.lock`).
@@ -82,6 +84,31 @@ for example: "Empty folder, Node 22 and Python 3.12 found, Docker not found."
 
 If a tool the user would need is missing, do not offer options that depend on it as
 "(Recommended)". Mention how to install it instead of failing later.
+
+## Upgrade mode (`/scaffold upgrade`)
+
+Runs when `$ARGUMENTS` starts with `upgrade`, or the user picked it in the `already-scaffolded`
+case. It brings a project scaffolded by an older version (for example 0.1.x) up to the current
+harness. It skips the interview and Steps 1 to 5, and never overwrites anything. If there is no
+`scaffold.lock.json`, say so and suggest plain `/scaffold` (retrofit).
+
+1. **Plan (read-only).** `python3 "${CLAUDE_SKILL_DIR}/scripts/upgrade_project.py" . --dry-run`
+   (add `--level <minimal|standard|full>` or `--team` only if the user asked to go beyond what the
+   lock records). Show the user, in plain words: files that would be **created**, files that
+   would become `*.scaffold-proposed` (and why: they exist and are not from an earlier run, or
+   `.claude/settings.json` needs new rules or hooks merged in), and files **kept** or **skipped**.
+   Ask "Apply this upgrade?" with AskUserQuestion: "Apply (Recommended)", "Cancel".
+2. **Apply.** Run the same command without `--dry-run`. It creates only missing files, writes
+   conflicts as `<file>.scaffold-proposed`, and updates `scaffold.lock.json` (generator version,
+   new files, an `upgrades` history entry). Files the lock says an earlier run created are never
+   touched, even if the user edited them, and files the user deleted stay deleted.
+3. **Verify.** Run the project's own check commands from the `commands`/`verify` entries in the
+   lock (or the generated `CLAUDE.md`), following Step 6's rules. The upgrade must not add new
+   failures; if a check was already failing, report it as pre-existing. Do not edit existing files.
+4. **Report** like Step 8: what was created (one line each on why: hooks, `verifier`,
+   `REVIEW.md`, `specs/`, ...), every `*.scaffold-proposed` file with
+   `diff -u <file> <file>.scaffold-proposed` to review, and that proposals are safe to delete.
+   Never commit.
 
 ## Steps 1 to 3: Interview waves
 
