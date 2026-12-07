@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **`/scaffold upgrade`**: projects scaffolded with an older version get the current harness from
+  `scaffold.lock.json`. A dry-run plan comes first; then only missing files are created, conflicts
+  become `*.scaffold-proposed` (settings are merged), files from earlier runs are left alone and
+  deleted ones stay deleted. The lock gains an `upgrades` history. Offline tests in
+  `tests/test_upgrade.py`; the logic is `skills/scaffold/scripts/upgrade_project.py`.
+
 ## 0.2.0 - 2026-12-05
 
 Applies practices from Anthropic's AI-native SDLC playbook to the generated harness.
