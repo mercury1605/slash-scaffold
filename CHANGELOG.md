@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+Team kit additions (guide stages 5 and 6).
+
+- **`.github/CODEOWNERS`** generated from the ownership table, plus branch-protection steps in
+  `docs/team.md` that make code-owner review mandatory.
+- **`block_deploy.py` hook** (team + standard or full): blocks deploy, publish and database
+  migration commands (Vercel, Fly, kubectl, terraform, alembic, prisma, manage.py migrate, ...);
+  extend with `blockedCommands` in `.claude/hooks/config.json`.
+- **`claude --worktree`** documented in `docs/team.md` for parallel sessions.
+- **`/postmortem`** project skill and a `lessons/` folder for blameless post-mortems.
+
 ## 0.2.0 - 2026-12-05
 
 Applies practices from Anthropic's AI-native SDLC playbook to the generated harness.
