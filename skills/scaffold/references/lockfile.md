@@ -2,7 +2,7 @@
 
 Written at the project root at the end of every run, including failed ones. It records what was
 generated and how it was checked, so that a later run can resume, reproduce or (in a future
-version) upgrade the scaffold. It contains no secrets and should be committed.
+version) upgrade the scaffold (`/scaffold upgrade`). It contains no secrets and should be committed.
 
 ## Example
 
@@ -73,5 +73,10 @@ version) upgrade the scaffold. It contains no secrets and should be committed.
 | `verify.baseline` | array \| null | Retrofit only: the results of the existing checks before any change. |
 | `files.created` | string[] | Paths created by this run, relative to the project root. List files, not every file under generated dependency folders. |
 | `files.proposed` | string[] | Retrofit only: `*.scaffold-proposed` paths. |
+
+`/scaffold upgrade` updates the file in place: `generator.version`, `choices.harness` and the file lists
+are refreshed, and an optional `upgrades` array gets one entry per upgrade
+(`{"from": "0.1.1", "to": "0.3.0", "at": "<ISO time>", "level": "standard", "created": [...], "proposed": [...]}`).
+`lockVersion` stays `1` because the change is additive.
 
 Never store secrets, tokens, absolute home paths or the user's email in this file.

@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Read-only delivery metrics from git history: how the project is actually moving.
+
+Usage: python3 .claude/scripts/git_metrics.py [--days 30] [--json]
+
+Reports, for the window: commits, active days, commits per author, median commit size (lines
+changed), share of commits that touch tests, share of commits with a Claude co-author trailer,
+share of conventional-commit subjects, and revert/fix counts. Standard library only, Python 3.9+.
+It never changes the repository and exits 0 with a short note when there is nothing to measure.
+"""
+
+import argparse
+import json
+import re
+import statistics
+import subprocess
+import sys
+from collections import Counter
+
+SEP = "\x1e"  # marks the start of a commit in the log output
+FIELD = "\x1f"
+TEST_RE = re.compile(
+    r"(^|/)(tests?|__tests__)/|(^|/)test_[^/]*\.py$|_test\.py$|\.(test|spec)\.[jt]sx?$", re.I
+)
+CONVENTIONAL_RE = re.compile(
+    r"^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^)]*\))?!?: ", re.I
+)
+CLAUDE_RE = re.compile(r"^co-authored-by:.*(claude|anthropic)", re.I | re.M)
+
+
+def git(*args: str) -> str:
+    result = subprocess.run(
+        ["git", *args], capture_output=True, text=True, encoding="utf-8", errors="replace"
+    )
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or "git failed")
+    return result.stdout
+
+
+def read_commits(days: int) -> list[dict]:
+    fmt = f"{SEP}%H{FIELD}%an{FIELD}%ad{FIELD}%s{FIELD}%b{FIELD}"
+    out = git(
+        "-c",
+        "core.quotepath=off",
+        "log",
+        f"--since={days} days ago",
+        "--no-merges",
+        "--date=short",
+        "--numstat",
+        f"--format={fmt}",
+    )
+    commits = []
+    for chunk in out.split(SEP)[1:]:
+        sha, author, date, subject, body, stats = chunk.split(FIELD, 5)
+        files, lines = [], 0
+        for row in stats.strip().splitlines():
+            added, removed, path = [*row.split("\t", 2), "", ""][:3]
+            files.append(path)
+            lines += (int(added) if added.isdigit() else 0) + (int(removed) if removed.isdigit() else 0)
+        commits.append(
+            {
+                "sha": sha,
+                "author": author,
+                "date": date,
+                "subject": subject,
+                "body": body,
+                "files": files,
+                "lines": lines,
+            }
+        )
+    return commits
+
+
+def percent(part: int, whole: int) -> float:
+    return round(100 * part / whole, 1) if whole else 0.0
+
+
+def summarize(commits: list[dict], days: int) -> dict:
+    n = len(commits)
+    sizes = [c["lines"] for c in commits]
+    touches_tests = sum(any(TEST_RE.search(f) for f in c["files"]) for c in commits)
+    code_and_tests = sum(
+        any(TEST_RE.search(f) for f in c["files"]) and any(not TEST_RE.search(f) for f in c["files"])
+        for c in commits
+    )
+    days_active = len({c["date"] for c in commits})
+    return {
+        "window_days": days,
+        "commits": n,
+        "active_days": days_active,
+        "commits_per_active_day": round(n / days_active, 1) if days_active else 0.0,
+        "authors": dict(Counter(c["author"] for c in commits).most_common()),
+        "median_commit_lines": int(statistics.median(sizes)) if sizes else 0,
+        "largest_commit_lines": max(sizes, default=0),
+        "commits_touching_tests_pct": percent(touches_tests, n),
+        "commits_with_code_and_tests_pct": percent(code_and_tests, n),
+        "claude_coauthored_pct": percent(sum(bool(CLAUDE_RE.search(c["body"])) for c in commits), n),
+        "conventional_subjects_pct": percent(
+            sum(bool(CONVENTIONAL_RE.match(c["subject"])) for c in commits), n
+        ),
+        "reverts": sum(c["subject"].lower().startswith("revert") for c in commits),
+        "fix_commits": sum(bool(re.match(r"^fix(\(|:|!)", c["subject"], re.I)) for c in commits),
+    }
+
+
+def render(m: dict) -> str:
+    authors = ", ".join(f"{name} ({count})" for name, count in m["authors"].items())
+    return "\n".join(
+        [
+            f"Git metrics, last {m['window_days']} days (merge commits excluded)",
+            f"- Commits: {m['commits']} on {m['active_days']} active days "
+            f"({m['commits_per_active_day']} per active day)",
+            f"- Authors: {authors}",
+            f"- Commit size: median {m['median_commit_lines']} lines changed, "
+            f"largest {m['largest_commit_lines']}",
+            f"- Commits touching tests: {m['commits_touching_tests_pct']}% "
+            f"(code and tests together: {m['commits_with_code_and_tests_pct']}%)",
+            f"- Co-authored by Claude: {m['claude_coauthored_pct']}%",
+            f"- Conventional commit subjects: {m['conventional_subjects_pct']}%",
+            f"- Fix commits: {m['fix_commits']}, reverts: {m['reverts']}",
+        ]
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--days", type=int, default=30, help="window in days (default 30)")
+    parser.add_argument("--json", action="store_true", help="print JSON instead of text")
+    args = parser.parse_args()
+    try:
+        commits = read_commits(args.days)
+    except (RuntimeError, OSError) as exc:
+        print(f"No git metrics: {exc}")
+        return 0
+    if not commits:
+        print(f"No commits in the last {args.days} days, nothing to measure.")
+        return 0
+    metrics = summarize(commits, args.days)
+    print(json.dumps(metrics, indent=2) if args.json else render(metrics))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

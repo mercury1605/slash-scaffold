@@ -10,12 +10,15 @@ import contextlib
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 
 def main() -> None:
+    with contextlib.suppress(AttributeError, OSError):
+        sys.stdin.reconfigure(encoding="utf-8")  # Windows defaults to a legacy code page
     try:
         payload = json.load(sys.stdin)
     except ValueError:
@@ -38,6 +41,8 @@ def main() -> None:
     except ValueError:
         return
     cmd = [part.replace("{file}", str(target)) for part in shlex.split(fmt["run"])]
+    # On Windows, tools such as npx are npx.cmd and subprocess only finds them by full path.
+    cmd[0] = shutil.which(cmd[0]) or cmd[0]
     with contextlib.suppress(OSError, subprocess.SubprocessError):
         subprocess.run(cmd, cwd=project, capture_output=True, timeout=30, check=False)
 

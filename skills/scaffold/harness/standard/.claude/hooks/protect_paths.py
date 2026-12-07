@@ -8,6 +8,7 @@ Also blocks edits to test files while `.claude/guard-tests.on` exists (opt-in, f
 Exit code 2 blocks the action and sends stderr to Claude, so the message says what to do instead.
 """
 
+import contextlib
 import fnmatch
 import json
 import os
@@ -51,6 +52,9 @@ def block(message: str) -> None:
 
 
 def main() -> None:
+    with contextlib.suppress(AttributeError, OSError):
+        sys.stdin.reconfigure(encoding="utf-8")  # Windows defaults to a legacy code page
+        sys.stderr.reconfigure(encoding="utf-8")
     try:
         payload = json.load(sys.stdin)
     except ValueError:
@@ -65,7 +69,8 @@ def main() -> None:
         rel = target.relative_to(project).as_posix()
     except ValueError:
         return  # outside the project: not ours to judge
-    name = target.name
+    rel_lower = rel.lower()  # Windows and macOS file systems ignore case
+    name = target.name.lower()
 
     if (name == ".env" or name.startswith(".env.")) and not name.endswith(
         (".example", ".sample", ".template")
@@ -74,7 +79,7 @@ def main() -> None:
             f"Blocked: {rel} holds secrets. Edit .env.example for new settings and ask the user to "
             "change their real .env themselves."
         )
-    if name in LOCKFILES:
+    if name in {lock.lower() for lock in LOCKFILES}:
         block(
             f"Blocked: {rel} is a lockfile. Change dependencies with the package manager "
             "(for example `uv add`, `npm install`) and let it rewrite the lockfile."
@@ -87,14 +92,14 @@ def main() -> None:
         except ValueError:
             protected = []
         for pattern in protected:
-            if fnmatch.fnmatch(rel, pattern):
+            if fnmatch.fnmatchcase(rel_lower, pattern.lower()):
                 block(
                     f"Blocked: {rel} matches the protected path {pattern!r} in .claude/hooks/config.json. "
                     "Ask the user to approve the change or edit that list."
                 )
 
     if (project / ".claude/guard-tests.on").exists() and any(
-        fnmatch.fnmatch(rel, g) or fnmatch.fnmatch(name, g) for g in TEST_GLOBS
+        fnmatch.fnmatchcase(rel_lower, g) or fnmatch.fnmatchcase(name, g) for g in TEST_GLOBS
     ):
         block(
             f"Blocked: {rel} is a test file and the test guard is on (.claude/guard-tests.on exists). "
