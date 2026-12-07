@@ -83,6 +83,21 @@ class UpgradeTests(unittest.TestCase):
         self.assertIn("Bash(make mine)", proposal["permissions"]["allow"])
         self.assertIn("PreToolUse", proposal["hooks"])
 
+    def test_old_python3_hook_commands_are_replaced_not_duplicated(self) -> None:
+        settings = self.project / ".claude/settings.json"
+        data = json.loads(settings.read_text(encoding="utf-8"))
+        data["hooks"] = {"PreToolUse": [{"matcher": "Edit|Write|MultiEdit", "hooks": [
+            {"type": "command", "command": 'python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/protect_paths.py"'},
+            {"type": "command", "command": "echo mine"}]}]}
+        settings.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        result = upgrade(self.project)
+        self.assertIn(".claude/settings.json.scaffold-proposed", result["proposed"])
+        proposal = json.loads((self.project / ".claude/settings.json.scaffold-proposed").read_text(encoding="utf-8"))
+        commands = [h["command"] for g in proposal["hooks"]["PreToolUse"] for h in g["hooks"]]
+        self.assertEqual(len([c for c in commands if "protect_paths.py" in c]), 1)
+        self.assertFalse(any(c.startswith('python3 "$CLAUDE_PROJECT_DIR') for c in commands))
+        self.assertIn("echo mine", commands)
+
     def test_user_file_that_is_not_in_the_lock_becomes_a_proposal(self) -> None:
         (self.project / "REVIEW.md").write_text("our review rules\n", encoding="utf-8")
         result = upgrade(self.project)

@@ -1,10 +1,18 @@
 # Changelog
 
-## Unreleased
+## Unreleased (0.3.0)
 
+- **Windows**: generated hooks now work on Windows. The hook command picks the first working Python
+  launcher (`python3`, `python`, `py`) instead of assuming `python3`, hook files are written with LF
+  endings, `protect_paths.py` matches case-insensitively and accepts backslash paths, and
+  `format_on_edit.py` finds `.cmd` tools such as `npx`. CI runs the unit tests and a harness check
+  on `windows-latest`.
+- **Git metrics**: standard and full harnesses add `/metrics` and `.claude/scripts/git_metrics.py`
+  (commits and active days, authors, median commit size, share of commits touching tests, Claude
+  co-authored share, conventional subjects, fixes and reverts; `--days N`, `--json`). Read-only.
 - **`/scaffold upgrade`**: projects scaffolded with an older version get the current harness from
   `scaffold.lock.json`. A dry-run plan comes first; then only missing files are created, conflicts
-  become `*.scaffold-proposed` (settings are merged), files from earlier runs are left alone and
+  become `*.scaffold-proposed` (settings are merged, and the old `python3` hook commands are swapped for the new launcher-picking ones), files from earlier runs are left alone and
   deleted ones stay deleted. The lock gains an `upgrades` history. Offline tests in
   `tests/test_upgrade.py`; the logic is `skills/scaffold/scripts/upgrade_project.py`.
 

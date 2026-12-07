@@ -82,6 +82,10 @@ if (root / ".claude/hooks/protect_paths.py").exists() or (root / ".claude/hooks/
             compile(script.read_text(encoding="utf-8"), str(script), "exec")
         except SyntaxError as exc:
             errors.append(f"{script}: {exc}")
+    metrics = resolve(".claude/scripts/git_metrics.py")
+    if metrics.exists():
+        if subprocess.run([sys.executable, str(metrics), "--json"], cwd=root, capture_output=True).returncode != 0:
+            errors.append("git_metrics.py fails")
     if run_hook(".claude/hooks/protect_paths.py", ".env") != 2:
         errors.append("protect_paths hook does not block editing .env")
     if run_hook(".claude/hooks/protect_paths.py", ".env.example") != 0:

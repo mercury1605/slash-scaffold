@@ -92,6 +92,21 @@ def plan_render(lock: dict, project: Path, tmp: Path, level: str | None, team: b
     return {"level": level, "team": team, "out": out}
 
 
+def modernize_hook_commands(settings: dict, render_harness) -> None:
+    """Swap the hook command 0.2.0 wrote (plain `python3 ...`) for the current launcher-picking one.
+
+    Only the exact command slash-scaffold generated is replaced, so hooks the user added or edited
+    are untouched, and merge_hooks then finds the new command already registered.
+    """
+    legacy = {f'python3 "$CLAUDE_PROJECT_DIR/{script}"': render_harness.hook_command(script)
+              for _, _, script in render_harness.HOOKS}
+    for groups in (settings.get("hooks") or {}).values():
+        for group in groups:
+            for hook in group.get("hooks", []):
+                if hook.get("command") in legacy:
+                    hook["command"] = legacy[hook["command"]]
+
+
 def merged_settings(project: Path, rendered: Path) -> str | None:
     """The user's settings.json with our rules and hooks merged in, or None when nothing would change."""
     existing = project / ".claude/settings.json"
@@ -107,6 +122,7 @@ def merged_settings(project: Path, rendered: Path) -> str | None:
     for key in ("allow", "deny"):
         perms[key] = list(dict.fromkeys(perms.get(key, []) + fresh.get("permissions", {}).get(key, [])))
     render_harness = load_module("render_harness")
+    modernize_hook_commands(merged, render_harness)
     render_harness.merge_hooks(merged)
     if merged == current:
         return ""

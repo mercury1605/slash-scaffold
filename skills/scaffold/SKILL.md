@@ -172,8 +172,9 @@ list to show progress if it is available.
    - `standard`: plus `docs/architecture.md`, `REVIEW.md`, `specs/` (workflow and template),
      `.claude/settings.json` (pre-approves exactly the verify and other safe commands, denies
      reading `.env` files, registers the hooks), `.claude/hooks/` (block edits to `.env` files and
-     lockfiles, format the edited file), the `verifier` subagent, and two project skills:
-     `/plan-feature` (plan before coding, saved as a spec) and `/verify` (run the checks). There is
+     lockfiles, format the edited file), the `verifier` subagent, and three project skills:
+     `/plan-feature` (plan before coding, saved as a spec), `/verify` (run the checks) and `/metrics`
+     (`.claude/scripts/git_metrics.py`, read-only delivery metrics from git). There is
      no `/plan` skill because Claude Code already has a built-in `/plan`.
    - `full`: plus `intent/` (workflow and template) and `/capture-intent`; `/plan-feature` then
      reads the accepted intent and the spec records which intent it came from.

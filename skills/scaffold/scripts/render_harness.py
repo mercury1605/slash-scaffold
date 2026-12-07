@@ -196,7 +196,18 @@ HOOKS = [
 
 
 def hook_command(script: str) -> str:
-    return f'python3 "$CLAUDE_PROJECT_DIR/{script}"'
+    """Run a hook script with whichever Python launcher works.
+
+    Claude Code runs hook commands through a POSIX shell on every OS (Git Bash on Windows), where
+    `python3` is often missing or a Microsoft Store stub. Try python3, python, then py, using the
+    first one that really runs. When none does, the hook is skipped with a warning (exit 1 is not
+    a block) instead of breaking the session.
+    """
+    return (
+        'PY=$(for p in python3 python py; do "$p" -c "" >/dev/null 2>&1 && echo "$p" && break; done); '
+        f'if [ -n "$PY" ]; then "$PY" "$CLAUDE_PROJECT_DIR/{script}"; '
+        'else echo "slash-scaffold hook skipped: Python 3 not found" >&2; exit 1; fi'
+    )
 
 
 def merge_hooks(settings: dict) -> None:
@@ -228,15 +239,21 @@ def settings_json(data: dict, existing: Path | None = None) -> str:
     return json.dumps(settings, indent=2) + "\n"
 
 
+def write_lf(path: Path, content: str) -> None:
+    """Write UTF-8 with LF endings on every OS (Path.write_text has no newline argument before 3.10)."""
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(content)
+
+
 def write(out: Path, rel: str, content: str, result: dict[str, list[str]]) -> None:
     target = out / rel
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.exists():
         proposed = target.with_name(target.name + ".scaffold-proposed")
-        proposed.write_text(content, encoding="utf-8")
-        result["proposed"].append(str(proposed.relative_to(out)))
+        write_lf(proposed, content)
+        result["proposed"].append(proposed.relative_to(out).as_posix())
     else:
-        target.write_text(content, encoding="utf-8")
+        write_lf(target, content)
         result["created"].append(rel)
 
 
