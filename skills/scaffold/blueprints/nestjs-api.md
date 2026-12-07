@@ -2,7 +2,7 @@
 id: nestjs-api
 name: NestJS API
 version: "1"
-status: experimental
+status: stable
 summary: TypeScript REST API with NestJS 12 (Express), Drizzle ORM, Zod and Vitest; Nest modules fit both architectures.
 architectures: [modular-monolith, layered]
 databases: [sqlite, postgres, none]
@@ -12,8 +12,8 @@ requires:
   - { tool: npm, version: ">=10" }
   - { tool: docker, optional: true, only-for: postgres }
 verified-with:
-  date: null
-  versions: {}
+  date: "2026-12-07"
+  versions: { node: "22.23", "@nestjs/core": "12.6", drizzle-orm: "0.45", zod: "4.6", vitest: "4.1" }
 ---
 
 # Blueprint: NestJS API

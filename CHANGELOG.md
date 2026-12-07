@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **NestJS API blueprint** (`nestjs-api`): NestJS 12, Drizzle ORM, Zod, Vitest, oxlint and Prettier;
+- **NestJS API blueprint** (`nestjs-api`, stable): NestJS 12, Drizzle ORM, Zod, Vitest, oxlint and Prettier;
   modular monolith and layered; SQLite, in-memory or PostgreSQL (PGlite in tests). Golden slice is
   `/api/health` plus `tasks` CRUD with 8 tests. Included in the verify matrix (now 18 combinations).
 - `tests/test_blueprints.py`: every blueprint must have all seven sections, a matching

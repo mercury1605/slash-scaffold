@@ -163,7 +163,7 @@ repeatable way to work with Claude Code:
 | --- | --- | --- |
 | Next.js full-stack: Next.js 16, Drizzle, Zod, Vitest, Tailwind | modular monolith, layered | stable |
 | FastAPI: Python 3.12+, uv, SQLModel, pytest, Ruff, mypy | modular monolith, layered | stable |
-| NestJS API: NestJS 12, Drizzle, Zod, Vitest | modular monolith, layered | experimental |
+| NestJS API: NestJS 12, Drizzle, Zod, Vitest | modular monolith, layered | stable |
 | Anything else | modular monolith, layered | experimental fallback |
 
 Every stable blueprint supports SQLite (default), in-memory, and PostgreSQL via Docker Compose.
