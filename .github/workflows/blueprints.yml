@@ -46,7 +46,7 @@ jobs:
       - name: Render and check the harness, then run the hooks through bash
         run: |
           set -euo pipefail
-          for stack in fastapi nextjs-fullstack; do
+          for stack in fastapi nextjs-fullstack nestjs-api; do
             out="$RUNNER_TEMP/win/$stack"
             python skills/scaffold/scripts/render_harness.py --blueprint-dir "skills/scaffold/blueprints/$stack" \
               --arch layered --level full --team --name demo --out "$out" > /dev/null
