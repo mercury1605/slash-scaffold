@@ -251,7 +251,7 @@ def write(out: Path, rel: str, content: str, result: dict[str, list[str]]) -> No
     if target.exists():
         proposed = target.with_name(target.name + ".scaffold-proposed")
         write_lf(proposed, content)
-        result["proposed"].append(str(proposed.relative_to(out)))
+        result["proposed"].append(proposed.relative_to(out).as_posix())
     else:
         write_lf(target, content)
         result["created"].append(rel)

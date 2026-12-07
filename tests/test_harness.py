@@ -91,7 +91,8 @@ class HarnessTests(unittest.TestCase):
     def test_format_hook_runs_the_configured_command(self) -> None:
         render(self.out)
         marker = self.out / "formatted.txt"
-        config = {"formatFile": {"run": f"{sys.executable} -c \"import sys; open({str(marker)!r}, 'w').write(sys.argv[1])\" {{file}}",
+        python, marker_path = Path(sys.executable).as_posix(), marker.as_posix()  # shlex treats backslashes as escapes
+        config = {"formatFile": {"run": f"{python} -c \"import sys; open({marker_path!r}, 'w').write(sys.argv[1])\" {{file}}",
                                  "extensions": [".py"]}, "protected": []}
         (self.out / ".claude/hooks/config.json").write_text(json.dumps(config), encoding="utf-8")
         (self.out / "a.py").write_text("x=1\n", encoding="utf-8")
