@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.3.0)
+## 0.3.0 - 2026-12-08
 
 - **Windows**: generated hooks now work on Windows. The hook command picks the first working Python
   launcher (`python3`, `python`, `py`) instead of assuming `python3`, hook files are written with LF
