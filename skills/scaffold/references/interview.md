@@ -26,6 +26,7 @@ pre-flight table instead.
 | `depth` | `slice`, `skeleton` | Boilerplate depth |
 | `harness` | `minimal`, `standard`, `full` | AI harness level |
 | `extras` | comma list of `openapi`, `docker`, `team-kit`, `context7` | Extras |
+| `skills` | `default` (default), `none` | Not asked. `none` skips the default project-scope plugins (code-review, commit-commands, context7, skill-creator, ui-ux-pro-max, impeccable) |
 | `git` | `true` (default), `false` | Not asked. `false` skips `git init` and the first commit |
 
 Example: `/slash-scaffold:scaffold todo app stack=fastapi arch=layered db=sqlite harness=standard --yes`.

@@ -17,11 +17,14 @@ RENDER = ROOT / "skills/scaffold/scripts/render_harness.py"
 BLUEPRINTS = ROOT / "skills/scaffold/blueprints"
 
 
-def render(out: Path, blueprint: str = "fastapi", level: str = "standard", team: bool = False) -> dict:
+def render(out: Path, blueprint: str = "fastapi", level: str = "standard", team: bool = False,
+           default_skills: bool = True) -> dict:
     cmd = [sys.executable, str(RENDER), "--blueprint-dir", str(BLUEPRINTS / blueprint),
            "--arch", "layered", "--db", "sqlite", "--level", level, "--name", "demo", "--out", str(out)]
     if team:
         cmd.append("--team")
+    if not default_skills:
+        cmd.append("--no-default-skills")
     return json.loads(subprocess.run(cmd, capture_output=True, text=True, check=True).stdout)
 
 
@@ -40,7 +43,9 @@ class HarnessTests(unittest.TestCase):
 
     def test_levels_add_the_expected_files(self) -> None:
         created = set(render(self.out, level="minimal")["created"])
-        self.assertEqual(created, {"CLAUDE.md"})
+        self.assertEqual(created, {"CLAUDE.md", ".claude/settings.json"})
+        self.assertEqual(set(render(Path(self._tmp.name) / "bare", level="minimal", default_skills=False)["created"]),
+                         {"CLAUDE.md"})
         standard = Path(self._tmp.name) / "standard"
         files = set(render(standard, level="standard")["created"])
         for expected in (".claude/hooks/protect_paths.py", ".claude/hooks/format_on_edit.py",
@@ -93,7 +98,31 @@ class HarnessTests(unittest.TestCase):
         minimal = Path(self._tmp.name) / "minimal"
         files = render(minimal, level="minimal", team=True)["created"]
         self.assertIn(".github/CODEOWNERS", files)
-        self.assertFalse(any(f.startswith(".claude/") for f in files))
+        self.assertEqual([f for f in files if f.startswith(".claude/")], [".claude/settings.json"])
+
+    def test_default_skills_are_project_scope_plugins(self) -> None:
+        for level in ("minimal", "standard"):
+            out = Path(self._tmp.name) / level
+            render(out, level=level)
+            settings = json.loads((out / ".claude/settings.json").read_text(encoding="utf-8"))
+            self.assertEqual(sorted(settings["enabledPlugins"]), sorted([
+                "code-review@claude-plugins-official", "commit-commands@claude-plugins-official",
+                "context7@claude-plugins-official", "skill-creator@claude-plugins-official",
+                "ui-ux-pro-max@ui-ux-pro-max-skill", "impeccable@impeccable"]))
+            self.assertEqual(set(settings["extraKnownMarketplaces"]), {"ui-ux-pro-max-skill", "impeccable"})
+            self.assertEqual("permissions" in settings, level != "minimal")
+        off = Path(self._tmp.name) / "off"
+        render(off, level="standard", default_skills=False)
+        self.assertNotIn("enabledPlugins", json.loads((off / ".claude/settings.json").read_text(encoding="utf-8")))
+
+    def test_default_skills_merge_keeps_user_plugin_choices(self) -> None:
+        (self.out / ".claude").mkdir(parents=True)
+        mine = {"enabledPlugins": {"context7@claude-plugins-official": False}}
+        (self.out / ".claude/settings.json").write_text(json.dumps(mine), encoding="utf-8")
+        render(self.out, level="minimal")
+        proposed = json.loads((self.out / ".claude/settings.json.scaffold-proposed").read_text(encoding="utf-8"))
+        self.assertIs(proposed["enabledPlugins"]["context7@claude-plugins-official"], False)
+        self.assertIs(proposed["enabledPlugins"]["impeccable@impeccable"], True)
 
     def test_block_deploy_hook(self) -> None:
         render(self.out, level="standard", team=True)
