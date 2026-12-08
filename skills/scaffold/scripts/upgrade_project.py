@@ -124,6 +124,8 @@ def merged_settings(project: Path, rendered: Path, team: bool = False) -> str | 
     render_harness = load_module("render_harness")
     modernize_hook_commands(merged, render_harness)
     render_harness.merge_hooks(merged, team)
+    if "enabledPlugins" in fresh:
+        render_harness.merge_plugins(merged)
     if merged == current:
         return ""
     return json.dumps(merged, indent=2) + "\n"

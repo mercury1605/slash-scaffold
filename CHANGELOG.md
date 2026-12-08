@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Default skills**: every scaffold now enables `code-review`, `commit-commands`, `context7`,
+  `skill-creator`, `ui-ux-pro-max` and `impeccable` as project-scope plugins in
+  `.claude/settings.json` (`enabledPlugins` and `extraKnownMarketplaces`). Nothing is written to the
+  user's global config; Claude Code asks to install them when the folder is trusted. Opt out with
+  `skills=none`. Settings are merged without overriding choices already made, and `/scaffold upgrade`
+  merges them in too. The minimal level now also writes `.claude/settings.json` for this.
+
 ## 0.3.0 - 2026-12-08
 
 - **Windows**: generated hooks now work on Windows. The hook command picks the first working Python

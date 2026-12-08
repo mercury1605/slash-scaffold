@@ -169,6 +169,14 @@ list to show progress if it is available.
    from `harness.json`, and build `.claude/settings.json` from its `verify`, `allow`, `deny` and
    `secretFiles`. What each level adds:
    - `minimal`: `CLAUDE.md` (commands, definition of done, architecture rules, conventions, gotchas).
+   - **Default skills** (every level, unless `skills=none`): `.claude/settings.json` also enables
+     six plugins at project scope: `code-review`, `commit-commands` (`/commit`), `context7`,
+     `skill-creator` (all from the official marketplace), `ui-ux-pro-max` and `impeccable`
+     (`extraKnownMarketplaces` points at their GitHub repos). Only this project's committed
+     settings change; the user's global config is never touched or overridden. Claude Code asks
+     each person to install them when they trust the folder, or they run
+     `claude plugin install <name>@<marketplace> --scope project`. Pass `--no-default-skills` to the
+     renderer when `skills=none`. In the pre-flight table list them as "Default skills".
    - `standard`: plus `docs/architecture.md`, `REVIEW.md`, `specs/` (workflow and template),
      `.claude/settings.json` (pre-approves exactly the verify and other safe commands, denies
      reading `.env` files, registers the hooks), `.claude/hooks/` (block edits to `.env` files and
@@ -275,6 +283,9 @@ Keep it short and concrete:
 3. What was created, grouped by purpose (app, slice, harness, team kit). In retrofit mode, list
    every `*.scaffold-proposed` file and how to review it (for example
    `diff CLAUDE.md CLAUDE.md.scaffold-proposed`).
-4. Suggested next steps: say whether Step 7b created the repository and first commit. If it was
+4. Default skills: say they are enabled for this project only, and that on first launch Claude
+   Code will ask to install them (accept once, or run the `claude plugin install ... --scope project`
+   lines from the report). Say that `skills=none` skips them.
+5. Suggested next steps: say whether Step 7b created the repository and first commit. If it was
    skipped because there is no repository and `git=false` or no git identity, suggest `git init`
    and a first commit. Never commit in retrofit mode. Then try `/plan-feature` on a first feature if the harness includes it.
