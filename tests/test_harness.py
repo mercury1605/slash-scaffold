@@ -18,13 +18,15 @@ BLUEPRINTS = ROOT / "skills/scaffold/blueprints"
 
 
 def render(out: Path, blueprint: str = "fastapi", level: str = "standard", team: bool = False,
-           default_skills: bool = True) -> dict:
+           default_skills: bool = True, skills: str | None = None) -> dict:
     cmd = [sys.executable, str(RENDER), "--blueprint-dir", str(BLUEPRINTS / blueprint),
            "--arch", "layered", "--db", "sqlite", "--level", level, "--name", "demo", "--out", str(out)]
     if team:
         cmd.append("--team")
     if not default_skills:
         cmd.append("--no-default-skills")
+    if skills is not None:
+        cmd += ["--skills", skills]
     return json.loads(subprocess.run(cmd, capture_output=True, text=True, check=True).stdout)
 
 
@@ -114,6 +116,24 @@ class HarnessTests(unittest.TestCase):
         off = Path(self._tmp.name) / "off"
         render(off, level="standard", default_skills=False)
         self.assertNotIn("enabledPlugins", json.loads((off / ".claude/settings.json").read_text(encoding="utf-8")))
+
+    def test_skills_selection_enables_only_chosen_plugins(self) -> None:
+        render(self.out, level="minimal", skills="context7,impeccable")
+        settings = json.loads((self.out / ".claude/settings.json").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(settings["enabledPlugins"]),
+                         ["context7@claude-plugins-official", "impeccable@impeccable"])
+        self.assertEqual(set(settings["extraKnownMarketplaces"]), {"impeccable"})
+        official = Path(self._tmp.name) / "official"
+        render(official, level="minimal", skills="code-review")
+        settings = json.loads((official / ".claude/settings.json").read_text(encoding="utf-8"))
+        self.assertNotIn("extraKnownMarketplaces", settings)
+        none = Path(self._tmp.name) / "none"
+        self.assertEqual(render(none, level="minimal", skills="none")["created"], ["CLAUDE.md"])
+        bad = subprocess.run([sys.executable, str(RENDER), "--blueprint-dir", str(BLUEPRINTS / "fastapi"),
+                              "--arch", "layered", "--name", "demo", "--out", str(Path(self._tmp.name) / "bad"),
+                              "--skills", "nope"], capture_output=True, text=True)
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn("unknown skill", bad.stderr)
 
     def test_default_skills_merge_keeps_user_plugin_choices(self) -> None:
         (self.out / ".claude").mkdir(parents=True)
