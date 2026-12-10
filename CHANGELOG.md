@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 - 2026-12-10
 
 - **Default skills**: every scaffold now enables `code-review`, `commit-commands`, `context7`,
   `skill-creator`, `ui-ux-pro-max` and `impeccable` as project-scope plugins in
