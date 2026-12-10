@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Optional
 
 ROOT = Path(__file__).resolve().parent.parent
 RENDER = ROOT / "skills/scaffold/scripts/render_harness.py"
@@ -18,7 +19,7 @@ BLUEPRINTS = ROOT / "skills/scaffold/blueprints"
 
 
 def render(out: Path, blueprint: str = "fastapi", level: str = "standard", team: bool = False,
-           default_skills: bool = True, skills: str | None = None) -> dict:
+           default_skills: bool = True, skills: Optional[str] = None) -> dict:
     cmd = [sys.executable, str(RENDER), "--blueprint-dir", str(BLUEPRINTS / blueprint),
            "--arch", "layered", "--db", "sqlite", "--level", level, "--name", "demo", "--out", str(out)]
     if team:
