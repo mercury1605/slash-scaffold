@@ -1,6 +1,6 @@
 # slash-scaffold
 
-Claude Code plugin that adds a `/scaffold` skill (`/slash-scaffold:scaffold`). It interviews the user, runs the framework's own CLI, applies an architecture, adds a golden vertical slice (`/health` + `tasks` CRUD with tests), generates an AI-native harness (CLAUDE.md, `/plan-feature`, `/verify`, guardrail hooks, verifier subagent, REVIEW.md, intent and specs), then verifies everything. Target users: solo side projects and university student teams. Current version: 0.4.0.
+Claude Code plugin that adds a `/scaffold` skill (`/slash-scaffold:scaffold`). It interviews the user, runs the framework's own CLI, applies an architecture, adds a golden vertical slice (`/health` + `tasks` CRUD with tests), generates an AI-native harness (CLAUDE.md, `/plan-feature`, `/verify`, guardrail hooks, verifier subagent, REVIEW.md, intent and specs), then verifies everything. Target users: solo side projects and university student teams. Current version: 0.4.1.
 
 ## Structure
 

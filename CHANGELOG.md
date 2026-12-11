@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1 - 2026-12-11
+
+- **Tests only, no behaviour change**: `tests/test_skills.py` checks that the default plugin ids are
+  well formed, every third-party marketplace is declared (and none is unused), the skill docs list every
+  default plugin, `--skills` parsing handles all variants, merging is idempotent and keeps user choices,
+  and the renderer is deterministic and leaves no template markers for every blueprint and level.
+- Docs: roadmap now shows v0.1.0 as tagged.
+
 ## 0.4.0 - 2026-12-10
 
 - **Skill selection in the interview**: Wave 3 now asks which skill groups to enable (code workflow,
