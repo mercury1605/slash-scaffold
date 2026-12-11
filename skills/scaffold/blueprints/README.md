@@ -9,6 +9,7 @@ stack the user picks.
 | `nextjs-fullstack.md` + `nextjs-fullstack/` | stable | Phase 2 |
 | `fastapi.md` + `fastapi/` | stable | Phase 2 |
 | `nestjs-api.md` + `nestjs-api/` | stable | Phase 7 |
+| `react-spa.md` + `react-spa/` | experimental | Phase 11 |
 
 The `<id>/` folder next to a blueprint holds its verified reference files (golden slice, config,
 Docker, CI). Check them with `scripts/verify-blueprint.sh <id> <architecture> <database>`.

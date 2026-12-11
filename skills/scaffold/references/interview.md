@@ -17,7 +17,7 @@ pre-flight table instead.
 | Key | Values | Question it answers |
 | --- | --- | --- |
 | `name` | kebab-case project name | Project name |
-| `stack` | a blueprint `id` (e.g. `nextjs-fullstack`, `fastapi`, `nestjs-api`) or free text | Stack |
+| `stack` | a blueprint `id` (e.g. `nextjs-fullstack`, `fastapi`, `nestjs-api`, `react-spa`) or free text | Stack |
 | `arch` | `modular-monolith`, `layered` | Architecture |
 | `team` | `solo`, `team` | Who is building |
 | `db` | `sqlite`, `postgres`, `none` | Database |
@@ -82,7 +82,8 @@ configured.") and ask:
 
 ## Wave 2 of 3: Data and quality
 
-1. **Database** (header `Database`)
+1. **Database** (header `Database`). Skip this question when the blueprint's `databases` lists only
+   `none` (the `react-spa` blueprint): the value is `none` and tasks live in the browser's localStorage.
    - "SQLite (Recommended)": a file on disk, nothing to install, perfect for coursework and demos.
    - "PostgreSQL via Docker": closer to production; needs Docker. Only recommend if Docker exists.
    - "No database": the slice keeps tasks in memory.

@@ -4,7 +4,7 @@
 # then runs the blueprint's Verify commands. Used locally and in CI.
 #
 # Usage: scripts/verify-blueprint.sh <stack> <architecture> [database] [out-dir]
-#   stack:        fastapi | nextjs-fullstack | nestjs-api
+#   stack:        fastapi | nextjs-fullstack | nestjs-api | react-spa
 #   architecture: modular-monolith | layered
 #   database:     sqlite (default) | none | postgres
 # Environment: HARNESS_LEVEL=minimal|standard|full (default full), TEAM=1|0 (default 1)
@@ -86,7 +86,7 @@ with TestClient(app) as c:
     r = c.get('/api/health'); assert r.status_code == 200 and r.json()['status'] == 'ok', r.text
 print('health ok')\""
     ;;
-  nextjs-fullstack|nestjs-api)
+  nextjs-fullstack|nestjs-api|react-spa)
     case "$DB" in
       sqlite) DB_URL="file:./dev.db" ;;
       none) DB_URL=":memory:" ;;

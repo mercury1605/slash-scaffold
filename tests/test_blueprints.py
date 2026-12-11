@@ -38,8 +38,8 @@ BLUEPRINT_FILES = sorted(p for p in BLUEPRINTS.glob("*.md") if not p.name.starts
 
 
 class BlueprintTests(unittest.TestCase):
-    def test_there_are_three_blueprints(self) -> None:
-        self.assertEqual([p.stem for p in BLUEPRINT_FILES], ["fastapi", "nestjs-api", "nextjs-fullstack"])
+    def test_there_are_four_blueprints(self) -> None:
+        self.assertEqual([p.stem for p in BLUEPRINT_FILES], ["fastapi", "nestjs-api", "nextjs-fullstack", "react-spa"])
 
     def test_each_blueprint_is_complete(self) -> None:
         for path in BLUEPRINT_FILES:

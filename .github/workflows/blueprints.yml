@@ -46,7 +46,7 @@ jobs:
       - name: Render and check the harness, then run the hooks through bash
         run: |
           set -euo pipefail
-          for stack in fastapi nextjs-fullstack nestjs-api; do
+          for stack in fastapi nextjs-fullstack nestjs-api react-spa; do
             out="$RUNNER_TEMP/win/$stack"
             python skills/scaffold/scripts/render_harness.py --blueprint-dir "skills/scaffold/blueprints/$stack" \
               --arch layered --level full --team --name demo --out "$out" > /dev/null
@@ -62,7 +62,7 @@ jobs:
       - name: Render and check all harness variants
         run: |
           set -euo pipefail
-          for stack in fastapi nextjs-fullstack nestjs-api; do
+          for stack in fastapi nextjs-fullstack nestjs-api react-spa; do
             for arch in modular-monolith layered; do
               for level in minimal standard full; do
                 for team in "" "--team"; do
@@ -93,9 +93,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stack: [fastapi, nextjs-fullstack, nestjs-api]
+        stack: [fastapi, nextjs-fullstack, nestjs-api, react-spa]
         architecture: [modular-monolith, layered]
         database: [sqlite, none, postgres]
+        exclude:
+          # react-spa has no database: only the "none" combinations exist.
+          - { stack: react-spa, database: sqlite }
+          - { stack: react-spa, database: postgres }
     name: ${{ matrix.stack }} / ${{ matrix.architecture }} / ${{ matrix.database }}
     steps:
       - uses: actions/checkout@v4
