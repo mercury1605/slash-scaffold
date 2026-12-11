@@ -19,9 +19,9 @@ Templates use {{PLACEHOLDER}} values and block conditionals on their own lines:
 The `slice` tag is active unless --no-slice is given (then `noslice` is) (retrofit without the example slice), because
 some text points at the generated `tasks` golden slice.
 
-Default skills: unless --no-default-skills is given, .claude/settings.json (written at every level)
-also enables code-review, commit-commands, context7, skill-creator, ui-ux-pro-max and impeccable
-as project-scope plugins (`enabledPlugins` plus `extraKnownMarketplaces`). Nothing is written to the
+Default skills: unless --no-default-skills (or --skills none) is given, .claude/settings.json (written at
+every level) also enables code-review, commit-commands, context7, skill-creator, ui-ux-pro-max and
+impeccable (or only those named in --skills, a comma list) as project-scope plugins (`enabledPlugins` plus `extraKnownMarketplaces`). Nothing is written to the
 user's global settings.
 
 Retrofit safety: a file that already exists is never overwritten; the rendered version is written
@@ -238,13 +238,37 @@ DEFAULT_MARKETPLACES = {
 }
 
 
-def merge_plugins(settings: dict) -> None:
-    """Add the default plugins and marketplaces; anything the user already set is left alone."""
+def parse_skills(value: str) -> list[str]:
+    """`default` -> all default plugins, `none` -> [], else a comma list of plugin names (e.g. context7)."""
+    value = value.strip().lower()
+    if value in ("", "default", "all"):
+        return list(DEFAULT_PLUGINS)
+    if value == "none":
+        return []
+    chosen = []
+    for name in (n.strip() for n in value.split(",") if n.strip()):
+        match = [p for p in DEFAULT_PLUGINS if p.split("@")[0] == name or p == name]
+        if not match:
+            known = ", ".join(p.split("@")[0] for p in DEFAULT_PLUGINS)
+            raise SystemExit(f"unknown skill {name!r}; choose from: {known}, or use default / none")
+        if match[0] not in chosen:
+            chosen.append(match[0])
+    return chosen
+
+
+def merge_plugins(settings: dict, plugins: list[str] | None = None) -> None:
+    """Add the chosen plugins (default: all) and their marketplaces; anything the user already set is left alone."""
+    plugins = DEFAULT_PLUGINS if plugins is None else plugins
+    if not plugins:
+        return
     markets = settings.setdefault("extraKnownMarketplaces", {})
     for name, repo in DEFAULT_MARKETPLACES.items():
-        markets.setdefault(name, {"source": {"source": "github", "repo": repo}})
+        if any(p.endswith("@" + name) for p in plugins):
+            markets.setdefault(name, {"source": {"source": "github", "repo": repo}})
+    if not markets:
+        del settings["extraKnownMarketplaces"]
     enabled = settings.setdefault("enabledPlugins", {})
-    for plugin in DEFAULT_PLUGINS:
+    for plugin in plugins:
         enabled.setdefault(plugin, True)
 
 
@@ -260,7 +284,7 @@ def merge_hooks(settings: dict, team: bool = False) -> None:
 
 
 def settings_json(data: dict, existing: Path | None = None, team: bool = False,
-                  plugins: bool = True, harness: bool = True) -> str:
+                  plugins: list[str] | None = None, harness: bool = True) -> str:
     """New settings, or the existing file with our rules merged in (nothing of the user's is removed)."""
     verify_tools = [f"Bash({s['run']})" for s in data["verify"]]
     allow = verify_tools + data["allow"]
@@ -277,7 +301,7 @@ def settings_json(data: dict, existing: Path | None = None, team: bool = False,
         permissions["deny"] = list(dict.fromkeys(permissions.get("deny", []) + deny))
         merge_hooks(settings, team)
     if plugins:
-        merge_plugins(settings)
+        merge_plugins(settings, plugins)
     return json.dumps(settings, indent=2) + "\n"
 
 
@@ -308,8 +332,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--db", default="sqlite")
     parser.add_argument("--level", choices=LEVELS, default="standard")
     parser.add_argument("--team", action="store_true", help="add the team kit (docs/team.md, GitHub templates)")
-    parser.add_argument("--no-default-skills", action="store_true",
-                        help="do not enable the default project-scope plugins (code-review, context7, ...)")
+    parser.add_argument("--skills", default="default",
+                        help="project-scope plugins to enable: default, none, or a comma list of "
+                             "code-review, commit-commands, context7, skill-creator, ui-ux-pro-max, impeccable")
+    parser.add_argument("--no-default-skills", action="store_true", help="same as --skills none")
     parser.add_argument("--no-slice", action="store_true", help="the project has no generated tasks golden slice")
     parser.add_argument("--name", required=True)
     parser.add_argument("--out", required=True, type=Path)
@@ -339,7 +365,7 @@ def main(argv: list[str] | None = None) -> int:
             text = src.read_text(encoding="utf-8")
             # Python hooks are copied verbatim: render() would collapse the blank lines ruff format expects.
             write(args.out, rel, text if src.suffix == ".py" else render(text, values, tags, src), result)
-    plugins = not args.no_default_skills
+    plugins = [] if args.no_default_skills else parse_skills(args.skills)
     if level_index >= 1 or plugins:
         settings = settings_json(data, args.out / ".claude/settings.json", args.team, plugins, harness=level_index >= 1)
         write(args.out, ".claude/settings.json", settings, result)

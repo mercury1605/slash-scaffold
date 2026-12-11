@@ -117,7 +117,7 @@ Read [references/interview.md](references/interview.md) and run its waves:
 - **Wave 1, Foundation:** stack, architecture, project name, solo or team. (Retrofit: confirm the
   detected stack and choose the scope of what to add.)
 - **Wave 2, Data and quality:** database, package manager, quality and CI level, boilerplate depth.
-- **Wave 3, AI-native harness:** harness level and extras.
+- **Wave 3, AI-native harness:** harness level, extras and which skills (plugins) to enable.
 
 If the chosen stack has no blueprint in `blueprints/`, or the blueprint's `status` is
 `experimental`, say so plainly in the next message and follow
@@ -128,7 +128,7 @@ If the chosen stack has no blueprint in `blueprints/`, or the blueprint's `statu
 Before running any command that writes files, show:
 
 1. A short table of every choice (stack, architecture, database, package manager, quality/CI,
-   boilerplate depth, harness level, extras, mode) and the blueprint file that will be used.
+   boilerplate depth, harness level, extras, skills, mode) and the blueprint file that will be used.
 2. The exact native CLI command(s) that will run.
 3. The top-level files and folders that will be created. In retrofit mode, list separately the
    files that will be written as `*.scaffold-proposed` because they already exist.
@@ -169,14 +169,14 @@ list to show progress if it is available.
    from `harness.json`, and build `.claude/settings.json` from its `verify`, `allow`, `deny` and
    `secretFiles`. What each level adds:
    - `minimal`: `CLAUDE.md` (commands, definition of done, architecture rules, conventions, gotchas).
-   - **Default skills** (every level, unless `skills=none`): `.claude/settings.json` also enables
-     six plugins at project scope: `code-review`, `commit-commands` (`/commit`), `context7`,
+   - **Skills** (every level, unless `skills=none`; the user picks groups in Wave 3, default is all):
+     `.claude/settings.json` also enables up to six plugins at project scope: `code-review`, `commit-commands` (`/commit`), `context7`,
      `skill-creator` (all from the official marketplace), `ui-ux-pro-max` and `impeccable`
      (`extraKnownMarketplaces` points at their GitHub repos). Only this project's committed
      settings change; the user's global config is never touched or overridden. Claude Code asks
      each person to install them when they trust the folder, or they run
-     `claude plugin install <name>@<marketplace> --scope project`. Pass `--no-default-skills` to the
-     renderer when `skills=none`. In the pre-flight table list them as "Default skills".
+     `claude plugin install <name>@<marketplace> --scope project`. Pass `--skills <comma list|default|none>` to the
+     renderer with the user's selection. In the pre-flight table list them as "Skills".
    - `standard`: plus `docs/architecture.md`, `REVIEW.md`, `specs/` (workflow and template),
      `.claude/settings.json` (pre-approves exactly the verify and other safe commands, denies
      reading `.env` files, registers the hooks), `.claude/hooks/` (block edits to `.env` files and
