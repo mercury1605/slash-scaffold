@@ -2,6 +2,11 @@
 
 ## 0.4.0 - 2026-12-10
 
+- **Skill selection in the interview**: Wave 3 now asks which skill groups to enable (code workflow,
+  library docs, UI and design, skill authoring). The choice is passed to the renderer as
+  `--skills <comma list|default|none>` and pre-answered with `skills=context7,code-review` etc.
+  `--yes` keeps all defaults; `skills=none` still skips them. Only the chosen plugins and their
+  marketplaces are written to `.claude/settings.json`.
 - **Default skills**: every scaffold now enables `code-review`, `commit-commands`, `context7`,
   `skill-creator`, `ui-ux-pro-max` and `impeccable` as project-scope plugins in
   `.claude/settings.json` (`enabledPlugins` and `extraKnownMarketplaces`). Nothing is written to the
