@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 - 2026-12-10
 
 - **Skill selection in the interview**: Wave 3 now asks which skill groups to enable (code workflow,
   library docs, UI and design, skill authoring). The choice is passed to the renderer as

@@ -1,7 +1,7 @@
 {
   "name": "slash-scaffold",
   "displayName": "slash-scaffold",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Interview-driven project scaffolding for Claude Code: native framework CLI, architecture overlay, a tested golden vertical slice, and an AI-native SDLC harness. Every scaffold is verified (build, test, lint) before it is reported done.",
   "author": {
     "name": "mercury1605",
