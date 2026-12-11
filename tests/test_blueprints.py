@@ -87,5 +87,16 @@ class BlueprintTests(unittest.TestCase):
             self.assertIn(f"`{path.name}`", readme)
 
 
+class DefaultDatabaseTests(unittest.TestCase):
+    def test_render_defaults_to_the_only_database_a_stack_offers(self) -> None:
+        import subprocess, sys, tempfile
+        render = ROOT / "skills/scaffold/scripts/render_harness.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = subprocess.run([sys.executable, str(render), "--blueprint-dir", str(BLUEPRINTS / "react-spa"),
+                                   "--arch", "layered", "--level", "minimal", "--name", "demo", "--out", tmp],
+                                  capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
