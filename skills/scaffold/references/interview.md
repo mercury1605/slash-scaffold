@@ -86,7 +86,7 @@ configured.") and ask:
 
 0. **Layout** (header `Layout`): only when the stack is `fastapi` or `nestjs-api`, greenfield.
    - "API and React web in one repo (Recommended)": `apps/api` and `apps/web` with one CI and one
-     set of Claude settings. Experimental. SQLite only, no Docker.
+     set of Claude settings. SQLite only, no Docker.
    - "API only": one app at the repository root.
    With `--yes` and no `layout`, use `single`.
    Layout and Database are asked in the same call, so a monorepo can come with another database

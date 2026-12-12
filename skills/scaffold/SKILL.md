@@ -219,7 +219,7 @@ list to show progress if it is available.
    CODEOWNERS logins and enable branch protection on `main`.
 7. **CI** (quality = standard + GitHub Actions): the blueprint's `ci/` folder.
 
-### Monorepo layout (`layout=monorepo`, experimental)
+### Monorepo layout (`layout=monorepo`)
 
 Only greenfield, with `fastapi` or `nestjs-api` as the stack; the web app is always `react-spa`, the
 database is SQLite and Docker is not offered. Load both blueprint files. This replaces items 1 to 7:

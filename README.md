@@ -191,7 +191,7 @@ Every stable blueprint supports SQLite (default), in-memory, and PostgreSQL via 
 `react-spa` has no database: tasks live in `localStorage`, and a `VITE_API_URL` setting connects it to a NestJS or FastAPI project from the same plugin (both allow the Vite dev origin by default; set `CORS_ORIGINS` for a deployed frontend).
 All 20 combinations (3 stacks x 2 architectures x 3 databases, plus 2 for `react-spa`) and both monorepo pairs are rendered and verified in CI on every blueprint change and nightly.
 
-**API plus web in one repository (experimental).** Pick `fastapi` or `nestjs-api` and answer yes to the
+**API plus web in one repository.** Pick `fastapi` or `nestjs-api` and answer yes to the
 layout question (or pass `layout=monorepo`): you get `apps/api` and `apps/web` (`react-spa`), one root
 `CLAUDE.md` and `.claude/`, and one CI workflow with a job per app. SQLite only.
 
