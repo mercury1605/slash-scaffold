@@ -10,6 +10,7 @@ on:
 permissions:
   contents: read
   issues: write
+  actions: read
 
 jobs:
   pins:
@@ -22,8 +23,11 @@ jobs:
           set +e
           python3 scripts/check_pins.py | tee pins.txt
           echo "drift=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+      - name: Fail when the check itself could not run
+        if: steps.pins.outputs.drift != '0' && steps.pins.outputs.drift != '1'
+        run: exit 1
       - name: Open or update an issue when a major is out
-        if: steps.pins.outputs.drift != '0'
+        if: steps.pins.outputs.drift == '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -41,6 +45,7 @@ jobs:
       - name: Open an issue when the nightly matrix is red
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}  # no checkout in this job
         run: |
           conclusion=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow blueprints.yml --event schedule --limit 1 --json conclusion --jq '.[0].conclusion // empty')
           echo "latest nightly: ${conclusion:-none}"

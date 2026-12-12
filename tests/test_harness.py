@@ -245,6 +245,17 @@ class HarnessTests(unittest.TestCase):
             if path.is_file():
                 self.assertNotIn(b"\r\n", path.read_bytes(), str(path))
 
+    def test_database_is_only_guessed_when_unambiguous(self) -> None:
+        data = json.loads((BLUEPRINTS / "fastapi/harness.json").read_text(encoding="utf-8"))
+        del data["database"]["sqlite"]
+        self.out.mkdir(parents=True, exist_ok=True)
+        harness = self.out / "h.json"
+        harness.write_text(json.dumps(data), encoding="utf-8")
+        done = subprocess.run([sys.executable, str(RENDER), "--harness-file", str(harness), "--arch", "layered",
+                               "--name", "demo", "--out", str(self.out / "o")], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertIn("--db", done.stderr)
+
     def test_git_metrics_script(self) -> None:
         if not shutil.which("git"):
             self.skipTest("git not installed")

@@ -34,7 +34,7 @@ ownership guide plus pull request and issue templates so a group can split the w
 <sub>A real headless run (answers passed as arguments); interactively, the same choices are
 clickable questions. Rendered from [`docs/demo/demo.json`](docs/demo/demo.json).</sub>
 
-> **Status: v0.5.0.** See the
+> **Status: v0.5.1.** See the
 > [changelog](CHANGELOG.md) and the [roadmap](docs/roadmap.md). Tiếng Việt: [hướng dẫn cho nhóm sinh viên](docs/vi/huong-dan.md).
 
 ## Install
@@ -184,7 +184,7 @@ repeatable way to work with Claude Code:
 | Next.js full-stack: Next.js 16, Drizzle, Zod, Vitest, Tailwind | modular monolith, layered | stable |
 | FastAPI: Python 3.12+, uv, SQLModel, pytest, Ruff, mypy | modular monolith, layered | stable |
 | NestJS API: NestJS 12, Drizzle, Zod, Vitest | modular monolith, layered | stable |
-| React SPA: React 19, Vite 8, TypeScript, Zod, Vitest, Testing Library (browser only, no database) | feature folders, layered | experimental |
+| React SPA: React 19, Vite 8, TypeScript, Zod, Vitest, Testing Library (browser only, no database) | feature folders, layered | stable |
 | Anything else | modular monolith, layered | experimental fallback |
 
 Every stable blueprint supports SQLite (default), in-memory, and PostgreSQL via Docker Compose.

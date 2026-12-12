@@ -348,6 +348,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.arch not in data["architectures"]:
         parser.error(f"architecture {args.arch!r} not in {sorted(data['architectures'])}")
     if args.db is None:
+        if "sqlite" not in data["database"] and len(data["database"]) != 1:
+            parser.error(f"--db is required: choose from {sorted(data['database'])}")
         args.db = "sqlite" if "sqlite" in data["database"] else next(iter(data["database"]))
     if args.db not in data["database"]:
         parser.error(f"database {args.db!r} not in {sorted(data['database'])}")

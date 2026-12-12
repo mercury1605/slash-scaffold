@@ -135,6 +135,54 @@ class UpgradeTests(unittest.TestCase):
         lock = json.loads((self.project / "scaffold.lock.json").read_text(encoding="utf-8"))
         self.assertEqual(lock["choices"]["harness"], "full")
 
+    def edit_lock(self, **choices) -> None:
+        path = self.project / "scaffold.lock.json"
+        lock = json.loads(path.read_text(encoding="utf-8"))
+        lock["choices"].update(choices)
+        path.write_text(json.dumps(lock), encoding="utf-8")
+
+    def test_null_database_lets_the_renderer_pick(self) -> None:
+        path = self.project / "scaffold.lock.json"
+        lock = json.loads(path.read_text(encoding="utf-8"))
+        lock["blueprint"]["id"] = "react-spa"
+        lock["choices"].update(stack="react-spa", database=None)
+        path.write_text(json.dumps(lock), encoding="utf-8")
+        upgrade(self.project, "--dry-run")  # check=True: must not fail
+
+    def test_minimal_level_never_registers_hooks_it_does_not_generate(self) -> None:
+        (self.project / ".claude/settings.json").write_text("{}\n", encoding="utf-8")
+        self.edit_lock(harness="minimal", skills="context7")
+        upgrade(self.project)
+        proposal = json.loads((self.project / ".claude/settings.json.scaffold-proposed").read_text(encoding="utf-8"))
+        self.assertIn("enabledPlugins", proposal)
+        self.assertNotIn("hooks", proposal)
+        self.assertNotIn("permissions", proposal)
+
+    def test_declined_plugins_stay_declined(self) -> None:
+        settings = self.project / ".claude/settings.json"
+        data = json.loads(settings.read_text(encoding="utf-8"))
+        del data["enabledPlugins"], data["extraKnownMarketplaces"]
+        settings.write_text(json.dumps(data), encoding="utf-8")
+        for choice in ("none", None):  # recorded as none, or a lock that predates the key
+            with self.subTest(choice=choice):
+                (self.project / ".claude/settings.json.scaffold-proposed").unlink(missing_ok=True)
+                self.edit_lock(skills=choice)
+                upgrade(self.project)
+                proposal = json.loads(
+                    (self.project / ".claude/settings.json.scaffold-proposed").read_text(encoding="utf-8"))
+                self.assertNotIn("enabledPlugins", proposal)
+
+    def test_a_pending_proposal_is_never_overwritten(self) -> None:
+        (self.project / "REVIEW.md").write_text("our review rules\n", encoding="utf-8")
+        pending = [self.project / "REVIEW.md.scaffold-proposed",
+                   self.project / ".claude/settings.json.scaffold-proposed"]
+        for path in pending:
+            path.write_text("half merged\n", encoding="utf-8")
+        result = upgrade(self.project)
+        for path in pending:
+            self.assertEqual(path.read_text(encoding="utf-8"), "half merged\n")
+            self.assertIn(path.relative_to(self.project).as_posix(), result["skipped"])
+
     def test_refuses_without_a_lock_file(self) -> None:
         (self.project / "scaffold.lock.json").unlink()
         done = subprocess.run([sys.executable, str(SCRIPTS / "upgrade_project.py"), str(self.project)],

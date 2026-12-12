@@ -12,6 +12,7 @@ into a temporary folder, and then, per file:
   - exists, not in the lock, content differs    -> <file>.scaffold-proposed
   - exists, not in the lock, same content       -> left alone
   - listed in the lock but deleted by the user  -> skipped (a deletion is respected)
+  - a *.scaffold-proposed file already there   -> never overwritten (listed in skipped if it differs)
   - .claude/settings.json                       -> proposed only when new permission rules or
                                                    hooks would be added; the proposal is your file
                                                    with them merged in
@@ -76,8 +77,9 @@ def plan_render(lock: dict, project: Path, tmp: Path, level: str | None, team: b
     cmd = [sys.executable, str(HERE / "render_harness.py"), "--level", level, "--name", name, "--out", str(out)]
     blueprint_dir = BLUEPRINTS / str(blueprint.get("id"))
     if mode == "greenfield" and blueprint.get("source") == "blueprint" and (blueprint_dir / "harness.json").exists():
-        cmd += ["--blueprint-dir", str(blueprint_dir), "--arch", str(choices.get("architecture")),
-                "--db", str(choices.get("database") or "sqlite")]
+        cmd += ["--blueprint-dir", str(blueprint_dir), "--arch", str(choices.get("architecture"))]
+        if choices.get("database"):
+            cmd += ["--db", str(choices["database"])]
     else:
         # Retrofit or fallback: rebuild the stack facts from the project itself, never from a slice.
         harness = tmp / "harness.json"
@@ -86,6 +88,9 @@ def plan_render(lock: dict, project: Path, tmp: Path, level: str | None, team: b
         cmd += ["--harness-file", str(harness), "--arch", "existing", "--db", "existing", "--no-slice"]
     if team:
         cmd.append("--team")
+    # Locks written before 0.5.1 do not record the plugin choice: add none rather than undo an opt-out.
+    skills = choices.get("skills") or "none"
+    cmd += ["--skills", ",".join(skills) if isinstance(skills, list) else str(skills)]
     done = subprocess.run(cmd, capture_output=True, text=True)
     if done.returncode != 0:
         raise SystemExit(f"could not render the current harness:\n{done.stderr.strip() or done.stdout.strip()}")
@@ -118,12 +123,15 @@ def merged_settings(project: Path, rendered: Path, team: bool = False) -> str | 
     except ValueError as exc:
         raise SystemExit(f"{existing}: not valid JSON ({exc}); fix it before upgrading") from exc
     merged = json.loads(json.dumps(current))
-    perms = merged.setdefault("permissions", {})
-    for key in ("allow", "deny"):
-        perms[key] = list(dict.fromkeys(perms.get(key, []) + fresh.get("permissions", {}).get(key, [])))
     render_harness = load_module("render_harness")
     modernize_hook_commands(merged, render_harness)
-    render_harness.merge_hooks(merged, team)
+    # The minimal level renders neither rules nor hook scripts, so it must not register any.
+    if "permissions" in fresh:
+        perms = merged.setdefault("permissions", {})
+        for key in ("allow", "deny"):
+            perms[key] = list(dict.fromkeys(perms.get(key, []) + fresh["permissions"].get(key, [])))
+    if "hooks" in fresh:
+        render_harness.merge_hooks(merged, team)
     if "enabledPlugins" in fresh:
         render_harness.merge_plugins(merged, list(fresh["enabledPlugins"]))
     if merged == current:
@@ -148,6 +156,8 @@ def upgrade(project: Path, level: str | None, team: bool, dry_run: bool, today: 
                 pending = target.with_name(target.name + ".scaffold-proposed")
                 if merged and pending.exists() and pending.read_text(encoding="utf-8") == merged:
                     result["kept"].append(rel + ".scaffold-proposed")  # same proposal still waiting for review
+                elif merged and pending.exists():
+                    result["skipped"].append(rel + ".scaffold-proposed")  # the user's copy wins
                 elif merged:
                     result["proposed"].append(rel + ".scaffold-proposed")
                     if not dry_run:
@@ -165,9 +175,15 @@ def upgrade(project: Path, level: str | None, team: bool, dry_run: bool, today: 
             elif rel in ours or target.read_text(encoding="utf-8") == content:
                 result["kept"].append(rel)
             else:
-                result["proposed"].append(rel + ".scaffold-proposed")
-                if not dry_run:
-                    target.with_name(target.name + ".scaffold-proposed").write_text(content, encoding="utf-8")
+                pending = target.with_name(target.name + ".scaffold-proposed")
+                if not pending.exists():
+                    result["proposed"].append(rel + ".scaffold-proposed")
+                    if not dry_run:
+                        pending.write_text(content, encoding="utf-8")
+                elif pending.read_text(encoding="utf-8") == content:
+                    result["kept"].append(rel + ".scaffold-proposed")
+                else:
+                    result["skipped"].append(rel + ".scaffold-proposed")
     from_version = (lock.get("generator") or {}).get("version", "unknown")
     to_version = load_module("write_lock").plugin_version()
     result.update({"fromVersion": from_version, "toVersion": to_version, "level": params["level"],

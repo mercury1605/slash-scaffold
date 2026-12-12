@@ -38,7 +38,7 @@ Muốn bỏ qua câu hỏi, truyền đáp án dạng `key=value`:
 | `nextjs-fullstack` (Next.js 16) | web full-stack trong một dự án | ổn định |
 | `fastapi` (Python 3.12+, uv) | API bằng Python | ổn định |
 | `nestjs-api` (NestJS 12) | API bằng TypeScript | ổn định |
-| `react-spa` (React 19, Vite 8) | giao diện chạy trên trình duyệt, không có database | thử nghiệm |
+| `react-spa` (React 19, Vite 8) | giao diện chạy trên trình duyệt, không có database | ổn định |
 
 Ghép frontend với backend: tạo `react-spa` ở một thư mục, `nestjs-api` hoặc `fastapi` ở thư mục khác. Trong frontend, copy `.env.example` thành `.env.local` và đặt `VITE_API_URL` trỏ đến API (ví dụ `http://localhost:3000/api`). Mặc định, `react-spa` lưu việc cần làm trong `localStorage` của trình duyệt. Lưu ý API phải cho phép origin `http://localhost:5173` (CORS).
 

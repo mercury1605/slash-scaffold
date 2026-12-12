@@ -1,7 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.5.1 - 2026-12-12
 
+- `react-spa` is now **stable**, so `/scaffold` uses its verified reference files instead of the
+  experimental fallback.
+- Fix (`react-spa`): saved tasks that cannot be parsed are backed up to `tasks.bak` before being
+  overwritten, and a failed add keeps what you typed.
+- Fix (`/scaffold upgrade`): a lock with `database: null` no longer fails; the `minimal` level no longer
+  registers hooks it does not generate; declined plugins stay declined (the lock now records
+  `choices.skills`, and older locks get no new plugins); a `*.scaffold-proposed` file you are still
+  merging is never overwritten.
+- Fix (renderer): without `--db`, a stack with several databases and no `sqlite` is now an error instead of
+  a silent first choice.
+- Fix (CI): the nightly-failure issue could not be opened, and a registry outage was reported as
+  outdated CLI pins.
+- CI: GitHub Actions bumped (`checkout`, `setup-python`, `upload-artifact`, `setup-uv` to v7).
 - Docs: `docs/handoff.md` (current state, next plan, conventions and lessons) and a pointer to it in
   `.claude/CLAUDE.md`, so a fresh Claude Code session can continue the work.
 - Docs: Vietnamese quick guide for solo projects and student teams, `docs/vi/huong-dan.md` (the English docs

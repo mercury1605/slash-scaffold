@@ -2,7 +2,7 @@
 id: react-spa
 name: React SPA
 version: "1"
-status: experimental
+status: stable
 summary: Browser-only React 19 app with Vite 8, TypeScript, Zod and Vitest; tasks live in localStorage and can switch to a real API.
 architectures: [modular-monolith, layered]
 databases: [none]
@@ -11,7 +11,7 @@ requires:
   - { tool: node, version: ">=20.19", install: "https://nodejs.org (LTS), or nvm install --lts" }
   - { tool: npm, version: ">=10" }
 verified-with:
-  date: null
+  date: 2026-12-12
   versions: { node: "22.23", react: "19.3", vite: "8.4", vitest: "5.1", zod: "4.6", typescript: "7.0" }
 ---
 

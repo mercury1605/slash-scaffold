@@ -29,6 +29,8 @@ describe('LocalTaskStore', () => {
     expect(await new LocalTaskStore().list()).toHaveLength(1)
     localStorage.setItem('tasks', '{not json')
     expect(await new LocalTaskStore().list()).toEqual([])
+    await new LocalTaskStore().create('After')
+    expect(localStorage.getItem('tasks.bak')).toBe('{not json')
   })
 })
 

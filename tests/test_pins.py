@@ -3,6 +3,7 @@
 import importlib.util
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location("check_pins", ROOT / "scripts/check_pins.py")
@@ -20,6 +21,10 @@ class PinTests(unittest.TestCase):
         })
         for package, major in pins.values():
             self.assertGreater(major, 0, package)
+
+    def test_network_error_is_not_reported_as_drift(self) -> None:
+        with mock.patch.object(check_pins, "latest_major", side_effect=OSError("timed out")):
+            self.assertEqual(check_pins.main(), 2)
 
     def test_workflow_files_exist(self) -> None:
         for rel in (".github/dependabot.yml", ".github/workflows/pins.yml"):

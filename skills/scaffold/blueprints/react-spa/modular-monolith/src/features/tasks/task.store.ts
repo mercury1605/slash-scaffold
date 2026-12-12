@@ -35,12 +35,17 @@ export class LocalTaskStore implements TaskStore {
   }
 
   private read(): Task[] {
+    const raw = this.storage.getItem(this.key)
+    if (raw === null) return []
     try {
-      const parsed = taskListSchema.safeParse(JSON.parse(this.storage.getItem(this.key) ?? '[]'))
-      return parsed.success ? parsed.data : []
+      const parsed = taskListSchema.safeParse(JSON.parse(raw))
+      if (parsed.success) return parsed.data
     } catch {
-      return []
+      // not JSON: fall through to the backup
     }
+    // Keep what cannot be read: the next write replaces the main key.
+    this.storage.setItem(`${this.key}.bak`, raw)
+    return []
   }
 
   private write(tasks: Task[]): void {

@@ -31,8 +31,10 @@ export function useTasks(store: TaskStore) {
     setError(null)
     try {
       await action()
+      return true
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong')
+      return false
     }
   }, [])
 
