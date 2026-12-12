@@ -182,6 +182,14 @@ class RetrofitRenderTests(unittest.TestCase):
         self.assertNotEqual(proposal.read_text(), "stale")
 
 
+    def test_existing_agents_md_is_kept(self) -> None:
+        self.retrofit({"package.json": json.dumps(NEXT_PKG), "AGENTS.md": "# ours\n"})
+        run("render_harness.py", "--harness-file", str(self.harness), "--arch", "existing", "--db", "existing",
+            "--level", "minimal", "--no-slice", "--name", "shop", "--agents", "codex", "--out", str(self.dir))
+        self.assertEqual((self.dir / "AGENTS.md").read_text(), "# ours\n")
+        self.assertTrue((self.dir / "AGENTS.md.scaffold-proposed").exists())
+
+
 class ValidationTests(unittest.TestCase):
     def test_incomplete_fallback_harness_is_rejected_with_a_clear_message(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -219,6 +227,7 @@ class LockFileTests(unittest.TestCase):
             self.assertEqual(lock["lockVersion"], 1)
             self.assertEqual(lock["generator"]["name"], "slash-scaffold")
             self.assertIn("database", lock["choices"])  # missing optional choices become null
+            self.assertIn("agents", lock["choices"])
             (out / "scaffold.lock.json").write_text("mine")
             self.assertEqual(self.lock(out, self.RUN).returncode, 0)
             self.assertEqual((out / "scaffold.lock.json").read_text(), "mine")

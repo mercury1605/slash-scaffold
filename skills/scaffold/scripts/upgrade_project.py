@@ -91,6 +91,8 @@ def plan_render(lock: dict, project: Path, tmp: Path, level: str | None, team: b
     # Locks written before 0.5.1 do not record the plugin choice: add none rather than undo an opt-out.
     skills = choices.get("skills") or "none"
     cmd += ["--skills", ",".join(skills) if isinstance(skills, list) else str(skills)]
+    agents = choices.get("agents") or "claude"
+    cmd += ["--agents", ",".join(agents) if isinstance(agents, list) else str(agents)]
     done = subprocess.run(cmd, capture_output=True, text=True)
     if done.returncode != 0:
         raise SystemExit(f"could not render the current harness:\n{done.stderr.strip() or done.stdout.strip()}")

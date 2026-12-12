@@ -24,7 +24,8 @@ version) upgrade the scaffold (`/scaffold upgrade`). It contains no secrets and 
     "depth": "slice",
     "harness": "standard",
     "extras": ["openapi", "team-kit"],
-    "skills": "default"
+    "skills": "default",
+    "agents": "claude"
   },
   "toolchain": { "python": "3.12.7", "uv": "0.5.4", "git": "2.47.0", "docker": null },
   "commands": {
