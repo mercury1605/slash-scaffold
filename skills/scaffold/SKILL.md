@@ -117,7 +117,8 @@ Read [references/interview.md](references/interview.md) and run its waves:
 
 - **Wave 1, Foundation:** stack, architecture, project name, solo or team. (Retrofit: confirm the
   detected stack and choose the scope of what to add.)
-- **Wave 2, Data and quality:** database, package manager, quality and CI level, boilerplate depth.
+- **Wave 2, Data and quality:** database, package manager, quality and CI level, boilerplate depth,
+  and, for `fastapi` or `nestjs-api`, whether to add a React web app in the same repository.
 - **Wave 3, AI-native harness:** harness level, extras and which skills (plugins) to enable.
 
 If the chosen stack has no blueprint in `blueprints/`, or the blueprint's `status` is
@@ -217,6 +218,28 @@ list to show progress if it is available.
    `/postmortem` skill and a `lessons/` folder. In the report, tell the user to fill in the
    CODEOWNERS logins and enable branch protection on `main`.
 7. **CI** (quality = standard + GitHub Actions): the blueprint's `ci/` folder.
+
+### Monorepo layout (`layout=monorepo`, experimental)
+
+Only greenfield, with `fastapi` or `nestjs-api` as the stack; the web app is always `react-spa`, the
+database is SQLite and Docker is not offered. Load both blueprint files. This replaces items 1 to 7:
+
+1. For `apps/api` (the chosen blueprint) and `apps/web` (`react-spa`), run that blueprint's sections 2
+   to 5 inside the folder, with the same architecture. Do not create a git repository there, and do not
+   copy its `ci/` folder or write `.claude/` or `.github/` in it.
+2. In `apps/web/.env.example` set `VITE_API_URL=<the API's devUrl>/api` (from its `harness.json`), and
+   tell the user that copying it to `.env.local` connects the two apps. Never write a real `.env`.
+3. Render one harness for the root (`--ci` only when quality includes GitHub Actions):
+
+   ```bash
+   python3 "${CLAUDE_SKILL_DIR}/scripts/render_harness.py" \
+     --app api="${CLAUDE_SKILL_DIR}/blueprints/<api-id>" --app web="${CLAUDE_SKILL_DIR}/blueprints/react-spa" \
+     --arch <architecture> --db sqlite --level <minimal|standard|full> [--team] [--ci] --name <project-name> --out .
+   ```
+
+   It also writes `apps/api/CLAUDE.md` and `apps/web/CLAUDE.md`. Without `python3`, offer `layout=single`.
+4. In Step 6 run the `verify` commands listed in the root `CLAUDE.md` (both apps), from the root.
+   In Step 7 add `"apps": {"api": "<api-id>", "web": "react-spa"}` and `choices.layout: "monorepo"`.
 
 Every generated file must be consistent with the others: the commands in `CLAUDE.md`, in
 `.claude/skills/verify/SKILL.md`, in CI and in `scaffold.lock.json` all come from the `verify` list

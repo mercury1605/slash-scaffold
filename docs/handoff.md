@@ -22,11 +22,12 @@ the PR that makes it stale.
 
 - `inspect_project.py` returns no blueprint for React + Vite, so retrofit does not use the `react-spa` gotchas.
 
-### Optional: HTTP contract test
+### Monorepo layout (#37), then the context hub (#38)
 
-A script that starts a `nestjs-api` project and a `react-spa` project, sets `VITE_API_URL`, and checks the
-`HttpTaskStore` contract (`GET/POST /tasks`, `PATCH/DELETE /tasks/:id`) against the real API. Runs locally
-and in CI, no key needed.
+`layout=monorepo` is implemented and `experimental` until the two monorepo matrix entries are green on
+`main`; then drop the label in `interview.md`, `SKILL.md` and the README. Design:
+`docs/superpowers/specs/2026-12-12-monorepo-layout-design.md`. `scripts/check_contract.py` is the
+`HttpTaskStore` contract check. The context hub for multi-repo setups (#38) comes next.
 
 ### 3. Authentication add-on (needs an issue first)
 

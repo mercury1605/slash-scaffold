@@ -15,4 +15,6 @@
 | 10. v0.4.1 | Hardening: offline tests for the default skills (plugin ids, marketplaces, docs in sync, `--skills` parsing, idempotent merge) and renderer determinism across all blueprints and levels | done |
 | 11. v0.5.0 | Fourth blueprint `react-spa` (React 19, Vite 8, Zod, Vitest, Testing Library): browser-only tasks slice in `localStorage`, optional `VITE_API_URL` to use a NestJS or FastAPI API; added to the verify matrix (experimental until CI is green; stable since v0.5.1) | done |
 
-Out of scope for now: microservices, monorepos, authentication boilerplate.
+| 12. v0.6.0 | Monorepo layout (`layout=monorepo`): `fastapi` or `nestjs-api` plus `react-spa` in `apps/`, one composed harness and CI workflow, per-app formatter, `/tasks` contract check in the verify matrix (experimental) | unreleased |
+
+Out of scope for now: microservices, authentication boilerplate.
