@@ -3,6 +3,7 @@
 Run: python3 -m unittest discover -s tests -v
 """
 
+import importlib.util
 import json
 import os
 import shutil
@@ -19,7 +20,8 @@ BLUEPRINTS = ROOT / "skills/scaffold/blueprints"
 
 
 def render(out: Path, blueprint: str = "fastapi", level: str = "standard", team: bool = False,
-           default_skills: bool = True, skills: Optional[str] = None) -> dict:
+           default_skills: bool = True, skills: Optional[str] = None,
+           agents: Optional[str] = None) -> dict:
     cmd = [sys.executable, str(RENDER), "--blueprint-dir", str(BLUEPRINTS / blueprint),
            "--arch", "layered", "--db", "sqlite", "--level", level, "--name", "demo", "--out", str(out)]
     if team:
@@ -28,6 +30,8 @@ def render(out: Path, blueprint: str = "fastapi", level: str = "standard", team:
         cmd.append("--no-default-skills")
     if skills is not None:
         cmd += ["--skills", skills]
+    if agents is not None:
+        cmd += ["--agents", agents]
     return json.loads(subprocess.run(cmd, capture_output=True, text=True, check=True).stdout)
 
 
@@ -36,6 +40,13 @@ def run_hook(project: Path, script: str, file_path: str) -> subprocess.Completed
     payload = json.dumps({"tool_input": {"file_path": file_path}})
     return subprocess.run([sys.executable, str(project / ".claude/hooks" / script)], input=payload,
                           text=True, capture_output=True, env=env, cwd=project)
+
+
+def load_renderer():
+    spec = importlib.util.spec_from_file_location("render_harness", RENDER)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 class HarnessTests(unittest.TestCase):
@@ -70,6 +81,21 @@ class HarnessTests(unittest.TestCase):
                 self.assertNotIn("{{", text.replace("{file}", ""), path)
                 self.assertNotIn("<!-- if:", text, path)
         self.assertLess(len((self.out / "CLAUDE.md").read_text(encoding="utf-8").splitlines()), 150)
+
+    def test_agents_value_is_normalised(self) -> None:
+        mod = load_renderer()
+        self.assertEqual(mod.parse_agents("claude"), [])
+        self.assertEqual(mod.parse_agents(""), [])
+        self.assertEqual(mod.parse_agents(" Antigravity, codex,,codex, claude "), ["codex", "antigravity"])
+        with self.assertRaises(SystemExit) as ctx:
+            mod.parse_agents("cursor")
+        self.assertIn("codex", str(ctx.exception))
+
+    def test_claude_only_render_has_no_other_agent_files(self) -> None:
+        render(self.out, level="full", team=True, agents="claude")
+        for rel in ("AGENTS.md", ".agents", "docs/agents.md"):
+            self.assertFalse((self.out / rel).exists(), rel)
+        self.assertIn("## Workflow with Claude Code", (self.out / "CLAUDE.md").read_text(encoding="utf-8"))
 
     def test_protect_paths_hook(self) -> None:
         render(self.out)

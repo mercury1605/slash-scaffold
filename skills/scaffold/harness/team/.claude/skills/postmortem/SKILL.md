@@ -22,7 +22,7 @@ Do not change any source file in this step. The only file you write is the lesso
    - **What worked / what did not**: detection, diagnosis and the fix or rollback.
    - **Follow-ups**: concrete actions, each with a suggested owner from `docs/team.md`.
      Prefer actions that stop a repeat automatically: a regression test, a hook, a line in
-     `CLAUDE.md` or `REVIEW.md`.
+     `{{CONTEXT_FILE}}` or `REVIEW.md`.
 4. Never include secrets, tokens, customer data or the contents of `.env` files.
 5. Show the user the file path and the follow-ups, and ask which follow-ups to turn into
    issues or specs. Do not apply the follow-ups yourself without being asked.

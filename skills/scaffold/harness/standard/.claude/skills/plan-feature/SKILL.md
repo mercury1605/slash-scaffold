@@ -1,6 +1,6 @@
 ---
 name: plan-feature
-description: Plan a feature or change for this project before writing any code. Produces a step-by-step implementation plan that follows CLAUDE.md, the architecture rules and the existing code patterns.
+description: Plan a feature or change for this project before writing any code. Produces a step-by-step implementation plan that follows {{CONTEXT_FILE}}, the architecture rules and the existing code patterns.
 argument-hint: "<what you want to build or change>"
 disable-model-invocation: true
 ---
@@ -11,7 +11,7 @@ Request: $ARGUMENTS
 
 Do not edit any source file in this step. The output is a plan for the user to review.
 
-1. Read `CLAUDE.md` and `docs/architecture.md`.
+1. Read `{{CONTEXT_FILE}}` and `docs/architecture.md`.
 <!-- if:full -->
    If the request points at a file in `intent/` (or an accepted intent clearly matches it), read it
    too: the plan must answer its open questions and respect its constraints.
@@ -30,8 +30,8 @@ Do not edit any source file in this step. The output is a plan for the user to r
    - **Goal**: one or two sentences, in the user's words.
    - **Out of scope**: what this change will not do.
    - **Changes**: every file to create or modify, grouped by {{UNITS}}, each with a one-line reason.
-     Respect the dependency rules in `CLAUDE.md`.
-   - **Data**: schema changes and how they are applied (see "Database changes" in `CLAUDE.md`).
+     Respect the dependency rules in `{{CONTEXT_FILE}}`.
+   - **Data**: schema changes and how they are applied (see "Database changes" in `{{CONTEXT_FILE}}`).
    - **API / UI**: new or changed endpoints or screens, with request and response examples.
    - **Tests**: the tests to add (at least one happy path and one validation failure per endpoint).
    - **Risks and open questions**.

@@ -35,7 +35,7 @@ This also keeps Claude honest: anything it writes reaches `main` only as a revie
 
 ## Pull requests
 
-1. Run `/verify` (or the commands in `CLAUDE.md`) before opening the PR.
+1. Run `/verify` (or the commands in `{{CONTEXT_FILE}}`) before opening the PR.
 2. Fill in the pull request template; link the spec or issue.
 3. Request a review from the owner of every {{UNIT_SINGULAR}} you touched.
 4. Merge only when CI is green and at least one teammate approved.
@@ -49,7 +49,7 @@ This also keeps Claude honest: anything it writes reaches `main` only as a revie
   `git worktree remove ../{{PROJECT_NAME}}-<name>`.
 - Agree on shared pieces first (database schema, shared helpers, API contracts) and change them
   in their own small PR, because everyone depends on them.
-- Claude follows `CLAUDE.md` for everyone, so team-wide rules belong there, not in personal prompts.
+- Claude follows `{{CONTEXT_FILE}}` for everyone, so team-wide rules belong there, not in personal prompts.
 
 ## Safety rails and lessons
 

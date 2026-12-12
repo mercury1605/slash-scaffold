@@ -256,6 +256,18 @@ def parse_skills(value: str) -> list[str]:
     return chosen
 
 
+EXTRA_AGENTS = ("codex", "antigravity")
+
+
+def parse_agents(value: str) -> list[str]:
+    """The agents to support besides Claude Code, which is always included (`claude` is accepted)."""
+    names = {n.strip() for n in value.lower().split(",") if n.strip()} - {"claude"}
+    unknown = sorted(names - set(EXTRA_AGENTS))
+    if unknown:
+        raise SystemExit(f"unknown agent {unknown[0]!r}; choose from: claude, {', '.join(EXTRA_AGENTS)}")
+    return [name for name in EXTRA_AGENTS if name in names]
+
+
 def merge_plugins(settings: dict, plugins: list[str] | None = None) -> None:
     """Add the chosen plugins (default: all) and their marketplaces; anything the user already set is left alone."""
     plugins = DEFAULT_PLUGINS if plugins is None else plugins
@@ -335,6 +347,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--skills", default="default",
                         help="project-scope plugins to enable: default, none, or a comma list of "
                              "code-review, commit-commands, context7, skill-creator, ui-ux-pro-max, impeccable")
+    parser.add_argument("--agents", default="claude",
+                        help="coding agents: claude (always included), plus codex and/or antigravity")
     parser.add_argument("--no-default-skills", action="store_true", help="same as --skills none")
     parser.add_argument("--no-slice", action="store_true", help="the project has no generated tasks golden slice")
     parser.add_argument("--name", required=True)
@@ -357,7 +371,12 @@ def main(argv: list[str] | None = None) -> int:
     level_index = LEVELS.index(args.level)
     tags = set(LEVELS[1 : level_index + 1]) | ({"team"} if args.team else set()) | ({"noslice"} if args.no_slice else {"slice"})
     parts = list(LEVELS[: level_index + 1]) + (["team"] if args.team else [])
+    agents = parse_agents(args.agents)
+    tags |= set(agents) | {"agents" if agents else "claude"}
     values = build_values(data, args.arch, args.db, args.name, args.today)
+    values["CONTEXT_FILE"] = "AGENTS.md" if agents else "CLAUDE.md"
+    workflow = HARNESS_DIR / "partials/claude-workflow.md"
+    values["CLAUDE_WORKFLOW"] = render(workflow.read_text(encoding="utf-8"), values, tags, workflow).rstrip("\n")
 
     result: dict[str, list[str]] = {"created": [], "proposed": []}
     for part in parts:
