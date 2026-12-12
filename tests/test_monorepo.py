@@ -206,6 +206,16 @@ class MonorepoTests(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("`apps`", done.stderr)
 
+    def test_node_apps_install_with_ci_from_the_root(self) -> None:
+        # `npm --prefix <dir> install` without a package fails with ENOENT (npm 10, Windows).
+        rendered = self.render(api="nestjs-api")
+        allow = json.loads(rendered[".claude/settings.json"])["permissions"]["allow"]
+        for app in ("api", "web"):
+            self.assertIn(f"`npm --prefix apps/{app} ci`", rendered["CLAUDE.md"])
+            self.assertIn(f"Bash(npm --prefix apps/{app} ci)", allow)
+            self.assertNotIn(f"`npm --prefix apps/{app} install`", rendered["CLAUDE.md"])
+            self.assertIn(f"`npm --prefix apps/{app} install <package>`", rendered["CLAUDE.md"])
+
     def test_bad_app_arguments_are_explained(self) -> None:
         for apps, expected in (((f"api={BLUEPRINTS / 'fastapi'}",), "api and web"),
                                (("api=nowhere", "web=nowhere"), "harness.json"),

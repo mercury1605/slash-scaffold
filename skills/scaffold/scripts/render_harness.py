@@ -145,6 +145,8 @@ def load_harness(path: Path) -> dict:
 def in_app(command: str, app: str) -> str | None:
     """`npm test` -> `npm --prefix apps/web test`; None for a tool we cannot point at a folder."""
     tool, _, rest = command.partition(" ")
+    if command == "npm install":
+        rest = "ci"  # npm ignores --prefix for a bare install (ENOENT on Windows); ci honours it
     return f"{tool} {APP_FLAGS[tool]} apps/{app} {rest}" if tool in APP_FLAGS else None
 
 
