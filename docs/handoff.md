@@ -6,48 +6,28 @@ the PR that makes it stale.
 
 ## State on 2026-12-12
 
-- **Released:** v0.5.0 (React SPA blueprint). It also contains 0.4.1 (offline skills and renderer tests), which
-  was never published on its own; the GitHub release notes cover both. The release tag points at commit
-  `eb7183d` (merge of #23).
-- **On `main` but not released** (CHANGELOG "Unreleased"): Vietnamese quick guide (`docs/vi/huong-dan.md`),
-  `tests/test_skill_md.py`, weekly `pins.yml` with `scripts/check_pins.py` and `dependabot.yml`, and the
-  `.gitattributes` LF fix (#30). The plugin version in `.claude-plugin/plugin.json` is still 0.5.0.
-- **Open PRs:** four Dependabot PRs for GitHub Actions, all with green CI but each jumping several majors:
-  #25 `actions/checkout` 4 to 7, #26 `actions/upload-artifact` 4 to 7, #27 `actions/setup-python` 5 to 7,
-  #28 `astral-sh/setup-uv` 6 to 7. Open issues: none.
-- **Blueprints:** `nextjs-fullstack`, `fastapi`, `nestjs-api` are stable; `react-spa` is experimental
-  (CI is green for both architectures, it just has not been promoted). The verify matrix has 20 combinations
-  (`react-spa` runs only with database `none`).
-- **Tests:** 65 offline tests (`python3 -m unittest discover -s tests -v`), no API key needed. The weekly
+- **Version:** 0.5.1 in `.claude-plugin/plugin.json` (review fixes, `react-spa` promoted to stable). The
+  maintainer creates the GitHub release and tag `v0.5.1` after the merge; v0.5.0 was the previous release.
+- **Open PRs from Dependabot:** none. Open issues: none.
+- **Blueprints:** all four are stable. The verify matrix has 20 combinations (`react-spa` runs only with
+  database `none`).
+- **Tests:** offline (`python3 -m unittest discover -s tests -v`), no API key needed. The weekly
   real-Claude end-to-end run stays disabled (no budget for an API key), so prefer proposals that need no paid
-  API calls.
+  API calls. `actions/upload-artifact@v7` has not run yet, because only that workflow uses it.
 
 ## Plan, in recommended order
 
-Nothing has been chosen yet by the maintainer. Recommendation: do item 1 first.
+### Known gaps from the 0.5.1 review
 
-### 1. v0.5.1: cleanup and reliability
+- The NestJS and FastAPI blueprints do not enable CORS, so `react-spa` with `VITE_API_URL` pointing at
+  them is blocked by the browser until the user allows the dev origin.
+- `inspect_project.py` returns no blueprint for React + Vite, so retrofit does not use the `react-spa` gotchas.
 
-1. Review and merge Dependabot #25 to #28. The major jumps are across runner and Node versions, so read each
-   changelog for breaking inputs, and check the `windows` and `harness` jobs still pass. If one breaks, fix
-   the workflow in that PR rather than pinning back.
-2. Re-run `/code-review` on `main` and triage the findings reported earlier for `pins.yml`, the upgrade
-   skills and `render_harness.py` (the details were not recorded, so regenerate them). Verify each finding
-   against the code before changing anything; fix only real bugs, one focused PR, with a test. Two spots worth a
-   careful look: the shell quoting and `PIPESTATUS` handling in `pins.yml`, and the new default database
-   fallback in `render_harness.py` (`--db` defaults to `sqlite`, or the stack's only database).
-3. Release: bump `.claude-plugin/plugin.json` and `README.md` status line and `.claude/CLAUDE.md` "Current version"
-   to 0.5.1 and turn "Unreleased" into a `## 0.5.1 - <date>` section. The maintainer creates the GitHub release
-   and tag, pasting that CHANGELOG section as the notes (see Conventions).
+### Optional: HTTP contract test
 
-### 2. Promote `react-spa` to stable
-
-- In `skills/scaffold/blueprints/react-spa.md` set `status: stable` and `verified-with.date`, and update the
-  README table and `blueprints/README.md`. `tests/test_blueprints.py` already requires the date for a stable
-  blueprint.
-- Optional test: a script that starts a `nestjs-api` project and a `react-spa` project, sets `VITE_API_URL`,
-  and checks the `HttpTaskStore` contract (`GET/POST /tasks`, `PATCH/DELETE /tasks/:id`) against the real API.
-  Runs locally in CI, no key needed.
+A script that starts a `nestjs-api` project and a `react-spa` project, sets `VITE_API_URL`, and checks the
+`HttpTaskStore` contract (`GET/POST /tasks`, `PATCH/DELETE /tasks/:id`) against the real API. Runs locally
+and in CI, no key needed.
 
 ### 3. Authentication add-on (needs an issue first)
 

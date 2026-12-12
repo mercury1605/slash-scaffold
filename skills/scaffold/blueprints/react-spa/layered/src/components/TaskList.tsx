@@ -10,8 +10,7 @@ export function TaskList({ store }: { store: TaskStore }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    await add(title)
-    setTitle('')
+    if (await add(title)) setTitle('')
   }
 
   return (

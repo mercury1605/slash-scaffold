@@ -4,6 +4,7 @@
 Blueprints pin only the major of the CLI that creates the project (for example create-next-app@16);
 everything else resolves to the latest release, which the nightly matrix exercises. A newer major
 means the blueprint needs a deliberate upgrade, so this script exits 1 and prints what drifted.
+It exits 2 when the registry cannot be read, so an outage is not reported as drift.
 
 Usage: python3 scripts/check_pins.py        (needs network access to registry.npmjs.org)
 Standard library only.
@@ -40,7 +41,11 @@ def latest_major(package: str) -> int:
 def main() -> int:
     drift = []
     for where, (package, pinned) in find_pins().items():
-        latest = latest_major(package)
+        try:
+            latest = latest_major(package)
+        except (OSError, ValueError, KeyError) as exc:
+            print(f"could not read the latest {package} from npm: {exc}", file=sys.stderr)
+            return 2
         print(f"{where}: {package}@{pinned} (latest major: {latest})")
         if latest > pinned:
             drift.append(f"{package}: blueprint pins {pinned}, npm has {latest} ({where})")

@@ -30,6 +30,16 @@ describe('TaskList', () => {
     expect(screen.queryByText('Walk the dog')).not.toBeInTheDocument()
   })
 
+  it('keeps the typed title when saving fails', async () => {
+    const user = userEvent.setup()
+    render(<TaskList store={new LocalTaskStore()} />)
+    const input = await screen.findByLabelText('New task')
+    await user.type(input, '   ')
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Title is required')
+    expect(input).toHaveValue('   ')
+  })
+
   it('shows an error for an empty title', async () => {
     const user = userEvent.setup()
     render(<TaskList store={new LocalTaskStore()} />)

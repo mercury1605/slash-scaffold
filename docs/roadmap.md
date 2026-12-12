@@ -13,6 +13,6 @@
 | 8. Third blueprint | `nestjs-api` (NestJS 12, Drizzle, Zod, Vitest) with the same golden slice, added to the nightly verify matrix; blueprint consistency tests | done |
 | 9. v0.4.0 | Skill selection in the interview (`--skills`); default project-scope skills on scaffold (`code-review`, `commit-commands`, `context7`, `skill-creator`, `ui-ux-pro-max`, `impeccable`) via `enabledPlugins` and `extraKnownMarketplaces`, merged on upgrade, opt out with `skills=none` | done |
 | 10. v0.4.1 | Hardening: offline tests for the default skills (plugin ids, marketplaces, docs in sync, `--skills` parsing, idempotent merge) and renderer determinism across all blueprints and levels | done |
-| 11. v0.5.0 | Fourth blueprint `react-spa` (React 19, Vite 8, Zod, Vitest, Testing Library): browser-only tasks slice in `localStorage`, optional `VITE_API_URL` to use a NestJS or FastAPI API; added to the verify matrix (experimental until CI is green) | done |
+| 11. v0.5.0 | Fourth blueprint `react-spa` (React 19, Vite 8, Zod, Vitest, Testing Library): browser-only tasks slice in `localStorage`, optional `VITE_API_URL` to use a NestJS or FastAPI API; added to the verify matrix (experimental until CI is green; stable since v0.5.1) | done |
 
 Out of scope for now: microservices, monorepos, authentication boilerplate.

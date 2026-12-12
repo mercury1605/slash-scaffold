@@ -96,7 +96,8 @@ harness. It skips the interview and Steps 1 to 5, and never overwrites anything.
    (add `--level <minimal|standard|full>` or `--team` only if the user asked to go beyond what the
    lock records). Show the user, in plain words: files that would be **created**, files that
    would become `*.scaffold-proposed` (and why: they exist and are not from an earlier run, or
-   `.claude/settings.json` needs new rules or hooks merged in), and files **kept** or **skipped**.
+   `.claude/settings.json` needs new rules or hooks merged in), and files **kept** or **skipped** (a
+   skipped `*.scaffold-proposed` is one they have not merged yet: it was left as it is).
    Ask "Apply this upgrade?" with AskUserQuestion: "Apply (Recommended)", "Cancel".
 2. **Apply.** Run the same command without `--dry-run`. It creates only missing files, writes
    conflicts as `<file>.scaffold-proposed`, and updates `scaffold.lock.json` (generator version,
