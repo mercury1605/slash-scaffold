@@ -75,7 +75,7 @@ chosen) and append `common/pyproject.tools.toml` to the end of `pyproject.toml` 
 ```
 app/
 ├── main.py                 # create_app(): registers error handlers and one router per module
-├── core/                   # shared: config.py, db.py, errors.py
+├── core/                   # shared: config.py, cors.py, db.py, errors.py
 └── modules/
     ├── health/router.py
     └── tasks/              # one feature, everything it needs
@@ -102,7 +102,7 @@ the router in `app/main.py`, and add `tests/modules/projects/`.
 ```
 app/
 ├── main.py
-├── core/                   # config.py, db.py, errors.py
+├── core/                   # config.py, cors.py, db.py, errors.py
 ├── api/routes/             # health.py, tasks.py (HTTP only)
 ├── services/               # task_service.py (business rules)
 ├── repositories/           # task_repository.py (database access)
@@ -123,6 +123,8 @@ Already included in the reference files:
 
 - **Config:** `app/core/config.py` (pydantic-settings). Reads env vars and an optional `.env`.
   The app boots with no `.env`. `.env.example` documents every variable.
+- **CORS:** `app/core/cors.py` allows the origins in `CORS_ORIGINS` (default: the Vite dev server,
+  `http://localhost:5173`; empty disables it), without credentials. Set it for a deployed frontend.
 - **Database:** `app/core/db.py`. Tables are created on startup (`create_db_and_tables`); suggest
   Alembic in the final report as the next step once real data exists.
   `{{DEFAULT_DATABASE_URL}}` by database choice:

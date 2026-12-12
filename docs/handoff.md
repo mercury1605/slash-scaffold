@@ -7,8 +7,9 @@ the PR that makes it stale.
 ## State on 2026-12-12
 
 - **Version:** 0.5.1 in `.claude-plugin/plugin.json` (review fixes, `react-spa` promoted to stable). The
-  maintainer creates the GitHub release and tag `v0.5.1` after the merge; v0.5.0 was the previous release.
-- **Open PRs from Dependabot:** none. Open issues: none.
+  maintainer creates the GitHub release and tag `v0.5.1` on commit `4a1f63b`; v0.5.0 was the previous release.
+- **Open:** #34 (Codex and Antigravity) is deferred until after v0.6.0, with draft PR #36 on
+  `feat/agents-option`. Claude Code comes first.
 - **Blueprints:** all four are stable. The verify matrix has 20 combinations (`react-spa` runs only with
   database `none`).
 - **Tests:** offline (`python3 -m unittest discover -s tests -v`), no API key needed. The weekly
@@ -19,8 +20,6 @@ the PR that makes it stale.
 
 ### Known gaps from the 0.5.1 review
 
-- The NestJS and FastAPI blueprints do not enable CORS, so `react-spa` with `VITE_API_URL` pointing at
-  them is blocked by the browser until the user allows the dev origin.
 - `inspect_project.py` returns no blueprint for React + Vite, so retrofit does not use the `react-spa` gotchas.
 
 ### Optional: HTTP contract test

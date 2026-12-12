@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- NestJS and FastAPI blueprints allow cross-origin calls from the Vite dev server
+  (`http://localhost:5173`), so a `react-spa` frontend connects with only `VITE_API_URL`. Set
+  `CORS_ORIGINS` (comma separated) for other origins, or leave it empty to disable CORS.
+  Existing projects are not changed by `/scaffold upgrade`, which only updates the harness.
+
 ## 0.5.1 - 2026-12-12
 
 - `react-spa` is now **stable**, so `/scaffold` uses its verified reference files instead of the
