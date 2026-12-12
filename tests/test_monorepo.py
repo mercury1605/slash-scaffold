@@ -1,5 +1,6 @@
 """Offline tests for the monorepo layout (`render_harness.py --app`). Standard library only."""
 
+import ast
 import json
 import os
 import subprocess
@@ -143,6 +144,37 @@ class MonorepoTests(unittest.TestCase):
         self.assertEqual(sorted(result["created"]), ["REVIEW.md", "apps/web/CLAUDE.md"])
         self.assertIn("apps/web", (out / "apps/web/CLAUDE.md").read_text(encoding="utf-8") + "apps/web")
         self.assertIn("uv --directory apps/api", (out / "CLAUDE.md").read_text(encoding="utf-8"))
+
+    def test_a_non_sqlite_database_is_rejected(self) -> None:
+        for db in ("postgres", "none"):
+            with self.subTest(db=db):
+                done = run_render(self.tmp / db, "fastapi", "layered", "full", "--db", db)
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn("SQLite only", done.stderr)
+
+    def test_deploy_guard_sees_through_the_app_folder_flags(self) -> None:
+        self.render("fastapi", "layered", "standard", "--team")
+        out = self.tmp / "out"
+        for command, code in (("npm --prefix apps/web publish", 2), ("uv --directory apps/api publish", 2),
+                              ("npm --prefix=apps/web publish", 2), ("npm --prefix apps/web test", 0)):
+            with self.subTest(command=command):
+                done = subprocess.run([sys.executable, str(out / ".claude/hooks/block_deploy.py")],
+                                      input=json.dumps({"tool_input": {"command": command}}), text=True,
+                                      capture_output=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(out)})
+                self.assertEqual(done.returncode, code, done.stderr)
+
+    def test_scripts_with_union_annotations_load_on_python_39(self) -> None:
+        for path in [*ROOT.glob("scripts/*.py"), *ROOT.glob("skills/**/*.py")]:
+            if "blueprints" in path.parts:
+                continue  # generated projects run on their own Python version
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            annotations = [a.annotation for a in ast.walk(tree) if isinstance(a, ast.arg) and a.annotation]
+            annotations += [f.returns for f in ast.walk(tree) if isinstance(f, ast.FunctionDef) and f.returns]
+            union = any(isinstance(n, ast.BinOp) and isinstance(n.op, ast.BitOr)
+                        for a in annotations for n in ast.walk(a))
+            postponed = any(isinstance(n, ast.ImportFrom) and n.module == "__future__" for n in tree.body)
+            with self.subTest(path=path.name):
+                self.assertTrue(postponed or not union, f"{path.name} needs `from __future__ import annotations`")
 
     def test_bad_app_arguments_are_explained(self) -> None:
         for apps, expected in (((f"api={BLUEPRINTS / 'fastapi'}",), "api and web"),

@@ -88,6 +88,7 @@ class ContractTests(unittest.TestCase):
     def test_a_server_that_exits_is_reported_at_once(self) -> None:
         server = serve()
         port = server.server_port
+        server.shutdown()
         server.server_close()  # nothing listens there now
         with self.assertRaisesRegex(AssertionError, "exited"):
             check_contract.main([f"http://127.0.0.1:{port}", "--", sys.executable, "-c", "pass"])

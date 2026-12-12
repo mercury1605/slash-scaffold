@@ -6,6 +6,8 @@
 With a command, the API is started, waited for, checked and stopped. Standard library only.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import shutil

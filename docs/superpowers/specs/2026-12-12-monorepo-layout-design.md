@@ -67,8 +67,8 @@ development URL; copying it to `.env.local` connects the two. No real `.env` is 
 
 - `render_harness.py --app api=<blueprint-dir> --app web=<blueprint-dir>` replaces `--blueprint-dir`.
 - Commands are rewritten without `cd`, so permission rules still match: `uv ...` becomes
-  `uv --directory apps/api ...`, `npm ...` becomes `npm --prefix apps/web ...`. A blueprint command that
-  starts with anything else is an error, caught by a test.
+  `uv --directory apps/api ...`, `npm ...` becomes `npm --prefix apps/web ...`. A verify command that
+  starts with anything else is an error; other commands use `cd apps/<x> && ...` and are not pre-approved.
 - Paths (architecture tree, ownership table, protected paths) get the `apps/<x>/` prefix.
 - Verify steps are the API's followed by the web's, named `api-<step>` and `web-<step>`.
 

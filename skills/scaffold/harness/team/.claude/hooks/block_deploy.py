@@ -43,6 +43,8 @@ def main() -> None:
     command = (payload.get("tool_input") or {}).get("command")
     if not isinstance(command, str):
         return
+    # A monorepo runs tools as `npm --prefix apps/web publish`; match without the folder flag.
+    command = re.sub(r"\s+--(prefix|directory)(=|\s+)\S+", "", command)
     patterns = list(DEFAULT_PATTERNS)
     project = Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or ".")
     config_file = project / ".claude/hooks/config.json"

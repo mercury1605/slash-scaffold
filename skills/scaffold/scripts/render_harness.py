@@ -478,6 +478,8 @@ def main(argv: list[str] | None = None) -> int:
 
     apps = parse_apps(args.app) if args.app else {}
     if apps:
+        if args.db not in (None, "sqlite"):
+            raise SystemExit("--app (monorepo layout) supports SQLite only; use --db sqlite")
         data = compose(apps, args.arch)
     else:
         data = load_harness(args.harness_file or args.blueprint_dir / "harness.json")
