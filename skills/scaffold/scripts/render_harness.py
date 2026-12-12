@@ -272,7 +272,12 @@ def agent_skill(text: str) -> str:
     """A harness skill for other agents: only `name` and `description` frontmatter, no Claude variables."""
     _, head, body = text.split("---\n", 2)
     kept = "".join(line for line in head.splitlines(keepends=True) if line.startswith(("name:", "description:")))
-    return f"---\n{kept}---\n{body}".replace("$ARGUMENTS", "the user's request")
+    text = f"---\n{kept}---\n{body}".replace("$ARGUMENTS", "the user's request")
+    return SLASH_SKILL_RE.sub(r"the `\1` skill", text)
+
+
+# `/name` is a slash command only in Claude Code.
+SLASH_SKILL_RE = re.compile(r"`/(plan-feature|verify|capture-intent|metrics|postmortem)`")
 
 
 # The verifier is a Claude subagent; other agents get it as a skill, without its context isolation.

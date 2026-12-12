@@ -109,7 +109,9 @@ class HarnessTests(unittest.TestCase):
         self.assertIn("lockfiles", shared)
         for text in (".claude/hooks", "/plan-feature", "/verify", "Workflow with Claude Code"):
             self.assertNotIn(text, shared)
-        self.assertRegex(shared, r"(?i)do not run deploy.*migration")  # block_deploy.py only stops Claude
+        # block_deploy.py only stops Claude; writing migrations locally stays allowed
+        self.assertRegex(shared, r"(?i)write and test migrations locally")
+        self.assertRegex(shared, r"(?i)never run deploy.*migrations to a shared database")
         self.assertLess(len(shared.encode("utf-8")), 24_000)
 
     def test_agents_doc_lists_only_chosen_agents(self) -> None:
@@ -124,6 +126,13 @@ class HarnessTests(unittest.TestCase):
         self.assertNotIn("skill", (self.out / "docs/agents.md").read_text(encoding="utf-8").lower().split("claude only")[0])
         self.assertFalse((self.out / ".agents").exists())
         self.assertEqual((self.out / "CLAUDE.md").read_text(encoding="utf-8"), "@AGENTS.md\n")
+
+    def test_minimal_agents_doc_claims_only_what_was_generated(self) -> None:
+        render(self.out, level="minimal", agents="antigravity", default_skills=False)
+        doc = (self.out / "docs/agents.md").read_text(encoding="utf-8")
+        self.assertNotIn("hooks", doc)
+        self.assertNotIn("verifier", doc)
+        self.assertIn("Check it loaded", doc)
 
     def test_every_agent_combination_renders_clean_and_deterministic(self) -> None:
         for stack in ("fastapi", "nestjs-api", "nextjs-fullstack", "react-spa"):
@@ -156,6 +165,8 @@ class HarnessTests(unittest.TestCase):
             head = text.split("---\n")[1].strip().splitlines()
             self.assertEqual([line.split(":")[0] for line in head], ["name", "description"], name)
             self.assertNotIn("$ARGUMENTS", text, name)
+            # slash commands exist only in Claude Code
+            self.assertNotRegex(text, r"(^|[\s`(])/(plan-feature|verify|capture-intent|metrics|postmortem)\b", name)
             self.assertLess(len(text.encode("utf-8")), 24_000, name)
         self.assertIn("do not edit", skills["verifier"].lower())
         self.assertIn("new session", skills["verifier"].lower())

@@ -114,6 +114,6 @@ Module ownership, branch naming and the pull request flow are in `docs/team.md`.
 code in a {{UNIT_SINGULAR}} you do not own, check the table there and mention the owner in the PR.
 <!-- if:agents -->
 
-Do not run deploy, publish or database migration commands: give the person the command to review.
+Write and test migrations locally, but never run deploy or publish commands or apply migrations to a shared database: give the person the command to review.
 <!-- endif -->
 <!-- endif -->

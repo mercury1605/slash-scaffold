@@ -120,7 +120,7 @@ configured.") and ask:
 
 3. **Skills** (header `Skills`, `multiSelect: true`): project-scope plugins enabled in
    `.claude/settings.json`; they are installed per project, never globally. Ask the question only
-   when `skills` is not in `$ARGUMENTS`; it makes the batch 3 questions. The user selects the groups
+   when `skills` is not in `$ARGUMENTS`; it is one of the Wave 3 questions. The user selects the groups
    they want; selecting none means `skills=none`. Because multiSelect has no default state, say in
    the question text that the recommendation is to pick all four.
    - "Code workflow (Recommended)": `code-review` and `commit-commands` (`/commit`), for reviewing

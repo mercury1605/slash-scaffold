@@ -19,13 +19,16 @@ Claude Code has.
 
 - Rules: `AGENTS.md` in the workspace folder or a parent folder.
 <!-- if:standard -->
-- Skills: `.agents/skills/<name>/SKILL.md`.
-- Check it loaded: in the app, Settings, then your project, then Customizations; in the CLI, `/skills`.
+- Skills: `.agents/skills/<name>/SKILL.md`; in the CLI, `/skills` lists them.
 <!-- endif -->
+- Check it loaded: in the app, Settings, then your project, then Customizations.
 
 <!-- endif -->
 ## Claude only
 
-The `.claude/` folder (guardrail hooks, the `verifier` subagent, pre-approved commands and project
-plugins) does nothing for other agents. They get the rules as text, so review their changes to
-`.env` files, lockfiles, deploys and migrations yourself.
+Nothing under `.claude/` (such as project plugins) does anything for other agents.
+<!-- if:standard -->
+That includes the guardrail hooks, the `verifier` subagent and the pre-approved commands. Other agents
+get the rules as text, so review their changes to `.env` files, lockfiles, deploys and migrations
+yourself.
+<!-- endif -->
