@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Docs: `docs/handoff.md` (current state, next plan, conventions and lessons) and a pointer to it in
+  `.claude/CLAUDE.md`, so a fresh Claude Code session can continue the work.
 - Docs: Vietnamese quick guide for solo projects and student teams, `docs/vi/huong-dan.md` (the English docs
   remain the source of truth).
 - Tests (no API key needed): `tests/test_skill_md.py` checks that every file `SKILL.md` mentions exists and every
