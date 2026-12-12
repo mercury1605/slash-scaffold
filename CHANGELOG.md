@@ -5,6 +5,8 @@
 - CI: weekly `pins.yml` runs `scripts/check_pins.py` (newer major of `create-next-app`, `@nestjs/cli`
   or `create-vite` than the blueprint pins) and opens one issue when a major is out or the nightly
   blueprint matrix is red. `dependabot.yml` keeps GitHub Actions versions current monthly.
+- Fix: `.gitattributes` forces LF line endings, so a Windows checkout with `core.autocrlf=true` no longer
+  renders CRLF blueprint files that fail Verify (`format:check` on `react-spa`).
 
 ## 0.5.0 - 2026-12-11
 
