@@ -35,7 +35,7 @@ ownership guide plus pull request and issue templates so a group can split the w
 clickable questions. Rendered from [`docs/demo/demo.json`](docs/demo/demo.json).</sub>
 
 > **Status: v0.5.0.** See the
-> [changelog](CHANGELOG.md) and the [roadmap](docs/roadmap.md).
+> [changelog](CHANGELOG.md) and the [roadmap](docs/roadmap.md). Tiếng Việt: [hướng dẫn cho nhóm sinh viên](docs/vi/huong-dan.md).
 
 ## Install
 

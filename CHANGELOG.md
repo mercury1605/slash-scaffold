@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Docs: Vietnamese quick guide for solo projects and student teams, `docs/vi/huong-dan.md` (the English docs
+  remain the source of truth).
 - CI: weekly `pins.yml` runs `scripts/check_pins.py` (newer major of `create-next-app`, `@nestjs/cli`
   or `create-vite` than the blueprint pins) and opens one issue when a major is out or the nightly
   blueprint matrix is red. `dependabot.yml` keeps GitHub Actions versions current monthly.
