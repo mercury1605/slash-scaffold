@@ -34,7 +34,7 @@ ownership guide plus pull request and issue templates so a group can split the w
 <sub>A real headless run (answers passed as arguments); interactively, the same choices are
 clickable questions. Rendered from [`docs/demo/demo.json`](docs/demo/demo.json).</sub>
 
-> **Status: v0.5.1.** See the
+> **Status: v0.6.0.** See the
 > [changelog](CHANGELOG.md) and the [roadmap](docs/roadmap.md). Tiếng Việt: [hướng dẫn cho nhóm sinh viên](docs/vi/huong-dan.md).
 
 ## Install
@@ -189,7 +189,7 @@ repeatable way to work with Claude Code:
 
 Every stable blueprint supports SQLite (default), in-memory, and PostgreSQL via Docker Compose.
 `react-spa` has no database: tasks live in `localStorage`, and a `VITE_API_URL` setting connects it to a NestJS or FastAPI project from the same plugin (both allow the Vite dev origin by default; set `CORS_ORIGINS` for a deployed frontend).
-All 20 combinations (3 stacks x 2 architectures x 3 databases, plus 2 for `react-spa`) are rendered and verified in CI on every blueprint change and nightly.
+All 20 combinations (3 stacks x 2 architectures x 3 databases, plus 2 for `react-spa`) and both monorepo pairs are rendered and verified in CI on every blueprint change and nightly.
 
 **API plus web in one repository (experimental).** Pick `fastapi` or `nestjs-api` and answer yes to the
 layout question (or pass `layout=monorepo`): you get `apps/api` and `apps/web` (`react-spa`), one root
