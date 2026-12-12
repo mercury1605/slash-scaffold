@@ -6,12 +6,13 @@ the PR that makes it stale.
 
 ## State on 2026-12-12
 
-- **Version:** 0.5.1 in `.claude-plugin/plugin.json` (review fixes, `react-spa` promoted to stable). The
-  maintainer creates the GitHub release and tag `v0.5.1` on commit `4a1f63b`; v0.5.0 was the previous release.
-- **Open:** #34 (Codex and Antigravity) is deferred until after v0.6.0, with draft PR #36 on
+- **Version:** 0.6.0 in `.claude-plugin/plugin.json` (experimental monorepo layout, CORS for the API
+  blueprints). The maintainer creates the GitHub releases and tags: `v0.5.1` on commit `4a1f63b` (not created
+  yet) and `v0.6.0` on the merge commit of the release PR.
+- **Open:** #34 (Codex and Antigravity) is deferred (it was waiting for v0.6.0), with draft PR #36 on
   `feat/agents-option`. Claude Code comes first.
 - **Blueprints:** all four are stable. The verify matrix has 20 combinations (`react-spa` runs only with
-  database `none`).
+  database `none`) and 2 monorepo pairs.
 - **Tests:** offline (`python3 -m unittest discover -s tests -v`), no API key needed. The weekly
   real-Claude end-to-end run stays disabled (no budget for an API key), so prefer proposals that need no paid
   API calls. `actions/upload-artifact@v7` has not run yet, because only that workflow uses it.

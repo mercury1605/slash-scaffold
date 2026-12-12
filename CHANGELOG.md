@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 - 2026-12-12
 
 - New, experimental: monorepo layout. With `fastapi` or `nestjs-api`, `/scaffold` can add a `react-spa`
   web app in the same repository (`apps/api`, `apps/web`), with one root `CLAUDE.md`, `.claude/` and CI
