@@ -280,6 +280,19 @@ FRESH_SESSION = ("\nIf you cannot verify with a clean context, ask the person to
                  "before trusting the result.\n")
 
 
+def disconnected_rules(out: Path) -> list[str]:
+    """What the user must merge before the agents can see the shared rules (their files are never edited)."""
+    notes = []
+    # Every AGENTS.md we render names slash-scaffold, so a rerun over our own file stays quiet.
+    if "slash-scaffold" not in (out / "AGENTS.md").read_text(encoding="utf-8"):
+        notes.append("AGENTS.md already exists, so no agent sees the new rules until you merge "
+                     "AGENTS.md.scaffold-proposed into it.")
+    if "@AGENTS.md" not in (out / "CLAUDE.md").read_text(encoding="utf-8"):
+        notes.append("Your CLAUDE.md does not import the shared rules: add a `@AGENTS.md` line to it "
+                     "(see CLAUDE.md.scaffold-proposed).")
+    return notes
+
+
 def merge_plugins(settings: dict, plugins: list[str] | None = None) -> None:
     """Add the chosen plugins (default: all) and their marketplaces; anything the user already set is left alone."""
     plugins = DEFAULT_PLUGINS if plugins is None else plugins
@@ -421,6 +434,8 @@ def main(argv: list[str] | None = None) -> int:
         hook_config = {"formatFile": data.get("formatFile") or {}, "protected": data.get("protectedPaths") or []}
         write(args.out, ".claude/hooks/config.json", json.dumps(hook_config, indent=2) + "\n", result)
 
+    if agents and (notes := disconnected_rules(args.out)):
+        result["notes"] = notes
     json.dump(result, sys.stdout, indent=2)
     sys.stdout.write("\n")
     return 0

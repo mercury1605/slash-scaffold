@@ -203,7 +203,8 @@ list to show progress if it is available.
    "Quality gates" scope instead of inventing commands. Existing `CLAUDE.md`, `AGENTS.md`,
    `.claude/settings.json` and the like become `*.scaffold-proposed`; the settings proposal is the
    user's file with the new permission rules merged in. Mention an existing `AGENTS.md`,
-   `.cursorrules` or Copilot instructions in the report and offer to reconcile them with `CLAUDE.md`.
+   `.cursorrules` or Copilot instructions in the report and offer to reconcile them with `CLAUDE.md`
+   (with other agents, with `AGENTS.md`).
 
    **Fallback** (no blueprint): write a `harness.json` for the stack following the keys in
    `docs/blueprint-spec.md` section 6 (one architecture entry, with the same shape as a blueprint),
@@ -212,7 +213,9 @@ list to show progress if it is available.
    **Other agents** (`agents` adds `codex` or `antigravity`): the renderer writes the shared rules
    to `AGENTS.md`, a thin `CLAUDE.md` that imports it, `docs/agents.md`, and copies of the project
    skills in `.agents/skills/`. Wherever these steps tell you to add something to `CLAUDE.md`
-   (project-specific rules, the Context7 rules extra), add it to `AGENTS.md` instead. `skills=`
+   (project-specific rules, the Context7 rules extra), add it to `AGENTS.md` instead (to
+   `AGENTS.md.scaffold-proposed` when one was written). If the renderer prints `notes`, repeat each
+   one to the user in the final report, before anything else about the harness. `skills=`
    plugins and the guardrail hooks stay Claude-only.
 6. **Team kit** (`--team`, when the user is a team or picked it as an extra): `docs/team.md`
    (ownership table per module or layer, branches, PR flow, branch-protection steps, parallel work

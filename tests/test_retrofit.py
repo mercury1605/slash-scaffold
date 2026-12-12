@@ -5,6 +5,7 @@ Run: python3 -m unittest discover -s tests -v   (standard library only, no netwo
 
 import hashlib
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -188,6 +189,24 @@ class RetrofitRenderTests(unittest.TestCase):
             "--level", "minimal", "--no-slice", "--name", "shop", "--agents", "codex", "--out", str(self.dir))
         self.assertEqual((self.dir / "AGENTS.md").read_text(), "# ours\n")
         self.assertTrue((self.dir / "AGENTS.md.scaffold-proposed").exists())
+
+
+    def test_rules_that_no_agent_would_see_are_reported(self) -> None:
+        for existing, expected in (("AGENTS.md", "AGENTS.md.scaffold-proposed"), ("CLAUDE.md", "`@AGENTS.md`")):
+            with self.subTest(existing=existing):
+                self.tearDown_dir()
+                result = self.retrofit({"package.json": json.dumps(NEXT_PKG), existing: "# ours\n"},
+                                       "--agents", "codex")
+                self.assertIn(expected, " ".join(result["notes"]))
+
+    def test_nothing_to_report_on_a_clean_retrofit_or_a_rerun(self) -> None:
+        files = {"package.json": json.dumps(NEXT_PKG)}
+        for _ in range(2):
+            self.assertNotIn("notes", self.retrofit(files, "--agents", "codex"))
+
+    def tearDown_dir(self) -> None:
+        shutil.rmtree(self.dir, ignore_errors=True)
+        self.dir.mkdir(parents=True)
 
 
 class ValidationTests(unittest.TestCase):
