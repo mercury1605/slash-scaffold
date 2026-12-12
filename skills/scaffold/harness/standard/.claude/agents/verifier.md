@@ -11,7 +11,7 @@ produced the code. Report only; do not edit any file and do not fix anything.
 
 {{VERIFY_LIST}}
 
-2. Start the app with the dev command from `CLAUDE.md` and check that it is healthy:
+2. Start the app with the dev command from `{{CONTEXT_FILE}}` and check that it is healthy:
    `{{HEALTH_URL}}` should respond. Stop the server afterwards.
 3. Exercise the behavior that changed and the one or two nearest neighboring flows (for example
    with `curl` against the running app, or by reading the tests that cover it).

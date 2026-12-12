@@ -129,7 +129,7 @@ If the chosen stack has no blueprint in `blueprints/`, or the blueprint's `statu
 Before running any command that writes files, show:
 
 1. A short table of every choice (stack, architecture, database, package manager, quality/CI,
-   boilerplate depth, harness level, extras, skills, mode) and the blueprint file that will be used.
+   boilerplate depth, harness level, extras, skills, other agents, mode) and the blueprint file that will be used.
 2. The exact native CLI command(s) that will run.
 3. The top-level files and folders that will be created. In retrofit mode, list separately the
    files that will be written as `*.scaffold-proposed` because they already exist.
@@ -160,7 +160,7 @@ list to show progress if it is available.
    ```bash
    python3 "${CLAUDE_SKILL_DIR}/scripts/render_harness.py" \
      --blueprint-dir "${CLAUDE_SKILL_DIR}/blueprints/<id>" --arch <architecture> --db <database> \
-     --level <minimal|standard|full> [--team] --name <project-name> --out .
+     --level <minimal|standard|full> [--team] [--agents <list>] --name <project-name> --out .
    ```
 
    It prints the created and proposed files for the lock file, and never overwrites an existing
@@ -194,7 +194,7 @@ list to show progress if it is available.
    ```bash
    python3 "${CLAUDE_SKILL_DIR}/scripts/inspect_project.py" . --emit-harness "$TMPDIR/harness.json"
    python3 "${CLAUDE_SKILL_DIR}/scripts/render_harness.py" --harness-file "$TMPDIR/harness.json" \
-     --arch existing --db existing --level <level> [--team] --no-slice --name <name> --out .
+     --arch existing --db existing --level <level> [--team] [--agents <list>] --no-slice --name <name> --out .
    ```
 
    The emitted `harness.json` uses the project's real check commands. Review it before rendering,
@@ -203,12 +203,20 @@ list to show progress if it is available.
    "Quality gates" scope instead of inventing commands. Existing `CLAUDE.md`, `AGENTS.md`,
    `.claude/settings.json` and the like become `*.scaffold-proposed`; the settings proposal is the
    user's file with the new permission rules merged in. Mention an existing `AGENTS.md`,
-   `.cursorrules` or Copilot instructions in the report and offer to reconcile them with `CLAUDE.md`.
+   `.cursorrules` or Copilot instructions in the report and offer to reconcile them with `CLAUDE.md`
+   (with other agents, with `AGENTS.md`).
 
    **Fallback** (no blueprint): write a `harness.json` for the stack following the keys in
    `docs/blueprint-spec.md` section 6 (one architecture entry, with the same shape as a blueprint),
    after you have verified the commands, then render it the same way with `--harness-file`.
    The renderer rejects incomplete data with a list of what is missing; fix and re-run.
+   **Other agents** (`agents` adds `codex` or `antigravity`): the renderer writes the shared rules
+   to `AGENTS.md`, a thin `CLAUDE.md` that imports it, `docs/agents.md`, and copies of the project
+   skills in `.agents/skills/`. Wherever these steps tell you to add something to `CLAUDE.md`
+   (project-specific rules, the Context7 rules extra), add it to `AGENTS.md` instead (to
+   `AGENTS.md.scaffold-proposed` when one was written). If the renderer prints `notes`, repeat each
+   one to the user in the final report, before anything else about the harness. `skills=`
+   plugins and the guardrail hooks stay Claude-only.
 6. **Team kit** (`--team`, when the user is a team or picked it as an extra): `docs/team.md`
    (ownership table per module or layer, branches, PR flow, branch-protection steps, parallel work
    with `claude --worktree`), `.github/CODEOWNERS` (placeholders to replace with real GitHub
@@ -253,7 +261,7 @@ so the format and validation are always right: pipe a JSON object with your choi
 commands, verify results and file lists into
 `python3 "${CLAUDE_SKILL_DIR}/scripts/write_lock.py" --out .` (the object's shape is in the
 script's docstring). It adds the generator, version and time, rejects inconsistent data, and never
-overwrites an existing lock file. Record every choice, the blueprint id and
+overwrites an existing lock file. Record every choice (including `skills` and `agents`), the blueprint id and
 version, the toolchain versions found in Step 0, the verify commands and their results, and the
 lists of created and proposed files. Write it even if Verify failed, so the run can be resumed.
 In retrofit mode, if `scaffold.lock.json` already exists, write `scaffold.lock.json.scaffold-proposed`.
@@ -287,6 +295,8 @@ Keep it short and concrete:
 4. Default skills: say they are enabled for this project only, and that on first launch Claude
    Code will ask to install them (accept once, or run the `claude plugin install ... --scope project`
    lines from the report). Say that `skills=none` skips them.
-5. Suggested next steps: say whether Step 7b created the repository and first commit. If it was
+5. With other agents: point to `docs/agents.md` for how each one loads the rules, and say that
+   hooks only protect Claude Code sessions.
+6. Suggested next steps: say whether Step 7b created the repository and first commit. If it was
    skipped because there is no repository and `git=false` or no git identity, suggest `git init`
    and a first commit. Never commit in retrofit mode. Then try `/plan-feature` on a first feature if the harness includes it.

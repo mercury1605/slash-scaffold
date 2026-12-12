@@ -4,12 +4,12 @@
 
 ## How was it tested?
 
-- [ ] All checks in `CLAUDE.md` → "Definition of done" pass locally (or `/verify`)
+- [ ] All checks in `{{CONTEXT_FILE}}` → "Definition of done" pass locally (or `/verify`)
 - [ ] New or changed behaviour has tests (happy path and validation failure)
 
 ## Checklist
 
-- [ ] Follows the architecture rules in `CLAUDE.md` and matches the spec (if the code departed from it, the spec is updated)
+- [ ] Follows the architecture rules in `{{CONTEXT_FILE}}` and matches the spec (if the code departed from it, the spec is updated)
 - [ ] Ran the `verifier` subagent for anything bigger than a small fix
 - [ ] Checked against `REVIEW.md` (bugs, security, compliance); at most a few nits left
 - [ ] Owners of the {{UNITS}} I touched are requested as reviewers (`docs/team.md`)

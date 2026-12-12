@@ -11,7 +11,7 @@ Idea: $ARGUMENTS
 
 Do not edit any source file in this step. The output is one markdown file for the user to review.
 
-1. Read `CLAUDE.md` and skim `intent/` and `specs/` for related work, so you do not duplicate it.
+1. Read `{{CONTEXT_FILE}}` and skim `intent/` and `specs/` for related work, so you do not duplicate it.
 2. Ask up to 4 short questions, one round (use AskUserQuestion when it is available), only about
    what the idea does not already answer: who is affected, what better looks like, what must not
    change, and what is out of scope.

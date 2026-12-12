@@ -183,6 +183,17 @@ class UpgradeTests(unittest.TestCase):
             self.assertEqual(path.read_text(encoding="utf-8"), "half merged\n")
             self.assertIn(path.relative_to(self.project).as_posix(), result["skipped"])
 
+    def test_upgrade_keeps_the_recorded_agents(self) -> None:
+        for recorded in ("codex", ["codex"]):
+            with self.subTest(recorded=recorded):
+                self.edit_lock(agents=recorded)
+                result = upgrade(self.project, "--dry-run")
+                self.assertIn("AGENTS.md", result["created"])
+                self.assertIn(".agents/skills/verify/SKILL.md", result["created"])
+
+    def test_upgrade_of_an_older_lock_adds_no_agent_files(self) -> None:
+        self.assertNotIn("AGENTS.md", upgrade(self.project, "--dry-run")["created"])
+
     def test_refuses_without_a_lock_file(self) -> None:
         (self.project / "scaffold.lock.json").unlink()
         done = subprocess.run([sys.executable, str(SCRIPTS / "upgrade_project.py"), str(self.project)],

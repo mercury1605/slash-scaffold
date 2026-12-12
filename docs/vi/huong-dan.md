@@ -56,6 +56,10 @@ Cả hai đều có sẵn "lát cắt mẫu" `tasks` (CRUD kèm test): cả nhó
 - **Full**: thêm `intent/` và `/capture-intent` để đi từ ý tưởng đến spec rồi đến code.
 - **Team kit** (chọn thêm khi làm nhóm): bảng phân công, `CODEOWNERS`, mẫu PR và issue, hook chặn lệnh deploy/migration, `/postmortem`.
 
+### Dùng thêm Codex hoặc Antigravity
+
+Thêm `agents=codex,antigravity` (hoặc chọn khi được hỏi). Quy tắc chung nằm trong `AGENTS.md`, `CLAUDE.md` chỉ import file đó, còn skill được copy sang `.agents/skills/`. Hook chặn sửa `.env`, lockfile và lệnh deploy **chỉ có tác dụng với Claude Code**: với agent khác, nhóm cần tự review. Xem `docs/agents.md` trong dự án vừa tạo.
+
 ## 3. Dự án có sẵn
 
 Chạy `/scaffold` trong thư mục đã có code (retrofit). Plugin **không bao giờ ghi đè, di chuyển hay xóa file của bạn**. Nếu file đã tồn tại, bản mới được ghi cạnh nó dạng `<file>.scaffold-proposed` để bạn so sánh bằng `diff` rồi đổi tên nếu muốn dùng.

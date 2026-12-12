@@ -3,6 +3,7 @@
 Run: python3 -m unittest discover -s tests -v
 """
 
+import importlib.util
 import json
 import os
 import shutil
@@ -19,7 +20,8 @@ BLUEPRINTS = ROOT / "skills/scaffold/blueprints"
 
 
 def render(out: Path, blueprint: str = "fastapi", level: str = "standard", team: bool = False,
-           default_skills: bool = True, skills: Optional[str] = None) -> dict:
+           default_skills: bool = True, skills: Optional[str] = None,
+           agents: Optional[str] = None) -> dict:
     cmd = [sys.executable, str(RENDER), "--blueprint-dir", str(BLUEPRINTS / blueprint),
            "--arch", "layered", "--db", "sqlite", "--level", level, "--name", "demo", "--out", str(out)]
     if team:
@@ -28,6 +30,8 @@ def render(out: Path, blueprint: str = "fastapi", level: str = "standard", team:
         cmd.append("--no-default-skills")
     if skills is not None:
         cmd += ["--skills", skills]
+    if agents is not None:
+        cmd += ["--agents", agents]
     return json.loads(subprocess.run(cmd, capture_output=True, text=True, check=True).stdout)
 
 
@@ -36,6 +40,13 @@ def run_hook(project: Path, script: str, file_path: str) -> subprocess.Completed
     payload = json.dumps({"tool_input": {"file_path": file_path}})
     return subprocess.run([sys.executable, str(project / ".claude/hooks" / script)], input=payload,
                           text=True, capture_output=True, env=env, cwd=project)
+
+
+def load_renderer():
+    spec = importlib.util.spec_from_file_location("render_harness", RENDER)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 class HarnessTests(unittest.TestCase):
@@ -70,6 +81,95 @@ class HarnessTests(unittest.TestCase):
                 self.assertNotIn("{{", text.replace("{file}", ""), path)
                 self.assertNotIn("<!-- if:", text, path)
         self.assertLess(len((self.out / "CLAUDE.md").read_text(encoding="utf-8").splitlines()), 150)
+
+    def test_agents_value_is_normalised(self) -> None:
+        mod = load_renderer()
+        self.assertEqual(mod.parse_agents("claude"), [])
+        self.assertEqual(mod.parse_agents(""), [])
+        self.assertEqual(mod.parse_agents(" Antigravity, codex,,codex, claude "), ["codex", "antigravity"])
+        with self.assertRaises(SystemExit) as ctx:
+            mod.parse_agents("cursor")
+        self.assertIn("codex", str(ctx.exception))
+
+    def test_claude_only_render_has_no_other_agent_files(self) -> None:
+        render(self.out, level="full", team=True, agents="claude")
+        for rel in ("AGENTS.md", ".agents", "docs/agents.md"):
+            self.assertFalse((self.out / rel).exists(), rel)
+        self.assertIn("## Workflow with Claude Code", (self.out / "CLAUDE.md").read_text(encoding="utf-8"))
+
+    def test_other_agent_moves_shared_text_to_agents_md(self) -> None:
+        render(self.out, level="full", team=True, agents="codex")
+        shared = (self.out / "AGENTS.md").read_text(encoding="utf-8")
+        claude = (self.out / "CLAUDE.md").read_text(encoding="utf-8")
+        self.assertTrue(claude.startswith("@AGENTS.md\n"))
+        self.assertIn("## Workflow with Claude Code", claude)
+        self.assertNotIn("## Definition of done", claude)
+        self.assertIn("## Definition of done", shared)
+        self.assertIn("## Things agents get wrong", shared)
+        self.assertIn("lockfiles", shared)
+        for text in (".claude/hooks", "/plan-feature", "/verify", "Workflow with Claude Code"):
+            self.assertNotIn(text, shared)
+        # block_deploy.py only stops Claude; writing migrations locally stays allowed
+        self.assertRegex(shared, r"(?i)write and test migrations locally")
+        self.assertRegex(shared, r"(?i)never run deploy.*migrations to a shared database")
+        self.assertLess(len(shared.encode("utf-8")), 24_000)
+
+    def test_agents_doc_lists_only_chosen_agents(self) -> None:
+        render(self.out, agents="antigravity")
+        doc = (self.out / "docs/agents.md").read_text(encoding="utf-8")
+        self.assertIn("Antigravity", doc)
+        self.assertNotIn("Codex", doc)
+
+    def test_minimal_level_with_other_agent_names_no_missing_skill(self) -> None:
+        render(self.out, level="minimal", agents="codex", default_skills=False)
+        self.assertNotIn("skill", (self.out / "AGENTS.md").read_text(encoding="utf-8"))
+        self.assertNotIn("skill", (self.out / "docs/agents.md").read_text(encoding="utf-8").lower().split("claude only")[0])
+        self.assertFalse((self.out / ".agents").exists())
+        self.assertEqual((self.out / "CLAUDE.md").read_text(encoding="utf-8"), "@AGENTS.md\n")
+
+    def test_minimal_agents_doc_claims_only_what_was_generated(self) -> None:
+        render(self.out, level="minimal", agents="antigravity", default_skills=False)
+        doc = (self.out / "docs/agents.md").read_text(encoding="utf-8")
+        self.assertNotIn("hooks", doc)
+        self.assertNotIn("verifier", doc)
+        self.assertIn("Check it loaded", doc)
+
+    def test_every_agent_combination_renders_clean_and_deterministic(self) -> None:
+        for stack in ("fastapi", "nestjs-api", "nextjs-fullstack", "react-spa"):
+            for level in ("minimal", "standard", "full"):
+                for agents in ("codex", "antigravity", "codex,antigravity"):
+                    with self.subTest(stack=stack, level=level, agents=agents):
+                        renders = []
+                        for run in ("a", "b"):
+                            out = Path(self._tmp.name) / f"{stack}-{level}-{agents}-{run}"
+                            data = json.loads((BLUEPRINTS / stack / "harness.json").read_text(encoding="utf-8"))
+                            db = "sqlite" if "sqlite" in data["database"] else "none"
+                            done = subprocess.run(
+                                [sys.executable, str(RENDER), "--blueprint-dir", str(BLUEPRINTS / stack), "--arch",
+                                 "layered", "--db", db, "--level", level, "--team", "--agents", agents, "--name",
+                                 "demo", "--today", "2026-01-01", "--out", str(out)], capture_output=True, text=True)
+                            self.assertEqual(done.returncode, 0, done.stderr)
+                            renders.append({p.relative_to(out).as_posix(): p.read_text(encoding="utf-8")
+                                            for p in out.rglob("*") if p.is_file()})
+                        self.assertEqual(renders[0], renders[1])
+                        for rel, text in renders[0].items():
+                            self.assertNotIn("<!-- if:", text, rel)
+                            self.assertNotIn("{{", text.replace("{file}", ""), rel)
+
+    def test_skills_are_copied_with_portable_frontmatter(self) -> None:
+        render(self.out, level="full", team=True, agents="codex,antigravity")
+        skills = {p.parent.name: p.read_text(encoding="utf-8") for p in self.out.glob(".agents/skills/*/SKILL.md")}
+        self.assertEqual(set(skills),
+                         {"plan-feature", "verify", "metrics", "capture-intent", "postmortem", "verifier"})
+        for name, text in skills.items():
+            head = text.split("---\n")[1].strip().splitlines()
+            self.assertEqual([line.split(":")[0] for line in head], ["name", "description"], name)
+            self.assertNotIn("$ARGUMENTS", text, name)
+            # slash commands exist only in Claude Code
+            self.assertNotRegex(text, r"(^|[\s`(])/(plan-feature|verify|capture-intent|metrics|postmortem)\b", name)
+            self.assertLess(len(text.encode("utf-8")), 24_000, name)
+        self.assertIn("do not edit", skills["verifier"].lower())
+        self.assertIn("new session", skills["verifier"].lower())
 
     def test_protect_paths_hook(self) -> None:
         render(self.out)

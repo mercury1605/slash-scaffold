@@ -5,6 +5,7 @@ Run: python3 -m unittest discover -s tests -v   (standard library only, no netwo
 
 import hashlib
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -182,6 +183,32 @@ class RetrofitRenderTests(unittest.TestCase):
         self.assertNotEqual(proposal.read_text(), "stale")
 
 
+    def test_existing_agents_md_is_kept(self) -> None:
+        self.retrofit({"package.json": json.dumps(NEXT_PKG), "AGENTS.md": "# ours\n"})
+        run("render_harness.py", "--harness-file", str(self.harness), "--arch", "existing", "--db", "existing",
+            "--level", "minimal", "--no-slice", "--name", "shop", "--agents", "codex", "--out", str(self.dir))
+        self.assertEqual((self.dir / "AGENTS.md").read_text(), "# ours\n")
+        self.assertTrue((self.dir / "AGENTS.md.scaffold-proposed").exists())
+
+
+    def test_rules_that_no_agent_would_see_are_reported(self) -> None:
+        for existing, expected in (("AGENTS.md", "AGENTS.md.scaffold-proposed"), ("CLAUDE.md", "`@AGENTS.md`")):
+            with self.subTest(existing=existing):
+                self.tearDown_dir()
+                result = self.retrofit({"package.json": json.dumps(NEXT_PKG), existing: "# ours\n"},
+                                       "--agents", "codex")
+                self.assertIn(expected, " ".join(result["notes"]))
+
+    def test_nothing_to_report_on_a_clean_retrofit_or_a_rerun(self) -> None:
+        files = {"package.json": json.dumps(NEXT_PKG)}
+        for _ in range(2):
+            self.assertNotIn("notes", self.retrofit(files, "--agents", "codex"))
+
+    def tearDown_dir(self) -> None:
+        shutil.rmtree(self.dir, ignore_errors=True)
+        self.dir.mkdir(parents=True)
+
+
 class ValidationTests(unittest.TestCase):
     def test_incomplete_fallback_harness_is_rejected_with_a_clear_message(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -219,6 +246,7 @@ class LockFileTests(unittest.TestCase):
             self.assertEqual(lock["lockVersion"], 1)
             self.assertEqual(lock["generator"]["name"], "slash-scaffold")
             self.assertIn("database", lock["choices"])  # missing optional choices become null
+            self.assertIn("agents", lock["choices"])
             (out / "scaffold.lock.json").write_text("mine")
             self.assertEqual(self.lock(out, self.RUN).returncode, 0)
             self.assertEqual((out / "scaffold.lock.json").read_text(), "mine")

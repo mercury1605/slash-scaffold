@@ -256,6 +256,48 @@ def parse_skills(value: str) -> list[str]:
     return chosen
 
 
+EXTRA_AGENTS = ("codex", "antigravity")
+
+
+def parse_agents(value: str) -> list[str]:
+    """The agents to support besides Claude Code, which is always included (`claude` is accepted)."""
+    names = {n.strip() for n in value.lower().split(",") if n.strip()} - {"claude"}
+    unknown = sorted(names - set(EXTRA_AGENTS))
+    if unknown:
+        raise SystemExit(f"unknown agent {unknown[0]!r}; choose from: claude, {', '.join(EXTRA_AGENTS)}")
+    return [name for name in EXTRA_AGENTS if name in names]
+
+
+def agent_skill(text: str) -> str:
+    """A harness skill for other agents: only `name` and `description` frontmatter, no Claude variables."""
+    _, head, body = text.split("---\n", 2)
+    kept = "".join(line for line in head.splitlines(keepends=True) if line.startswith(("name:", "description:")))
+    text = f"---\n{kept}---\n{body}".replace("$ARGUMENTS", "the user's request")
+    return SLASH_SKILL_RE.sub(r"the `\1` skill", text)
+
+
+# `/name` is a slash command only in Claude Code.
+SLASH_SKILL_RE = re.compile(r"`/(plan-feature|verify|capture-intent|metrics|postmortem)`")
+
+
+# The verifier is a Claude subagent; other agents get it as a skill, without its context isolation.
+FRESH_SESSION = ("\nIf you cannot verify with a clean context, ask the person to run this skill in a new session "
+                 "before trusting the result.\n")
+
+
+def disconnected_rules(out: Path) -> list[str]:
+    """What the user must merge before the agents can see the shared rules (their files are never edited)."""
+    notes = []
+    # Every AGENTS.md we render names slash-scaffold, so a rerun over our own file stays quiet.
+    if "slash-scaffold" not in (out / "AGENTS.md").read_text(encoding="utf-8"):
+        notes.append("AGENTS.md already exists, so no agent sees the new rules until you merge "
+                     "AGENTS.md.scaffold-proposed into it.")
+    if "@AGENTS.md" not in (out / "CLAUDE.md").read_text(encoding="utf-8"):
+        notes.append("Your CLAUDE.md does not import the shared rules: add a `@AGENTS.md` line to it "
+                     "(see CLAUDE.md.scaffold-proposed).")
+    return notes
+
+
 def merge_plugins(settings: dict, plugins: list[str] | None = None) -> None:
     """Add the chosen plugins (default: all) and their marketplaces; anything the user already set is left alone."""
     plugins = DEFAULT_PLUGINS if plugins is None else plugins
@@ -335,6 +377,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--skills", default="default",
                         help="project-scope plugins to enable: default, none, or a comma list of "
                              "code-review, commit-commands, context7, skill-creator, ui-ux-pro-max, impeccable")
+    parser.add_argument("--agents", default="claude",
+                        help="coding agents: claude (always included), plus codex and/or antigravity")
     parser.add_argument("--no-default-skills", action="store_true", help="same as --skills none")
     parser.add_argument("--no-slice", action="store_true", help="the project has no generated tasks golden slice")
     parser.add_argument("--name", required=True)
@@ -357,7 +401,12 @@ def main(argv: list[str] | None = None) -> int:
     level_index = LEVELS.index(args.level)
     tags = set(LEVELS[1 : level_index + 1]) | ({"team"} if args.team else set()) | ({"noslice"} if args.no_slice else {"slice"})
     parts = list(LEVELS[: level_index + 1]) + (["team"] if args.team else [])
+    agents = parse_agents(args.agents)
+    tags |= set(agents) | {"agents" if agents else "claude"}
     values = build_values(data, args.arch, args.db, args.name, args.today)
+    values["CONTEXT_FILE"] = "AGENTS.md" if agents else "CLAUDE.md"
+    workflow = HARNESS_DIR / "partials/claude-workflow.md"
+    values["CLAUDE_WORKFLOW"] = render(workflow.read_text(encoding="utf-8"), values, tags, workflow).rstrip("\n")
 
     result: dict[str, list[str]] = {"created": [], "proposed": []}
     for part in parts:
@@ -366,9 +415,22 @@ def main(argv: list[str] | None = None) -> int:
             rel = src.relative_to(root).as_posix()
             if part == "team" and level_index == 0 and rel.startswith(".claude/"):
                 continue  # hooks and skills need the standard harness (settings.json registers them)
+            if agents and rel == "CLAUDE.md":
+                rel = "AGENTS.md"  # shared by every agent; the thin CLAUDE.md below imports it
             text = src.read_text(encoding="utf-8")
             # Python hooks are copied verbatim: render() would collapse the blank lines ruff format expects.
-            write(args.out, rel, text if src.suffix == ".py" else render(text, values, tags, src), result)
+            content = text if src.suffix == ".py" else render(text, values, tags, src)
+            write(args.out, rel, content, result)
+            if not agents:
+                continue
+            if rel.startswith(".claude/skills/"):
+                write(args.out, rel.replace(".claude/", ".agents/", 1), agent_skill(content), result)
+            elif rel == ".claude/agents/verifier.md":
+                write(args.out, ".agents/skills/verifier/SKILL.md", agent_skill(content) + FRESH_SESSION, result)
+    if agents:
+        for rel, partial in (("CLAUDE.md", "claude-wrapper.md"), ("docs/agents.md", "agents-doc.md")):
+            src = HARNESS_DIR / "partials" / partial
+            write(args.out, rel, render(src.read_text(encoding="utf-8"), values, tags, src), result)
     plugins = [] if args.no_default_skills else parse_skills(args.skills)
     if level_index >= 1 or plugins:
         settings = settings_json(data, args.out / ".claude/settings.json", args.team, plugins, harness=level_index >= 1)
@@ -377,6 +439,8 @@ def main(argv: list[str] | None = None) -> int:
         hook_config = {"formatFile": data.get("formatFile") or {}, "protected": data.get("protectedPaths") or []}
         write(args.out, ".claude/hooks/config.json", json.dumps(hook_config, indent=2) + "\n", result)
 
+    if agents and (notes := disconnected_rules(args.out)):
+        result["notes"] = notes
     json.dump(result, sys.stdout, indent=2)
     sys.stdout.write("\n")
     return 0

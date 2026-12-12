@@ -6,9 +6,10 @@ the PR that makes it stale.
 
 ## State on 2026-12-12
 
-- **Version:** 0.5.1 in `.claude-plugin/plugin.json` (review fixes, `react-spa` promoted to stable). The
-  maintainer creates the GitHub release and tag `v0.5.1` after the merge; v0.5.0 was the previous release.
-- **Open PRs from Dependabot:** none. Open issues: none.
+- **Version:** 0.6.0 in `.claude-plugin/plugin.json` (`agents=` option, issue #34). The maintainer creates the
+  GitHub releases and tags; v0.5.0 is the last one published so far.
+- **Follow-ups for other agents:** guardrail hooks for Codex and Antigravity, adding an agent through
+  `/scaffold upgrade`, and verifying how to check loaded rules in Codex (`docs/agents.md`).
 - **Blueprints:** all four are stable. The verify matrix has 20 combinations (`react-spa` runs only with
   database `none`).
 - **Tests:** offline (`python3 -m unittest discover -s tests -v`), no API key needed. The weekly

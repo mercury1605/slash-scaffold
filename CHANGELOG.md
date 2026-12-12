@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0 - 2026-12-12
+
+- `agents=codex,antigravity` (also asked in the interview): shared rules in `AGENTS.md`, a thin
+  `CLAUDE.md` that imports it, project skills copied to `.agents/skills/`, and `docs/agents.md`.
+  Claude Code is always included, and the default output is unchanged.
+- `scaffold.lock.json` records `choices.agents`; `/scaffold upgrade` keeps it. Upgrade does not add
+  an agent to an existing project.
+- Guardrail hooks still protect only Claude Code sessions.
+
 ## 0.5.1 - 2026-12-12
 
 - `react-spa` is now **stable**, so `/scaffold` uses its verified reference files instead of the

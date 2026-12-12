@@ -8,7 +8,8 @@ run.json (stdin) holds what /scaffold learned during the run; every key is optio
   {"mode": "greenfield|retrofit", "project": "my-app",
    "blueprint": {"id": "fastapi", "version": "1", "status": "stable", "source": "blueprint"},
    "choices": {"stack": "...", "architecture": "...", "team": "...", "database": "...",
-               "packageManager": "...", "quality": "...", "depth": "...", "harness": "...", "extras": [], "skills": "..."},
+               "packageManager": "...", "quality": "...", "depth": "...", "harness": "...", "extras": [], "skills": "...",
+               "agents": "..."},
    "toolchain": {"python": "3.13.1"}, "commands": {"dev": "..."},
    "verify": {"status": "passed|failed|skipped",
               "results": [{"step": "lint", "command": "...", "exitCode": 0, "attempts": 1}],
@@ -28,7 +29,7 @@ import json
 import sys
 from pathlib import Path
 
-CHOICE_KEYS = ["stack", "architecture", "team", "database", "packageManager", "quality", "depth", "harness", "extras", "skills"]
+CHOICE_KEYS = ["stack", "architecture", "team", "database", "packageManager", "quality", "depth", "harness", "extras", "skills", "agents"]
 VERIFY_STATUS = {"passed", "failed", "skipped"}
 PLUGIN_JSON = Path(__file__).resolve().parents[3] / ".claude-plugin" / "plugin.json"
 
