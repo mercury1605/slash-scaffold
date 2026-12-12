@@ -159,24 +159,30 @@ def detect_node(root: Path) -> dict | None:
         "build": first("build"),
     }
     notes: list[str] = []
+    dev_url = ""
     if "next" in deps:
         version = deps["next"]
         stack = {"id": "nextjs", "name": "Next.js", "frameworkVersion": version}
         version_major = major(version)
         if version_major is not None and version_major < 16:
             notes.append(f"Next.js {version}: the nextjs-fullstack blueprint targets Next.js 16, so its gotchas may not apply.")
-        blueprint = "nextjs-fullstack"
+        blueprint, dev_url = "nextjs-fullstack", "http://localhost:3000"
     elif "@nestjs/core" in deps:
         stack, blueprint = {"id": "nestjs", "name": "NestJS", "frameworkVersion": deps["@nestjs/core"]}, None
     elif "vite" in deps and "react" in deps:
-        stack, blueprint = {"id": "react-vite", "name": "React + Vite", "frameworkVersion": deps["vite"]}, None
+        stack = {"id": "react-vite", "name": "React + Vite", "frameworkVersion": deps["vite"]}
+        blueprint, dev_url = "react-spa", "http://localhost:5173"
+        for label, dep, target in (("Vite", "vite", 8), ("React", "react", 19)):
+            version_major = major(deps[dep])
+            if version_major is not None and version_major < target:
+                notes.append(f"{label} {deps[dep]}: the react-spa blueprint targets {label} {target}, so its gotchas may not apply.")
     elif "express" in deps:
         stack, blueprint = {"id": "express", "name": "Express", "frameworkVersion": deps["express"]}, None
     else:
         stack, blueprint = {"id": "node", "name": "Node.js", "frameworkVersion": None}, None
     language = "TypeScript" if "typescript" in deps or (root / "tsconfig.json").exists() else "JavaScript"
     return {**stack, "language": language, "blueprint": blueprint, "notes": notes, "packageManager": pm,
-            "commands": commands, "devUrl": "http://localhost:3000" if blueprint else ""}
+            "commands": commands, "devUrl": dev_url}
 
 
 def detect_python(root: Path) -> dict | None:
@@ -365,7 +371,8 @@ def emit_harness(report: dict, root: Path, blueprints_dir: Path | None) -> dict:
     gotchas = list(GENERIC_GOTCHAS)
     if stack["blueprint"] and blueprints_dir and not stack["notes"]:
         bp = read_json(blueprints_dir / stack["blueprint"] / "harness.json")
-        gotchas = bp.get("gotchas", []) + gotchas[:1]
+        # A blueprint whose gotchas describe its own template lists the portable ones separately.
+        gotchas = bp.get("retrofitGotchas", bp.get("gotchas", [])) + gotchas[:1]
 
     named = [
         ("install", "Install dependencies"),

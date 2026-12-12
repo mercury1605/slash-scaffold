@@ -49,6 +49,12 @@
     "Tests import from `vitest` explicitly (no globals). Use `screen.findBy*` for things that appear after an async update.",
     "Hooks must be called unconditionally at the top level of a component or another hook (oxlint enforces `react/rules-of-hooks`)."
   ],
+  "retrofitGotchas": [
+    "Vite exposes environment variables to the browser only when they start with `VITE_`, and everything in them is public: never put a secret in a `VITE_` variable. Read them with `import.meta.env.VITE_X`.",
+    "Code bundled by Vite runs in the browser: keep secrets out of it and do not trust it for authorization. Anything that must be enforced belongs on a server.",
+    "Treat data from browser storage and the network as untrusted: validate it before using it.",
+    "Hooks must be called unconditionally at the top level of a component or another hook."
+  ],
   "architectures": {
     "modular-monolith": {
       "name": "Feature folders (modular)",
