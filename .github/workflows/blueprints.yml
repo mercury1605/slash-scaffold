@@ -41,7 +41,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
       - run: python -m unittest discover -s tests -v
       - name: Render and check the harness, then run the hooks through bash
         run: |
@@ -58,7 +58,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
       - name: Render and check all harness variants
         run: |
           set -euo pipefail
@@ -106,6 +106,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
       - name: Render and verify
         run: scripts/verify-blueprint.sh "${{ matrix.stack }}" "${{ matrix.architecture }}" "${{ matrix.database }}" "$RUNNER_TEMP/demo"
