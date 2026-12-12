@@ -42,6 +42,11 @@ NEXT_PKG = {
     "dependencies": {"next": "15.1.0", "react": "19.0.0"},
     "devDependencies": {"typescript": "^5", "vitest": "^2"},
 }
+def vite_pkg(vite: str = "^8.0.0", react: str = "^19.0.0") -> str:
+    return json.dumps({"name": "web", "scripts": {"dev": "vite", "lint": "eslint ."},
+                       "dependencies": {"react": react}, "devDependencies": {"vite": vite}})
+
+
 PY_TOML = """[project]
 name = "api"
 requires-python = ">=3.12"
@@ -85,6 +90,18 @@ class InspectTests(unittest.TestCase):
         self.assertEqual(report["architecture"]["guess"], "layered")
         self.assertTrue(report["stack"]["notes"], "Next.js 15 should warn that blueprint gotchas target 16")
 
+    def test_react_vite_uses_the_react_spa_blueprint(self) -> None:
+        write(self.dir, {"package.json": vite_pkg()})
+        report = run("inspect_project.py", str(self.dir))
+        self.assertEqual(report["stack"]["blueprint"], "react-spa")
+        self.assertEqual(report["stack"]["notes"], [])
+        self.assertEqual(report["devUrl"], "http://localhost:5173")
+
+    def test_older_vite_or_react_gets_a_note(self) -> None:
+        for versions in ({"vite": "^6.0.0"}, {"react": "^18.3.0"}):
+            write(self.dir, {"package.json": vite_pkg(**versions)})
+            self.assertTrue(run("inspect_project.py", str(self.dir))["stack"]["notes"], versions)
+
     def test_fastapi_detection(self) -> None:
         write(self.dir, {"pyproject.toml": PY_TOML, "uv.lock": "", "app/main.py": "", "app/modules/billing/router.py": ""})
         report = run("inspect_project.py", str(self.dir))
@@ -127,6 +144,14 @@ class RetrofitRenderTests(unittest.TestCase):
         run("inspect_project.py", str(self.dir), "--emit-harness", str(self.harness))
         return run("render_harness.py", "--harness-file", str(self.harness), "--arch", "existing", "--db", "existing",
                    "--level", "full", "--no-slice", "--name", "shop", "--out", str(self.dir), *extra)
+
+    def test_react_vite_gotchas_do_not_describe_the_template(self) -> None:
+        write(self.dir, {"package.json": vite_pkg()})
+        run("inspect_project.py", str(self.dir), "--emit-harness", str(self.harness))
+        gotchas = " ".join(json.loads(self.harness.read_text(encoding="utf-8"))["gotchas"])
+        self.assertIn("VITE_", gotchas)
+        for template_only in ("TaskStore", "oxlint", "erasableSyntaxOnly", "Zod"):
+            self.assertNotIn(template_only, gotchas)
 
     def test_existing_files_are_never_overwritten(self) -> None:
         files = {"package.json": json.dumps(NEXT_PKG), "src/services/a.ts": "export {}\n",

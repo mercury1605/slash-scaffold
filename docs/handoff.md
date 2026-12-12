@@ -20,10 +20,6 @@ the PR that makes it stale.
 
 ## Plan, in recommended order
 
-### Known gaps from the 0.5.1 review
-
-- `inspect_project.py` returns no blueprint for React + Vite, so retrofit does not use the `react-spa` gotchas.
-
 ### Context hub (#38) and agent roles (#41, #42)
 
 #38 was approved to follow the monorepo layout, which is now stable (design:

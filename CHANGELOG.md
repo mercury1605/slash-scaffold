@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fix (retrofit): an existing React + Vite project now matches the `react-spa` blueprint and gets its
+  React and Vite gotchas (without the ones that only describe the blueprint's own template), and the dev
+  URL `http://localhost:5173`.
 - The monorepo layout (`layout=monorepo`) is now **stable**: both pairs are green in CI on `main`.
 
 ## 0.6.0 - 2026-12-12
