@@ -36,5 +36,5 @@ if [ "$DB" = postgres ]; then
   step db-up "docker compose up -d --wait db"
   trap 'cd "$OUT" && docker compose down -v >/dev/null 2>&1 || true' EXIT
 fi
-step smoke "PORT=3999 setsid npm run start:prod >/tmp/nest-smoke.log 2>&1 & pid=\$!; trap 'kill -- -\$pid 2>/dev/null' EXIT;
+[ "${APP_ONLY:-0}" = 1 ] || step smoke "PORT=3999 setsid npm run start:prod >/tmp/nest-smoke.log 2>&1 & pid=\$!; trap 'kill -- -\$pid 2>/dev/null' EXIT;
   for i in \$(seq 1 30); do curl -sf localhost:3999/api/health && exit 0; sleep 1; done; cat /tmp/nest-smoke.log; exit 1"

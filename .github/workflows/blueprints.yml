@@ -100,6 +100,10 @@ jobs:
           # react-spa has no database: only the "none" combinations exist.
           - { stack: react-spa, database: sqlite }
           - { stack: react-spa, database: postgres }
+        include:
+          # Monorepo layout (apps/api + apps/web): one entry per supported pair.
+          - { stack: fastapi+react-spa, architecture: layered, database: sqlite }
+          - { stack: nestjs-api+react-spa, architecture: modular-monolith, database: sqlite }
     name: ${{ matrix.stack }} / ${{ matrix.architecture }} / ${{ matrix.database }}
     steps:
       - uses: actions/checkout@v7

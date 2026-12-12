@@ -8,7 +8,9 @@ run.json (stdin) holds what /scaffold learned during the run; every key is optio
   {"mode": "greenfield|retrofit", "project": "my-app",
    "blueprint": {"id": "fastapi", "version": "1", "status": "stable", "source": "blueprint"},
    "choices": {"stack": "...", "architecture": "...", "team": "...", "database": "...",
-               "packageManager": "...", "quality": "...", "depth": "...", "harness": "...", "extras": [], "skills": "..."},
+               "packageManager": "...", "quality": "...", "depth": "...", "harness": "...", "extras": [], "skills": "...",
+               "layout": "single|monorepo"},
+   "apps": {"api": "fastapi", "web": "react-spa"},  (monorepo only)
    "toolchain": {"python": "3.13.1"}, "commands": {"dev": "..."},
    "verify": {"status": "passed|failed|skipped",
               "results": [{"step": "lint", "command": "...", "exitCode": 0, "attempts": 1}],
@@ -28,7 +30,7 @@ import json
 import sys
 from pathlib import Path
 
-CHOICE_KEYS = ["stack", "architecture", "team", "database", "packageManager", "quality", "depth", "harness", "extras", "skills"]
+CHOICE_KEYS = ["stack", "architecture", "team", "database", "packageManager", "quality", "depth", "harness", "extras", "skills", "layout"]
 VERIFY_STATUS = {"passed", "failed", "skipped"}
 PLUGIN_JSON = Path(__file__).resolve().parents[3] / ".claude-plugin" / "plugin.json"
 
@@ -72,6 +74,7 @@ def build(run: dict, now: str) -> dict:
         "mode": mode,
         "project": {"name": run.get("project")},
         "blueprint": run.get("blueprint") or {"id": None, "version": None, "status": "experimental", "source": "fallback"},
+        **({"apps": run["apps"]} if run.get("apps") else {}),
         "choices": {key: choices.get(key) for key in CHOICE_KEYS} | {k: v for k, v in choices.items() if k not in CHOICE_KEYS},
         "toolchain": run.get("toolchain") or {},
         "commands": run.get("commands") or {},

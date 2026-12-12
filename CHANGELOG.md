@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- New, experimental: monorepo layout. With `fastapi` or `nestjs-api`, `/scaffold` can add a `react-spa`
+  web app in the same repository (`apps/api`, `apps/web`), with one root `CLAUDE.md`, `.claude/` and CI
+  workflow. `layout=monorepo` or the Layout question; `/scaffold upgrade` keeps it. Not offered for
+  existing projects.
+- The format hook (`.claude/hooks/format_on_edit.py`) also accepts a list of formatters, one per folder.
 - NestJS and FastAPI blueprints allow cross-origin calls from the Vite dev server
   (`http://localhost:5173`), so a `react-spa` frontend connects with only `VITE_API_URL`. Set
   `CORS_ORIGINS` (comma separated) for other origins, or leave it empty to disable CORS.

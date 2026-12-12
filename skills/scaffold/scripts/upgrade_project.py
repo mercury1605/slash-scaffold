@@ -76,7 +76,14 @@ def plan_render(lock: dict, project: Path, tmp: Path, level: str | None, team: b
     out.mkdir()
     cmd = [sys.executable, str(HERE / "render_harness.py"), "--level", level, "--name", name, "--out", str(out)]
     blueprint_dir = BLUEPRINTS / str(blueprint.get("id"))
-    if mode == "greenfield" and blueprint.get("source") == "blueprint" and (blueprint_dir / "harness.json").exists():
+    if mode == "greenfield" and choices.get("layout") == "monorepo":
+        if not lock.get("apps"):
+            raise SystemExit('scaffold.lock.json: layout is monorepo but `apps` is missing; add for example '
+                             '"apps": {"api": "fastapi", "web": "react-spa"}')
+        for app, stack in lock["apps"].items():
+            cmd += ["--app", f"{app}={BLUEPRINTS / str(stack)}"]
+        cmd += ["--arch", str(choices.get("architecture"))]
+    elif mode == "greenfield" and blueprint.get("source") == "blueprint" and (blueprint_dir / "harness.json").exists():
         cmd += ["--blueprint-dir", str(blueprint_dir), "--arch", str(choices.get("architecture"))]
         if choices.get("database"):
             cmd += ["--db", str(choices["database"])]

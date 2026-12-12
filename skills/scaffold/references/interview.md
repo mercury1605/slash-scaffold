@@ -22,6 +22,7 @@ pre-flight table instead.
 | `team` | `solo`, `team` | Who is building |
 | `db` | `sqlite`, `postgres`, `none` | Database |
 | `pm` | a value from the blueprint's `package-managers` (v1: `npm`, `uv`) | Package manager |
+| `layout` | `single` (default with `--yes`), `monorepo` | API plus React web in one repository (`fastapi`, `nestjs-api` only) |
 | `quality` | `standard`, `standard-ci` | Quality and CI |
 | `depth` | `slice`, `skeleton` | Boilerplate depth |
 | `harness` | `minimal`, `standard`, `full` | AI harness level |
@@ -53,8 +54,9 @@ Start the message with the one-line inspection summary, then ask.
      work between team members, each owns a module.
    - "Layered": code grouped by role (`routes/`, `services/`, `repositories/`). Familiar from
      courses, fine for small apps.
-   Microservices and monorepos are out of scope for v1. If the user asks for them via "Other",
-   explain that and offer the modular monolith as the closest supported option.
+   Microservices are out of scope for v1. If the user asks for them via "Other", explain that and
+   offer the modular monolith as the closest supported option. For a frontend plus a backend in one
+   repository, see the Layout question in Wave 2.
 3. **Who is building** (header `Team`)
    - "Just me": solo side project.
    - "A team of 2 to 6": adds the team kit (module ownership guide, PR and issue templates).
@@ -81,6 +83,17 @@ configured.") and ask:
    existing files; a different architecture only affects new code and the docs.
 
 ## Wave 2 of 3: Data and quality
+
+0. **Layout** (header `Layout`): only when the stack is `fastapi` or `nestjs-api`, greenfield.
+   - "API and React web in one repo (Recommended)": `apps/api` and `apps/web` with one CI and one
+     set of Claude settings. Experimental. SQLite only, no Docker.
+   - "API only": one app at the repository root.
+   With `--yes` and no `layout`, use `single`.
+   Layout and Database are asked in the same call, so a monorepo can come with another database
+   answer (or `db=`). The monorepo uses SQLite whatever that answer is: if they differ, say so in
+   the pre-flight and let the user switch to "API only" through "Change a choice". With `--yes` and
+   `layout=monorepo` plus a non-SQLite `db=`, stop and report the conflict. Do not offer the Docker
+   extra in a monorepo.
 
 1. **Database** (header `Database`). Skip this question when the blueprint's `databases` lists only
    `none` (the `react-spa` blueprint): the value is `none` and tasks live in the browser's localStorage.

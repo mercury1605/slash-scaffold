@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """PostToolUse hook: format the one file Claude just edited, so style drift never builds up.
 
-Reads "formatFile" from .claude/hooks/config.json: {"run": "<command with {file}>", "extensions": [".py"]}.
+Reads "formatFile" from .claude/hooks/config.json: {"run": "<command with {file}>", "extensions": [".py"]},
+or a list of those with a "cwd" each (a monorepo): the one whose folder holds the file runs, inside it.
 Does nothing when it is not configured, the file type does not match, or the formatter is missing.
 It never fails the session: a formatter error is ignored (the Verify checks catch real problems).
 """
@@ -34,17 +35,23 @@ def main() -> None:
         return
     target = Path(file_path)
     target = target if target.is_absolute() else project / target
-    if not fmt.get("run") or not target.is_file() or target.suffix not in fmt.get("extensions", []):
+    if not target.is_file():
         return
-    try:
-        target.resolve().relative_to(project)
-    except ValueError:
+    for entry in fmt if isinstance(fmt, list) else [fmt]:
+        folder = project / entry.get("cwd", ".")
+        try:
+            target.resolve().relative_to(folder.resolve())
+        except ValueError:
+            continue
+        if entry.get("run") and target.suffix in entry.get("extensions", []):
+            break
+    else:
         return
-    cmd = [part.replace("{file}", str(target)) for part in shlex.split(fmt["run"])]
+    cmd = [part.replace("{file}", str(target)) for part in shlex.split(entry["run"])]
     # On Windows, tools such as npx are npx.cmd and subprocess only finds them by full path.
     cmd[0] = shutil.which(cmd[0]) or cmd[0]
     with contextlib.suppress(OSError, subprocess.SubprocessError):
-        subprocess.run(cmd, cwd=project, capture_output=True, timeout=30, check=False)
+        subprocess.run(cmd, cwd=folder, capture_output=True, timeout=30, check=False)
 
 
 if __name__ == "__main__":
