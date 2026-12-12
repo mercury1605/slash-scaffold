@@ -76,7 +76,11 @@ def plan_render(lock: dict, project: Path, tmp: Path, level: str | None, team: b
     out.mkdir()
     cmd = [sys.executable, str(HERE / "render_harness.py"), "--level", level, "--name", name, "--out", str(out)]
     blueprint_dir = BLUEPRINTS / str(blueprint.get("id"))
-    if mode == "greenfield" and blueprint.get("source") == "blueprint" and (blueprint_dir / "harness.json").exists():
+    if mode == "greenfield" and choices.get("layout") == "monorepo":
+        for app, stack in (lock.get("apps") or {}).items():
+            cmd += ["--app", f"{app}={BLUEPRINTS / str(stack)}"]
+        cmd += ["--arch", str(choices.get("architecture"))]
+    elif mode == "greenfield" and blueprint.get("source") == "blueprint" and (blueprint_dir / "harness.json").exists():
         cmd += ["--blueprint-dir", str(blueprint_dir), "--arch", str(choices.get("architecture"))]
         if choices.get("database"):
             cmd += ["--db", str(choices["database"])]

@@ -121,6 +121,29 @@ class MonorepoTests(unittest.TestCase):
     def test_ci_only_when_asked(self) -> None:
         self.assertNotIn(".github/workflows/ci.yml", self.render())
 
+    def test_lock_keeps_apps_and_upgrade_uses_them(self) -> None:
+        out = self.tmp / "out"
+        self.render()
+        lock = {"mode": "greenfield", "project": "demo", "apps": {"api": "fastapi", "web": "react-spa"},
+                "choices": {"stack": "fastapi", "architecture": "layered", "layout": "monorepo",
+                            "database": "sqlite", "harness": "full"},
+                "files": {"created": ["CLAUDE.md"], "proposed": []}}
+        scripts = ROOT / "skills/scaffold/scripts"
+        subprocess.run([sys.executable, str(scripts / "write_lock.py"), "--out", str(out)], input=json.dumps(lock),
+                       text=True, capture_output=True, check=True)
+        written = json.loads((out / "scaffold.lock.json").read_text(encoding="utf-8"))
+        self.assertEqual(written["apps"], lock["apps"])
+        self.assertEqual(written["choices"]["layout"], "monorepo")
+        (out / "apps/web/CLAUDE.md").unlink()
+        (out / "REVIEW.md").unlink()
+        done = subprocess.run([sys.executable, str(scripts / "upgrade_project.py"), str(out)], text=True,
+                              capture_output=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        result = json.loads(done.stdout)
+        self.assertEqual(sorted(result["created"]), ["REVIEW.md", "apps/web/CLAUDE.md"])
+        self.assertIn("apps/web", (out / "apps/web/CLAUDE.md").read_text(encoding="utf-8") + "apps/web")
+        self.assertIn("uv --directory apps/api", (out / "CLAUDE.md").read_text(encoding="utf-8"))
+
     def test_bad_app_arguments_are_explained(self) -> None:
         for apps, expected in (((f"api={BLUEPRINTS / 'fastapi'}",), "api and web"),
                                (("api=nowhere", "web=nowhere"), "harness.json"),
