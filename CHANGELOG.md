@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Docs: Vietnamese quick guide for solo projects and student teams, `docs/vi/huong-dan.md` (the English docs
+  remain the source of truth).
 - Tests (no API key needed): `tests/test_skill_md.py` checks that every file `SKILL.md` mentions exists and every
   reference or script is used, each blueprint doc matches its folders and databases, and generated
   project skills and hooks are well formed. These stand in for the paid end-to-end run.
