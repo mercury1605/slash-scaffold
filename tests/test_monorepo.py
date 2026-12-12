@@ -1,6 +1,7 @@
 """Offline tests for the monorepo layout (`render_harness.py --app`). Standard library only."""
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -81,6 +82,44 @@ class MonorepoTests(unittest.TestCase):
                             self.assertNotIn("<!-- if:", text, rel)
                             self.assertNotIn("{{", text.replace("{file}", ""), rel)
                         self.assertIn("/apps/api/", renders[0][".github/CODEOWNERS"])
+
+    def test_format_hook_uses_the_formatter_of_the_edited_app(self) -> None:
+        self.render()
+        out = self.tmp / "out"
+        config = out / ".claude/hooks/config.json"
+        data = json.loads(config.read_text(encoding="utf-8"))
+        marker = "import sys,os; open(sys.argv[1], 'w').write(os.path.basename(os.getcwd()))"
+        script = out / "mark.py"
+        script.write_text(marker, encoding="utf-8")
+        python, mark = sys.executable.replace("\\", "/"), script.as_posix()
+        for entry, extension in zip(data["formatFile"], (".py", ".ts")):
+            entry["run"], entry["extensions"] = f'"{python}" "{mark}" {{file}}', [extension]
+        config.write_text(json.dumps(data), encoding="utf-8")
+        for rel, expected in (("apps/api/a.py", "api"), ("apps/web/a.ts", "web"), ("a.py", "untouched"),
+                              ("apps/web/a.py", "untouched")):
+            with self.subTest(rel=rel):
+                target = out / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("untouched", encoding="utf-8")
+                env = {**os.environ, "CLAUDE_PROJECT_DIR": str(out)}
+                done = subprocess.run([sys.executable, str(out / ".claude/hooks/format_on_edit.py")], env=env,
+                                      input=json.dumps({"tool_input": {"file_path": str(target)}}),
+                                      text=True, capture_output=True)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertEqual(target.read_text(encoding="utf-8"), expected)
+
+    def test_ci_has_one_job_per_app_without_path_filters(self) -> None:
+        workflow = self.render("fastapi", "layered", "full", "--ci")[".github/workflows/ci.yml"]
+        self.assertIn("\n  api:\n", workflow)
+        self.assertIn("\n  web:\n", workflow)
+        self.assertEqual(workflow.count("\njobs:\n"), 1)
+        for app in ("api", "web"):
+            self.assertIn(f"working-directory: apps/{app}\n", workflow)
+        self.assertIn("cache-dependency-path: apps/web/package-lock.json", workflow)
+        self.assertNotIn("paths:", workflow)
+
+    def test_ci_only_when_asked(self) -> None:
+        self.assertNotIn(".github/workflows/ci.yml", self.render())
 
     def test_bad_app_arguments_are_explained(self) -> None:
         for apps, expected in (((f"api={BLUEPRINTS / 'fastapi'}",), "api and web"),

@@ -228,6 +228,24 @@ def app_context_files(apps: dict[str, Path], arch_id: str, db: str, name: str, t
     return files
 
 
+def compose_ci(apps: dict[str, Path]) -> str:
+    """One workflow from each blueprint's `verify` job, run inside its app folder.
+
+    No path filters: a required check skipped by a filter stays pending and blocks the pull request.
+    """
+    header, jobs = "", []
+    for app, folder in apps.items():
+        source = folder / "ci/.github/workflows/ci.yml"
+        head, _, job = source.read_text(encoding="utf-8").partition("\njobs:\n")
+        if not job.startswith("  verify:\n"):
+            raise SystemExit(f"{source}: expected a single `verify` job")
+        header = header or head
+        job = job.replace("  verify:\n", f"  {app}:\n    defaults:\n      run:\n        working-directory: apps/{app}\n", 1)
+        job = job.replace("cache: npm\n", f"cache: npm\n          cache-dependency-path: apps/{app}/package-lock.json\n")
+        jobs.append(job.rstrip("\n") + "\n")
+    return f"{header}\njobs:\n" + "\n".join(jobs)
+
+
 def build_values(data: dict, arch_id: str, db: str, name: str, today: str) -> dict[str, str]:
     arch = data["architectures"][arch_id]
     dev = next((c["run"] for c in data["commands"] if c["name"] == "dev"), "")
@@ -443,6 +461,7 @@ def main(argv: list[str] | None = None) -> int:
     source.add_argument("--harness-file", type=Path, help="any harness.json (retrofit or fallback)")
     source.add_argument("--app", action="append", metavar="NAME=BLUEPRINT_DIR",
                         help="monorepo layout: give twice, api=<dir> and web=<dir>")
+    parser.add_argument("--ci", action="store_true", help="monorepo layout: also write the GitHub Actions workflow")
     parser.add_argument("--arch", required=True)
     parser.add_argument("--db", default=None, help="database id (default: sqlite, or the only one the stack offers)")
     parser.add_argument("--level", choices=LEVELS, default="standard")
@@ -488,6 +507,8 @@ def main(argv: list[str] | None = None) -> int:
             write(args.out, rel, text if src.suffix == ".py" else render(text, values, tags, src), result)
     for rel, content in (app_context_files(apps, args.arch, args.db, args.name, args.today, tags) if apps else {}).items():
         write(args.out, rel, content, result)
+    if apps and args.ci:
+        write(args.out, ".github/workflows/ci.yml", compose_ci(apps), result)
     plugins = [] if args.no_default_skills else parse_skills(args.skills)
     if level_index >= 1 or plugins:
         settings = settings_json(data, args.out / ".claude/settings.json", args.team, plugins, harness=level_index >= 1)
