@@ -3,6 +3,7 @@
 import ast
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -65,7 +66,6 @@ class MonorepoTests(unittest.TestCase):
             self.assertIn(rule, permissions["deny"])
         config = json.loads(rendered[".claude/hooks/config.json"])
         self.assertEqual({f["cwd"] for f in config["formatFile"]}, {"apps/api", "apps/web"})
-        self.assertTrue(all(p.startswith("apps/") for p in config["protected"]))
 
     def test_every_pair_arch_and_level_renders_clean_and_deterministic(self) -> None:
         for api in PAIRS:
@@ -142,7 +142,7 @@ class MonorepoTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         result = json.loads(done.stdout)
         self.assertEqual(sorted(result["created"]), ["REVIEW.md", "apps/web/CLAUDE.md"])
-        self.assertIn("apps/web", (out / "apps/web/CLAUDE.md").read_text(encoding="utf-8") + "apps/web")
+        self.assertIn("# demo: web app", (out / "apps/web/CLAUDE.md").read_text(encoding="utf-8"))
         self.assertIn("uv --directory apps/api", (out / "CLAUDE.md").read_text(encoding="utf-8"))
 
     def test_a_non_sqlite_database_is_rejected(self) -> None:
@@ -175,6 +175,36 @@ class MonorepoTests(unittest.TestCase):
             postponed = any(isinstance(n, ast.ImportFrom) and n.module == "__future__" for n in tree.body)
             with self.subTest(path=path.name):
                 self.assertTrue(postponed or not union, f"{path.name} needs `from __future__ import annotations`")
+
+    def test_protected_paths_get_the_app_prefix(self) -> None:
+        copies = {name: self.tmp / "bp" / name for name in ("fastapi", "react-spa")}
+        for name, copy in copies.items():
+            shutil.copytree(BLUEPRINTS / name, copy)
+        harness = copies["fastapi"] / "harness.json"
+        data = json.loads(harness.read_text(encoding="utf-8")) | {"protectedPaths": ["/migrations/**"]}
+        harness.write_text(json.dumps(data), encoding="utf-8")
+        rendered = self.render(apps=(f"api={copies['fastapi']}", f"web={copies['react-spa']}"))
+        config = json.loads(rendered[".claude/hooks/config.json"])
+        self.assertEqual(config["protected"], ["apps/api/migrations/**"])
+
+    def test_an_unsupported_pair_is_rejected(self) -> None:
+        for api, web in (("fastapi", "nextjs-fullstack"), ("nextjs-fullstack", "react-spa")):
+            with self.subTest(api=api, web=web):
+                done = run_render(self.tmp / "pair", apps=(f"api={BLUEPRINTS / api}", f"web={BLUEPRINTS / web}"))
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn("supported pairs", done.stderr)
+
+    def test_upgrade_explains_a_monorepo_lock_without_apps(self) -> None:
+        out = self.tmp / "out"
+        out.mkdir()
+        lock = {"lockVersion": 1, "mode": "greenfield", "project": {"name": "demo"}, "generator": {"version": "0.5.1"},
+                "choices": {"architecture": "layered", "layout": "monorepo", "harness": "full"},
+                "files": {"created": [], "proposed": []}}
+        (out / "scaffold.lock.json").write_text(json.dumps(lock), encoding="utf-8")
+        done = subprocess.run([sys.executable, str(ROOT / "skills/scaffold/scripts/upgrade_project.py"), str(out)],
+                              text=True, capture_output=True)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("`apps`", done.stderr)
 
     def test_bad_app_arguments_are_explained(self) -> None:
         for apps, expected in (((f"api={BLUEPRINTS / 'fastapi'}",), "api and web"),

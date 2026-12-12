@@ -119,6 +119,7 @@ def validate(data: dict, source: Path) -> None:
 
 APPS = ("api", "web")
 APP_LABELS = {"api": "API", "web": "web app"}
+APP_BLUEPRINTS = {"api": ("fastapi", "nestjs-api"), "web": ("react-spa",)}
 # How each tool is pointed at an app folder without `cd`, so permission rules still match.
 APP_FLAGS = {"uv": "--directory", "npm": "--prefix"}
 
@@ -130,6 +131,8 @@ def parse_apps(values: list[str]) -> dict[str, Path]:
     for folder in apps.values():
         if not (Path(folder) / "harness.json").is_file():
             raise SystemExit(f"{folder}: harness.json not found")
+    if any(Path(apps[app]).resolve().name not in APP_BLUEPRINTS[app] for app in APPS):
+        raise SystemExit("--app supported pairs: api=fastapi or api=nestjs-api, with web=react-spa")
     return {app: Path(apps[app]) for app in APPS}
 
 

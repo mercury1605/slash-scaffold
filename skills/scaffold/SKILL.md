@@ -19,7 +19,7 @@ Reference files (read them only when the step says so, to save context):
 - Lock file format: [references/lockfile.md](references/lockfile.md)
 - Upgrade rules: Upgrade mode below, and the docstring of `scripts/upgrade_project.py`
 - Fallback for stacks without a blueprint: [references/fallback.md](references/fallback.md)
-- Blueprints: `${CLAUDE_SKILL_DIR}/blueprints/<stack-id>.md` (load exactly one)
+- Blueprints: `${CLAUDE_SKILL_DIR}/blueprints/<stack-id>.md` (load exactly one; two in the monorepo layout)
 
 User arguments: `$ARGUMENTS`
 
@@ -248,6 +248,7 @@ in the blueprint's `harness.json`, which matches blueprint section 7.
 ## Step 6: Verify (mandatory)
 
 Run the blueprint's **Verify commands** (section 7) in the listed order, from the project root.
+In the monorepo layout, use the `verify` commands of the root `CLAUDE.md` instead.
 In fallback mode, use the commands you recorded in the generated `CLAUDE.md`.
 
 For each command:
