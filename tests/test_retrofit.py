@@ -196,7 +196,7 @@ class ValidationTests(unittest.TestCase):
             self.assertFalse((Path(tmp) / "out").exists(), "nothing may be written for invalid input")
 
     def test_shipped_blueprints_are_valid(self) -> None:
-        for stack in ("fastapi", "nextjs-fullstack", "nestjs-api"):
+        for stack in ("fastapi", "nextjs-fullstack", "nestjs-api", "react-spa"):
             with tempfile.TemporaryDirectory() as tmp:
                 run("render_harness.py", "--blueprint-dir", str(BLUEPRINTS / stack), "--arch", "layered", "--db", "none",
                     "--level", "full", "--team", "--name", "n", "--out", tmp)

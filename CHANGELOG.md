@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0 - 2026-12-11
+
+- **React SPA blueprint** (`react-spa`, experimental): React 19, Vite 8, TypeScript 7, Zod, Vitest and
+  Testing Library, with feature folders (modular monolith) or layered architecture. It runs on a
+  laptop with nothing extra: there is no database, and the golden slice is a tasks screen (add, mark
+  done, delete, validation errors) stored in `localStorage` behind a `TaskStore` interface, with a
+  static `/health.json`. Set `VITE_API_URL` to switch to `HttpTaskStore`, which uses the same
+  `/tasks` contract as the NestJS and FastAPI blueprints, so a frontend and a backend scaffolded
+  separately connect with one variable. 11 tests; oxlint and Prettier.
+- CI: the verify matrix now has 20 combinations (`react-spa` runs only with `none`), and the
+  Windows and harness jobs include `react-spa`.
+- `scripts/verify-blueprint.sh` accepts `react-spa`; the interview skips the database question for
+  stacks whose only database is `none`.
+
 ## 0.4.1 - 2026-12-11
 
 - **Tests only, no behaviour change**: `tests/test_skills.py` checks that the default plugin ids are

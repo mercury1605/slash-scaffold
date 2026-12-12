@@ -38,8 +38,8 @@ BLUEPRINT_FILES = sorted(p for p in BLUEPRINTS.glob("*.md") if not p.name.starts
 
 
 class BlueprintTests(unittest.TestCase):
-    def test_there_are_three_blueprints(self) -> None:
-        self.assertEqual([p.stem for p in BLUEPRINT_FILES], ["fastapi", "nestjs-api", "nextjs-fullstack"])
+    def test_there_are_four_blueprints(self) -> None:
+        self.assertEqual([p.stem for p in BLUEPRINT_FILES], ["fastapi", "nestjs-api", "nextjs-fullstack", "react-spa"])
 
     def test_each_blueprint_is_complete(self) -> None:
         for path in BLUEPRINT_FILES:
@@ -85,6 +85,17 @@ class BlueprintTests(unittest.TestCase):
         readme = (BLUEPRINTS / "README.md").read_text(encoding="utf-8")
         for path in BLUEPRINT_FILES:
             self.assertIn(f"`{path.name}`", readme)
+
+
+class DefaultDatabaseTests(unittest.TestCase):
+    def test_render_defaults_to_the_only_database_a_stack_offers(self) -> None:
+        import subprocess, sys, tempfile
+        render = ROOT / "skills/scaffold/scripts/render_harness.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = subprocess.run([sys.executable, str(render), "--blueprint-dir", str(BLUEPRINTS / "react-spa"),
+                                   "--arch", "layered", "--level", "minimal", "--name", "demo", "--out", tmp],
+                                  capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
 
 
 if __name__ == "__main__":

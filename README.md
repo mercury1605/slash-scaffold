@@ -34,7 +34,7 @@ ownership guide plus pull request and issue templates so a group can split the w
 <sub>A real headless run (answers passed as arguments); interactively, the same choices are
 clickable questions. Rendered from [`docs/demo/demo.json`](docs/demo/demo.json).</sub>
 
-> **Status: v0.4.1.** See the
+> **Status: v0.5.0.** See the
 > [changelog](CHANGELOG.md) and the [roadmap](docs/roadmap.md).
 
 ## Install
@@ -184,10 +184,12 @@ repeatable way to work with Claude Code:
 | Next.js full-stack: Next.js 16, Drizzle, Zod, Vitest, Tailwind | modular monolith, layered | stable |
 | FastAPI: Python 3.12+, uv, SQLModel, pytest, Ruff, mypy | modular monolith, layered | stable |
 | NestJS API: NestJS 12, Drizzle, Zod, Vitest | modular monolith, layered | stable |
+| React SPA: React 19, Vite 8, TypeScript, Zod, Vitest, Testing Library (browser only, no database) | feature folders, layered | experimental |
 | Anything else | modular monolith, layered | experimental fallback |
 
 Every stable blueprint supports SQLite (default), in-memory, and PostgreSQL via Docker Compose.
-All 18 combinations (3 stacks x 2 architectures x 3 databases) are rendered and verified in CI on every blueprint change and nightly.
+`react-spa` has no database: tasks live in `localStorage`, and a `VITE_API_URL` setting connects it to a NestJS or FastAPI project from the same plugin.
+All 20 combinations (3 stacks x 2 architectures x 3 databases, plus 2 for `react-spa`) are rendered and verified in CI on every blueprint change and nightly.
 
 Microservices and monorepos are deliberately out of scope for v1.
 
@@ -196,7 +198,7 @@ Microservices and monorepos are deliberately out of scope for v1.
 | Check | What it proves | When |
 | --- | --- | --- |
 | `claude plugin validate --strict` | manifests and skill are valid | every push and PR |
-| Blueprint matrix (18 combinations) | every stack × architecture × database builds, passes lint, type check, tests and a health smoke test, including the harness | PRs that touch blueprints, and nightly |
+| Blueprint matrix (20 combinations) | every stack × architecture × database builds, passes lint, type check, tests and a health smoke test, including the harness | PRs that touch blueprints, and nightly |
 | Harness and retrofit unit tests | 24 harness variants render cleanly; retrofit never overwrites; settings merge; lock file validates (Python 3.9 and 3.13) | every push and PR |
 | Windows check | generated hooks and git metrics run on `windows-latest` (unit tests plus a harness check) | every push and PR |
 | Real-Claude end-to-end | the actual `/scaffold` skill, run headless with `claude -p`, produces a project whose checks pass when re-run independently, and a retrofit leaves the user's files untouched | weekly and on demand; skipped until the repository has an `ANTHROPIC_API_KEY` secret |

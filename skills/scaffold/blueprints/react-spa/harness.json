@@ -1,0 +1,92 @@
+{
+  "stackName": "React 19 SPA (TypeScript, Vite 8, Vitest, Testing Library)",
+  "devUrl": "http://localhost:5173",
+  "healthPath": "/health.json",
+  "extraUrls": {},
+  "commands": [
+    { "name": "install", "run": "npm install", "purpose": "Install dependencies" },
+    { "name": "dev", "run": "npm run dev", "purpose": "Start the Vite dev server with hot reload" },
+    { "name": "preview", "run": "npm run preview", "purpose": "Serve the production build locally (run the build first)" },
+    { "name": "format", "run": "npm run format", "purpose": "Format all files with Prettier" },
+    { "name": "test-watch", "run": "npm run test:watch", "purpose": "Run tests in watch mode" },
+    { "name": "add-dependency", "run": "npm install <package>", "purpose": "Add a dependency (use -D for dev tools)" }
+  ],
+  "verify": [
+    { "name": "format-check", "run": "npm run format:check", "healthy": "All matched files use Prettier code style" },
+    { "name": "lint", "run": "npm run lint", "healthy": "Found 0 warnings and 0 errors" },
+    { "name": "typecheck", "run": "npm run typecheck", "healthy": "no output (exit 0)" },
+    { "name": "test", "run": "npm test", "healthy": "Tests N passed (N)" },
+    { "name": "build", "run": "npm run build", "healthy": "built in Ns, dist/ created" }
+  ],
+  "allow": [
+    "Bash(npm run lint)",
+    "Bash(npm run lint *)",
+    "Bash(npm run format)",
+    "Bash(npm run format:check)",
+    "Bash(npm run typecheck)",
+    "Bash(npm test)",
+    "Bash(npm test *)",
+    "Bash(npx vitest *)",
+    "Bash(npm run build)",
+    "Bash(npm install)",
+    "Bash(git status)",
+    "Bash(git diff *)",
+    "Bash(git log *)"
+  ],
+  "deny": ["Bash(npm publish *)"],
+  "secretFiles": [".env", ".env.*"],
+  "database": {
+    "none": "No database. Tasks are kept in the browser's `localStorage` (per browser, lost when site data is cleared). Set `VITE_API_URL` in `.env.local` to use a real API with the same `/tasks` contract (for example a NestJS or FastAPI project from slash-scaffold)."
+  },
+  "schemaChange": "There is no database schema. To change what a task contains, edit the Zod schema in the tasks schema file, then update the store, the UI and the tests together. If a real API is used, change the API first.",
+  "testing": "Vitest with jsdom and Testing Library, files named `*.test.ts` or `*.test.tsx` next to the code. Store tests call the store directly; component tests render the real component with `LocalTaskStore` and drive it with `userEvent` (see `src/test/setup.ts`, which clears localStorage between tests). Query by role or label like a user would, never by CSS class. Every feature needs a happy-path test and a validation-failure test.",
+  "gotchas": [
+    "Vite exposes environment variables to the browser only when they start with `VITE_`, and everything in them is public: never put a secret in a `VITE_` variable. Read them with `import.meta.env.VITE_X`.",
+    "The tsconfig uses `erasableSyntaxOnly`: no `enum`, no `namespace` and no constructor parameter properties (`constructor(private x: T)`). Declare fields explicitly.",
+    "Components talk to data only through hooks and the `TaskStore` interface; never call `fetch` or `localStorage` inside a component.",
+    "Everything that comes from localStorage or the network is untrusted: parse it with the Zod schemas before using it.",
+    "A single-page app has no server: do not add secrets, and do not trust the client for authorization. Anything that must be enforced belongs in the API.",
+    "Tests import from `vitest` explicitly (no globals). Use `screen.findBy*` for things that appear after an async update.",
+    "Hooks must be called unconditionally at the top level of a component or another hook (oxlint enforces `react/rules-of-hooks`)."
+  ],
+  "architectures": {
+    "modular-monolith": {
+      "name": "Feature folders (modular)",
+      "tree": "src/\n├── main.tsx, App.tsx, index.css   # entry, root component, global styles\n├── test/setup.ts              # Vitest setup\n├── shared/                    # code used by several features\n└── features/\n    └── tasks/\n        ├── task.schema.ts     # Zod schemas and types\n        ├── task.store.ts      # TaskStore interface, LocalTaskStore, HttpTaskStore\n        ├── use-tasks.ts       # hook: state and actions\n        ├── TaskList.tsx       # UI\n        └── *.test.ts(x)\npublic/health.json             # static health file for smoke checks",
+      "rules": [
+        "Inside a feature: `component → hook → store → schema`.",
+        "A feature imports another feature only through its `index` or exported hook, never its store or schema internals.",
+        "`shared/` never imports from `features/`."
+      ],
+      "addFeature": "Copy `src/features/tasks/` to `src/features/<feature>/` and rename; adjust the schema, store, hook and UI; render the new screen from `src/App.tsx`; keep tests next to the code.",
+      "units": "features",
+      "unitList": [
+        { "name": "tasks", "paths": ["src/features/tasks/"] },
+        { "name": "shared", "paths": ["src/shared/", "src/test/"] },
+        { "name": "app shell", "paths": ["src/App.tsx", "src/main.tsx", "src/index.css", "public/"] }
+      ],
+      "diagram": "flowchart LR\n  user([Browser]) --> app[App.tsx]\n  app --> tasks\n  subgraph tasks[features/tasks]\n    ui[TaskList] --> hook[use-tasks] --> store[task.store]\n  end\n  store --> ls[(localStorage)]\n  store -.-> api[(REST API, optional)]"
+    },
+    "layered": {
+      "name": "Layered",
+      "tree": "src/\n├── main.tsx, App.tsx, index.css   # entry, root component, global styles\n├── test/setup.ts              # Vitest setup\n├── components/                # UI (+ tests)\n├── hooks/                     # state and actions\n├── services/                  # TaskStore interface, LocalTaskStore, HttpTaskStore (+ tests)\n├── schemas/                   # Zod schemas and types\n└── lib/                       # small helpers and cross-cutting tests\npublic/health.json             # static health file for smoke checks",
+      "rules": [
+        "`components → hooks → services → schemas`.",
+        "Lower layers never import upper layers; components never import services directly except the `TaskStore` type and the store created in `App.tsx`.",
+        "`lib/` has no imports from the other layers."
+      ],
+      "addFeature": "Add one file in each layer (`schemas/`, `services/`, `hooks/`, `components/`), render the new component from `src/App.tsx`, and add tests next to each.",
+      "units": "layers",
+      "unitList": [
+        { "name": "components", "paths": ["src/components/", "src/App.tsx", "src/main.tsx", "src/index.css"] },
+        { "name": "hooks", "paths": ["src/hooks/"] },
+        { "name": "data", "paths": ["src/services/", "src/schemas/", "src/lib/", "src/test/", "public/"] }
+      ],
+      "diagram": "flowchart TD\n  user([Browser]) --> components --> hooks --> services --> schemas\n  services --> ls[(localStorage)]\n  services -.-> api[(REST API, optional)]"
+    }
+  },
+  "formatFile": {
+    "run": "npx prettier --write {file}",
+    "extensions": [".ts", ".tsx", ".css"]
+  }
+}

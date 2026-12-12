@@ -1,12 +1,12 @@
 # slash-scaffold
 
-Claude Code plugin that adds a `/scaffold` skill (`/slash-scaffold:scaffold`). It interviews the user, runs the framework's own CLI, applies an architecture, adds a golden vertical slice (`/health` + `tasks` CRUD with tests), generates an AI-native harness (CLAUDE.md, `/plan-feature`, `/verify`, guardrail hooks, verifier subagent, REVIEW.md, intent and specs), then verifies everything. Target users: solo side projects and university student teams. Current version: 0.4.1.
+Claude Code plugin that adds a `/scaffold` skill (`/slash-scaffold:scaffold`). It interviews the user, runs the framework's own CLI, applies an architecture, adds a golden vertical slice (`/health` + `tasks` CRUD with tests), generates an AI-native harness (CLAUDE.md, `/plan-feature`, `/verify`, guardrail hooks, verifier subagent, REVIEW.md, intent and specs), then verifies everything. Target users: solo side projects and university student teams. Current version: 0.5.0.
 
 ## Structure
 
 - `.claude-plugin/` : `plugin.json` and `marketplace.json` manifests (bump version here and in CHANGELOG on release).
 - `skills/scaffold/SKILL.md` : the orchestrator (interview, pre-flight, generation, Verify, lock file).
-- `skills/scaffold/blueprints/` : per-stack blueprints (Next.js 16, FastAPI, NestJS 12) plus source files; `_template.md` to add one (spec in `docs/blueprint-spec.md`).
+- `skills/scaffold/blueprints/` : per-stack blueprints (Next.js 16, FastAPI, NestJS 12, React SPA) plus source files; `_template.md` to add one (spec in `docs/blueprint-spec.md`).
 - `skills/scaffold/harness/`, `references/`, `scripts/` : harness templates, reference docs, helpers.
 - `scripts/` : `verify-blueprint.sh`, `check_harness.py`, `e2e-scaffold.sh`.
 - `tests/` : offline unit tests (e.g. `test_retrofit.py`).
@@ -22,7 +22,7 @@ Claude Code plugin that adds a `/scaffold` skill (`/slash-scaffold:scaffold`). I
 ## CI (`.github/workflows/`)
 
 - `validate.yml` : `claude plugin validate . --strict` on PRs and main.
-- `blueprints.yml` : unit tests plus a 18-combination blueprint matrix, no LLM needed.
+- `blueprints.yml` : unit tests plus a 20-combination blueprint matrix, no LLM needed.
 - `scaffold-e2e.yml` : weekly real-Claude end-to-end run. Needs the `ANTHROPIC_API_KEY` secret. Thuy chose not to enable it for now; it skips without the key while the other CI runs as usual.
 
 ## Decisions so far

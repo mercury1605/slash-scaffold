@@ -329,7 +329,7 @@ def main(argv: list[str] | None = None) -> int:
     source.add_argument("--blueprint-dir", type=Path, help="blueprint folder containing harness.json")
     source.add_argument("--harness-file", type=Path, help="any harness.json (retrofit or fallback)")
     parser.add_argument("--arch", required=True)
-    parser.add_argument("--db", default="sqlite")
+    parser.add_argument("--db", default=None, help="database id (default: sqlite, or the only one the stack offers)")
     parser.add_argument("--level", choices=LEVELS, default="standard")
     parser.add_argument("--team", action="store_true", help="add the team kit (docs/team.md, GitHub templates)")
     parser.add_argument("--skills", default="default",
@@ -347,6 +347,8 @@ def main(argv: list[str] | None = None) -> int:
     validate(data, harness_file)
     if args.arch not in data["architectures"]:
         parser.error(f"architecture {args.arch!r} not in {sorted(data['architectures'])}")
+    if args.db is None:
+        args.db = "sqlite" if "sqlite" in data["database"] else next(iter(data["database"]))
     if args.db not in data["database"]:
         parser.error(f"database {args.db!r} not in {sorted(data['database'])}")
 
