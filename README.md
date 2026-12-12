@@ -188,7 +188,7 @@ repeatable way to work with Claude Code:
 | Anything else | modular monolith, layered | experimental fallback |
 
 Every stable blueprint supports SQLite (default), in-memory, and PostgreSQL via Docker Compose.
-`react-spa` has no database: tasks live in `localStorage`, and a `VITE_API_URL` setting connects it to a NestJS or FastAPI project from the same plugin.
+`react-spa` has no database: tasks live in `localStorage`, and a `VITE_API_URL` setting connects it to a NestJS or FastAPI project from the same plugin (both allow the Vite dev origin by default; set `CORS_ORIGINS` for a deployed frontend).
 All 20 combinations (3 stacks x 2 architectures x 3 databases, plus 2 for `react-spa`) are rendered and verified in CI on every blueprint change and nightly.
 
 Microservices and monorepos are deliberately out of scope for v1.

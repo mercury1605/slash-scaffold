@@ -125,8 +125,9 @@ Already included in the reference files:
   `HttpTaskStore` calls `<VITE_API_URL>/tasks` and shows the `detail` of RFC 9457 Problem Details
   errors. Both validate input and parse output with the Zod schemas.
 - **Static health file:** `public/health.json` (`{"status":"ok"}`), served at `/health.json`.
-- **CORS:** when using a real API from another origin, the API must allow the dev origin
-  (`http://localhost:5173`); this is an API setting, not a change to the SPA.
+- **CORS:** a real API on another origin must allow this app's origin. The NestJS and FastAPI
+  blueprints allow the dev server (`http://localhost:5173`) by default and take `CORS_ORIGINS` for
+  others; this is an API setting, not a change to the SPA.
 - **CI** (quality = standard + GitHub Actions): copy `ci/`, which runs the section 7 checks.
 - **Docker:** none. Deploy the `dist/` folder to any static host.
 

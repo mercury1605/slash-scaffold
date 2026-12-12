@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     # Postgres example: postgresql+psycopg://app:app@localhost:5432/app
     database_url: str = "{{DEFAULT_DATABASE_URL}}"
     debug: bool = False
+    # Browser origins allowed to call the API, comma separated; empty disables CORS.
+    # The default is the Vite dev server, so a React frontend works without setup.
+    cors_origins: str = "http://localhost:5173"
 
 
 @lru_cache

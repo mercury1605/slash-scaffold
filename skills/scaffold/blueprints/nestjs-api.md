@@ -129,9 +129,11 @@ Adding a feature `projects`: add the table and migration, then one file in each 
 
 Already included in the reference files:
 
-- **Config:** `PORT` and `DATABASE_URL` environment variables, read from the process environment
+- **CORS:** `configureApp` allows the origins in `CORS_ORIGINS` (default: the Vite dev server,
+  `http://localhost:5173`; empty disables it), without credentials. Set it for a deployed frontend.
+- **Config:** `PORT`, `DATABASE_URL` and `CORS_ORIGINS` environment variables, read from the process environment
   and an optional `.env` (loaded in `main.ts` with `process.loadEnvFile`). The app boots with no
-  `.env`. `.env.example` documents both. `{{DEFAULT_DATABASE_URL}}` by database choice:
+  `.env`. `.env.example` documents them. `{{DEFAULT_DATABASE_URL}}` by database choice:
 
   | Database | Value |
   | --- | --- |
