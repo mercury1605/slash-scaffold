@@ -385,9 +385,15 @@ def main(argv: list[str] | None = None) -> int:
             rel = src.relative_to(root).as_posix()
             if part == "team" and level_index == 0 and rel.startswith(".claude/"):
                 continue  # hooks and skills need the standard harness (settings.json registers them)
+            if agents and rel == "CLAUDE.md":
+                rel = "AGENTS.md"  # shared by every agent; the thin CLAUDE.md below imports it
             text = src.read_text(encoding="utf-8")
             # Python hooks are copied verbatim: render() would collapse the blank lines ruff format expects.
             write(args.out, rel, text if src.suffix == ".py" else render(text, values, tags, src), result)
+    if agents:
+        for rel, partial in (("CLAUDE.md", "claude-wrapper.md"), ("docs/agents.md", "agents-doc.md")):
+            src = HARNESS_DIR / "partials" / partial
+            write(args.out, rel, render(src.read_text(encoding="utf-8"), values, tags, src), result)
     plugins = [] if args.no_default_skills else parse_skills(args.skills)
     if level_index >= 1 or plugins:
         settings = settings_json(data, args.out / ".claude/settings.json", args.team, plugins, harness=level_index >= 1)
