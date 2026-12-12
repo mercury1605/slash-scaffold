@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Tests (no API key needed): `tests/test_skill_md.py` checks that every file `SKILL.md` mentions exists and every
+  reference or script is used, each blueprint doc matches its folders and databases, and generated
+  project skills and hooks are well formed. These stand in for the paid end-to-end run.
 - CI: weekly `pins.yml` runs `scripts/check_pins.py` (newer major of `create-next-app`, `@nestjs/cli`
   or `create-vite` than the blueprint pins) and opens one issue when a major is out or the nightly
   blueprint matrix is red. `dependabot.yml` keeps GitHub Actions versions current monthly.
