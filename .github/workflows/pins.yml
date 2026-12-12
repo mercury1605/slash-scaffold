@@ -1,0 +1,52 @@
+name: Check pinned versions
+
+# Weekly: tell the maintainer when a framework CLI pinned by a blueprint has a new major release,
+# and when the nightly blueprint matrix has been failing. One open issue per problem, no spam.
+on:
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  pins:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check CLI majors
+        id: pins
+        run: |
+          set +e
+          python3 scripts/check_pins.py | tee pins.txt
+          echo "drift=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+      - name: Open or update an issue when a major is out
+        if: steps.pins.outputs.drift != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Blueprint CLI pins are out of date"
+          number=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          body="$(cat pins.txt)
+
+          Upgrade the pinned major in the blueprint's \`render.sh\`, verify with \`scripts/verify-blueprint.sh\`, and update the blueprint doc."
+          if [ -n "$number" ]; then gh issue comment "$number" --body "$body"; else gh issue create --title "$title" --body "$body"; fi
+
+  nightly:
+    # Reports when the nightly blueprint matrix (blueprints.yml) failed on main in the last day.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open an issue when the nightly matrix is red
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          conclusion=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow blueprints.yml --event schedule --limit 1 --json conclusion --jq '.[0].conclusion // empty')
+          echo "latest nightly: ${conclusion:-none}"
+          if [ "$conclusion" = failure ]; then
+            title="Nightly blueprint matrix is failing"
+            number=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+            url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/blueprints.yml"
+            if [ -z "$number" ]; then gh issue create --title "$title" --body "The latest scheduled run failed, probably because an upstream CLI or package changed. See $url"; fi
+          fi

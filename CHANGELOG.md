@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- CI: weekly `pins.yml` runs `scripts/check_pins.py` (newer major of `create-next-app`, `@nestjs/cli`
+  or `create-vite` than the blueprint pins) and opens one issue when a major is out or the nightly
+  blueprint matrix is red. `dependabot.yml` keeps GitHub Actions versions current monthly.
+
 ## 0.5.0 - 2026-12-11
 
 - **React SPA blueprint** (`react-spa`, experimental): React 19, Vite 8, TypeScript 7, Zod, Vitest and
