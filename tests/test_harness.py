@@ -147,6 +147,19 @@ class HarnessTests(unittest.TestCase):
                             self.assertNotIn("<!-- if:", text, rel)
                             self.assertNotIn("{{", text.replace("{file}", ""), rel)
 
+    def test_skills_are_copied_with_portable_frontmatter(self) -> None:
+        render(self.out, level="full", team=True, agents="codex,antigravity")
+        skills = {p.parent.name: p.read_text(encoding="utf-8") for p in self.out.glob(".agents/skills/*/SKILL.md")}
+        self.assertEqual(set(skills),
+                         {"plan-feature", "verify", "metrics", "capture-intent", "postmortem", "verifier"})
+        for name, text in skills.items():
+            head = text.split("---\n")[1].strip().splitlines()
+            self.assertEqual([line.split(":")[0] for line in head], ["name", "description"], name)
+            self.assertNotIn("$ARGUMENTS", text, name)
+            self.assertLess(len(text.encode("utf-8")), 24_000, name)
+        self.assertIn("do not edit", skills["verifier"].lower())
+        self.assertIn("new session", skills["verifier"].lower())
+
     def test_protect_paths_hook(self) -> None:
         render(self.out)
         for blocked in (".env", ".env.local", "uv.lock", "package-lock.json", "sub/dir/pnpm-lock.yaml"):

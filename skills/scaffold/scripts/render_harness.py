@@ -268,6 +268,18 @@ def parse_agents(value: str) -> list[str]:
     return [name for name in EXTRA_AGENTS if name in names]
 
 
+def agent_skill(text: str) -> str:
+    """A harness skill for other agents: only `name` and `description` frontmatter, no Claude variables."""
+    _, head, body = text.split("---\n", 2)
+    kept = "".join(line for line in head.splitlines(keepends=True) if line.startswith(("name:", "description:")))
+    return f"---\n{kept}---\n{body}".replace("$ARGUMENTS", "the user's request")
+
+
+# The verifier is a Claude subagent; other agents get it as a skill, without its context isolation.
+FRESH_SESSION = ("\nIf you cannot verify with a clean context, ask the person to run this skill in a new session "
+                 "before trusting the result.\n")
+
+
 def merge_plugins(settings: dict, plugins: list[str] | None = None) -> None:
     """Add the chosen plugins (default: all) and their marketplaces; anything the user already set is left alone."""
     plugins = DEFAULT_PLUGINS if plugins is None else plugins
@@ -389,7 +401,14 @@ def main(argv: list[str] | None = None) -> int:
                 rel = "AGENTS.md"  # shared by every agent; the thin CLAUDE.md below imports it
             text = src.read_text(encoding="utf-8")
             # Python hooks are copied verbatim: render() would collapse the blank lines ruff format expects.
-            write(args.out, rel, text if src.suffix == ".py" else render(text, values, tags, src), result)
+            content = text if src.suffix == ".py" else render(text, values, tags, src)
+            write(args.out, rel, content, result)
+            if not agents:
+                continue
+            if rel.startswith(".claude/skills/"):
+                write(args.out, rel.replace(".claude/", ".agents/", 1), agent_skill(content), result)
+            elif rel == ".claude/agents/verifier.md":
+                write(args.out, ".agents/skills/verifier/SKILL.md", agent_skill(content) + FRESH_SESSION, result)
     if agents:
         for rel, partial in (("CLAUDE.md", "claude-wrapper.md"), ("docs/agents.md", "agents-doc.md")):
             src = HARNESS_DIR / "partials" / partial
