@@ -27,6 +27,7 @@ pre-flight table instead.
 | `harness` | `minimal`, `standard`, `full` | AI harness level |
 | `extras` | comma list of `openapi`, `docker`, `team-kit`, `context7` | Extras |
 | `skills` | `default` (default), `none`, or a comma list of `code-review`, `commit-commands`, `context7`, `skill-creator`, `ui-ux-pro-max`, `impeccable` | Skills (project-scope plugins). `none` skips them all |
+| `agents` | `claude` (default), or a comma list adding `codex`, `antigravity` | Other coding agents. Claude Code is always included |
 | `git` | `true` (default), `false` | Not asked. `false` skips `git init` and the first commit |
 
 Example: `/slash-scaffold:scaffold todo app stack=fastapi arch=layered db=sqlite harness=standard --yes`.
@@ -130,6 +131,11 @@ configured.") and ask:
    - "Skill authoring": `skill-creator`, for writing your own skills. Mostly for advanced users.
    Map the selected groups to the comma list of plugin names and pass it as `--skills` (no groups:
    `none`; every group: `default`). With `--yes` use `default`.
+
+4. **Other agents** (header `Other agents`, `multiSelect: true`), only when `agents` is not in
+   `$ARGUMENTS`: "Codex" and "Antigravity". Claude Code is always set up; say so in the question,
+   and that selecting none means Claude only. Pass the result as `--agents <comma list>`
+   (none: `claude`). With `--yes` use `claude`.
 
 Authentication boilerplate is intentionally not offered in v1: it is easy to get subtly wrong and
 hard to verify automatically.

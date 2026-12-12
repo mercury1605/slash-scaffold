@@ -34,7 +34,7 @@ ownership guide plus pull request and issue templates so a group can split the w
 <sub>A real headless run (answers passed as arguments); interactively, the same choices are
 clickable questions. Rendered from [`docs/demo/demo.json`](docs/demo/demo.json).</sub>
 
-> **Status: v0.5.1.** See the
+> **Status: v0.6.0.** See the
 > [changelog](CHANGELOG.md) and the [roadmap](docs/roadmap.md). Tiếng Việt: [hướng dẫn cho nhóm sinh viên](docs/vi/huong-dan.md).
 
 ## Install
@@ -157,6 +157,20 @@ The lock file records the upgrade, then your own checks run to confirm nothing b
 harness level with `--level full` or add the team kit with `--team`. Offline, you can also run
 `python3 skills/scaffold/scripts/upgrade_project.py <project> --dry-run`.
 See [docs/upgrading.md](docs/upgrading.md) for the full walkthrough.
+
+### Codex and Antigravity
+
+Claude Code is always set up. Add `agents=codex,antigravity` (or pick them in the interview) and the
+shared rules go to `AGENTS.md`, with a thin `CLAUDE.md` that imports it:
+
+| Agent | Rules | Project skills |
+| --- | --- | --- |
+| Claude Code | `CLAUDE.md` (imports `AGENTS.md`) | `.claude/skills/` |
+| [Codex](https://developers.openai.com/codex/agent-configuration/agents-md) | `AGENTS.md` | `.agents/skills/` |
+| [Antigravity](https://antigravity.google/docs/rules/) | `AGENTS.md` | `.agents/skills/` |
+
+Guardrail hooks, the `verifier` subagent and `skills=` plugins work only in Claude Code; the other
+agents get the rules as text. The generated `docs/agents.md` says how to check each agent loaded them.
 
 ### Git
 
