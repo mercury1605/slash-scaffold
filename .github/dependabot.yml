@@ -1,0 +1,11 @@
+# Keeps the GitHub Actions versions used by this repo's workflows up to date.
+# Blueprint packages are not pinned (they resolve to the latest release at render time and the
+# nightly matrix catches breakage); the pinned CLI majors are watched by scripts/check_pins.py.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "ci"

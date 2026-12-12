@@ -23,6 +23,7 @@ Claude Code plugin that adds a `/scaffold` skill (`/slash-scaffold:scaffold`). I
 
 - `validate.yml` : `claude plugin validate . --strict` on PRs and main.
 - `blueprints.yml` : unit tests plus a 20-combination blueprint matrix, no LLM needed.
+- `pins.yml` : weekly check of pinned CLI majors (`scripts/check_pins.py`); opens an issue when a major is out or the nightly matrix is red. `dependabot.yml` updates Actions versions.
 - `scaffold-e2e.yml` : weekly real-Claude end-to-end run. Needs the `ANTHROPIC_API_KEY` secret. Thuy chose not to enable it for now; it skips without the key while the other CI runs as usual.
 
 ## Decisions so far
