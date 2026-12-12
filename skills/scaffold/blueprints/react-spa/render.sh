@@ -22,5 +22,5 @@ substitute
 
 step install "npm install"
 harness_and_verify
-step smoke "setsid npx vite preview --port 3999 --strictPort >/tmp/vite-smoke.log 2>&1 & pid=\$!; trap 'kill -- -\$pid 2>/dev/null' EXIT;
+[ "${APP_ONLY:-0}" = 1 ] || step smoke "setsid npx vite preview --port 3999 --strictPort >/tmp/vite-smoke.log 2>&1 & pid=\$!; trap 'kill -- -\$pid 2>/dev/null' EXIT;
   for i in \$(seq 1 30); do curl -sf localhost:3999/health.json && exit 0; sleep 1; done; cat /tmp/vite-smoke.log; exit 1"
