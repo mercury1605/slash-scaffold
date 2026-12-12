@@ -40,7 +40,7 @@ Muốn bỏ qua câu hỏi, truyền đáp án dạng `key=value`:
 | `nestjs-api` (NestJS 12) | API bằng TypeScript | ổn định |
 | `react-spa` (React 19, Vite 8) | giao diện chạy trên trình duyệt, không có database | ổn định |
 
-Frontend và backend trong **một repo** (thử nghiệm): chọn `fastapi` hoặc `nestjs-api` rồi trả lời câu hỏi Layout (hoặc truyền `layout=monorepo`). Bạn được `apps/api` và `apps/web`, một `CLAUDE.md` và `.claude/` ở gốc, một workflow CI có hai job. Chỉ dùng SQLite. Trong `apps/web`, copy `.env.example` thành `.env.local` để nối hai app.
+Frontend và backend trong **một repo**: chọn `fastapi` hoặc `nestjs-api` rồi trả lời câu hỏi Layout (hoặc truyền `layout=monorepo`). Bạn được `apps/api` và `apps/web`, một `CLAUDE.md` và `.claude/` ở gốc, một workflow CI có hai job. Chỉ dùng SQLite. Trong `apps/web`, copy `.env.example` thành `.env.local` để nối hai app.
 
 Muốn tách **hai repo**: tạo `react-spa` ở một thư mục, `nestjs-api` hoặc `fastapi` ở thư mục khác. Trong frontend, copy `.env.example` thành `.env.local` và đặt `VITE_API_URL` trỏ đến API (ví dụ `http://localhost:3000/api`). Mặc định, `react-spa` lưu việc cần làm trong `localStorage` của trình duyệt. API do plugin tạo cho phép sẵn origin `http://localhost:5173` (CORS); khi deploy, đặt `CORS_ORIGINS` thành địa chỉ của frontend.
 

@@ -6,11 +6,12 @@ the PR that makes it stale.
 
 ## State on 2026-12-12
 
-- **Version:** 0.6.0 in `.claude-plugin/plugin.json` (experimental monorepo layout, CORS for the API
-  blueprints). The maintainer creates the GitHub releases and tags: `v0.5.1` on commit `4a1f63b` (not created
-  yet) and `v0.6.0` on the merge commit of the release PR.
-- **Open:** #34 (Codex and Antigravity) is deferred (it was waiting for v0.6.0), with draft PR #36 on
-  `feat/agents-option`. Claude Code comes first.
+- **Version:** 0.6.0 in `.claude-plugin/plugin.json` (monorepo layout, CORS for the API blueprints).
+  The maintainer creates the GitHub releases and tags. `v0.6.0` is published and includes 0.5.1, which has no
+  release or tag of its own.
+- **Open:** #38 (context hub), #41 (reviewer subagent, `roles=review`) and #42 (agent team, extends #41).
+  #34 (Codex and Antigravity) is deferred, with draft PR #36 on `feat/agents-option`; it was waiting for
+  v0.6.0 and needs a new release number before it can merge. Claude Code comes first.
 - **Blueprints:** all four are stable. The verify matrix has 20 combinations (`react-spa` runs only with
   database `none`) and 2 monorepo pairs.
 - **Tests:** offline (`python3 -m unittest discover -s tests -v`), no API key needed. The weekly
@@ -23,12 +24,12 @@ the PR that makes it stale.
 
 - `inspect_project.py` returns no blueprint for React + Vite, so retrofit does not use the `react-spa` gotchas.
 
-### Monorepo layout (#37), then the context hub (#38)
+### Context hub (#38) and agent roles (#41, #42)
 
-`layout=monorepo` is implemented and `experimental` until the two monorepo matrix entries are green on
-`main`; then drop the label in `interview.md`, `SKILL.md` and the README. Design:
-`docs/superpowers/specs/2026-12-12-monorepo-layout-design.md`. `scripts/check_contract.py` is the
-`HttpTaskStore` contract check. The context hub for multi-repo setups (#38) comes next.
+#38 was approved to follow the monorepo layout, which is now stable (design:
+`docs/superpowers/specs/2026-12-12-monorepo-layout-design.md`; `scripts/check_contract.py` is the
+`HttpTaskStore` contract check). #41 targets 0.7.0; #42 ships in stages after it, each one measured before the
+next. The order between #38 and #41 is not decided yet.
 
 ### 3. Authentication add-on (needs an issue first)
 

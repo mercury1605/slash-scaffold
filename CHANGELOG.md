@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The monorepo layout (`layout=monorepo`) is now **stable**: both pairs are green in CI on `main`.
+
 ## 0.6.0 - 2026-12-12
 
 - New, experimental: monorepo layout. With `fastapi` or `nestjs-api`, `/scaffold` can add a `react-spa`
