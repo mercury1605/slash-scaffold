@@ -28,6 +28,7 @@ pre-flight table instead.
 | `harness` | `minimal`, `standard`, `full` | AI harness level |
 | `extras` | comma list of `openapi`, `docker`, `team-kit`, `context7` | Extras |
 | `skills` | `default` (default), `none`, or a comma list of `code-review`, `commit-commands`, `context7`, `skill-creator`, `ui-ux-pro-max`, `impeccable` | Skills (project-scope plugins). `none` skips them all |
+| `roles` | `none` (default), `review` | Agent roles: `review` adds the read-only `reviewer` subagent (harness `standard` or `full` only) |
 | `git` | `true` (default), `false` | Not asked. `false` skips `git init` and the first commit |
 
 Example: `/slash-scaffold:scaffold todo app stack=fastapi arch=layered db=sqlite harness=standard --yes`.
@@ -143,6 +144,16 @@ configured.") and ask:
    - "Skill authoring": `skill-creator`, for writing your own skills. Mostly for advanced users.
    Map the selected groups to the comma list of plugin names and pass it as `--skills` (no groups:
    `none`; every group: `default`). With `--yes` use `default`.
+
+4. **Agent roles** (header `Roles`): only when `roles` is not in `$ARGUMENTS` and the harness level
+   is not already known to be `minimal`. It is asked in the same call as the harness level; if the
+   user then picks "Minimal", use `none` and say so in the pre-flight table.
+   - "Verifier only (Recommended)": `none`, the same harness as without this question.
+   - "Add a reviewer": `review`, a read-only `reviewer` subagent that checks the diff against the
+     spec (correctness, missing tests, risks) and answers `pass` or `needs-changes`, at most 2
+     rounds. Costs an extra subagent run per reviewed change.
+   With `--yes` use `none`. `roles=review` together with `harness=minimal` is a conflict: stop and
+   report it.
 
 Authentication boilerplate is intentionally not offered in v1: it is easy to get subtly wrong and
 hard to verify automatically.

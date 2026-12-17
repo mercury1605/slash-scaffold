@@ -49,7 +49,7 @@ jobs:
           for stack in fastapi nextjs-fullstack nestjs-api react-spa; do
             out="$RUNNER_TEMP/win/$stack"
             python skills/scaffold/scripts/render_harness.py --blueprint-dir "skills/scaffold/blueprints/$stack" \
-              --arch layered --level full --team --name demo --out "$out" > /dev/null
+              --arch layered --level full --team --roles review --name demo --out "$out" > /dev/null
             uv run -q --no-project --with pyyaml python scripts/check_harness.py "$out"
           done
 

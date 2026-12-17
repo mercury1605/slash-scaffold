@@ -119,7 +119,8 @@ Read [references/interview.md](references/interview.md) and run its waves:
   detected stack and choose the scope of what to add.)
 - **Wave 2, Data and quality:** database, package manager, quality and CI level, boilerplate depth,
   and, for `fastapi` or `nestjs-api`, whether to add a React web app in the same repository.
-- **Wave 3, AI-native harness:** harness level, extras and which skills (plugins) to enable.
+- **Wave 3, AI-native harness:** harness level, extras, which skills (plugins) to enable and agent
+  roles (`roles=none|review`).
 
 If the chosen stack has no blueprint in `blueprints/`, or the blueprint's `status` is
 `experimental`, say so plainly in the next message and follow
@@ -130,7 +131,7 @@ If the chosen stack has no blueprint in `blueprints/`, or the blueprint's `statu
 Before running any command that writes files, show:
 
 1. A short table of every choice (stack, architecture, database, package manager, quality/CI,
-   boilerplate depth, harness level, extras, skills, mode) and the blueprint file that will be used.
+   boilerplate depth, harness level, extras, skills, roles, mode) and the blueprint file that will be used.
 2. The exact native CLI command(s) that will run.
 3. The top-level files and folders that will be created. In retrofit mode, list separately the
    files that will be written as `*.scaffold-proposed` because they already exist.
@@ -161,7 +162,7 @@ list to show progress if it is available.
    ```bash
    python3 "${CLAUDE_SKILL_DIR}/scripts/render_harness.py" \
      --blueprint-dir "${CLAUDE_SKILL_DIR}/blueprints/<id>" --arch <architecture> --db <database> \
-     --level <minimal|standard|full> [--team] --name <project-name> --out .
+     --level <minimal|standard|full> [--team] [--roles review] --name <project-name> --out .
    ```
 
    It prints the created and proposed files for the lock file, and never overwrites an existing
@@ -188,6 +189,11 @@ list to show progress if it is available.
      no `/plan` skill because Claude Code already has a built-in `/plan`.
    - `full`: plus `intent/` (workflow and template) and `/capture-intent`; `/plan-feature` then
      reads the accepted intent and the spec records which intent it came from.
+   - **Roles** (`roles=review`, standard or full only; pass `--roles review`, in retrofit and the
+     monorepo layout too): plus `.claude/agents/reviewer.md`, a read-only subagent that reviews the
+     diff against the spec, its Bash guard `.claude/hooks/guard_reviewer_bash.py` (registered in the
+     agent's frontmatter, so it limits only the reviewer) and a "Review log" section in
+     `specs/_template.md`. `roles=none` (default) changes nothing. Never set the agent teams flag.
    **Retrofit** (existing project, even when its stack has a blueprint): never copy the blueprint's
    slice or reference files. Generate the harness from the project's own facts, then render it with
    `--no-slice`, so nothing refers to a `tasks` slice that does not exist:

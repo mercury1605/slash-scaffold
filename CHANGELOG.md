@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- New interview question `roles` (#41): `roles=review` (Standard or Full harness, off by default) adds a
+  read-only `reviewer` subagent, a Bash guard hook that allows only read-only git commands while it runs,
+  and a "Review log" section in the spec template. Recorded in `scaffold.lock.json` and kept by
+  `/scaffold upgrade`; `roles=none` renders exactly the same harness as before.
 - Fix (retrofit): an existing React + Vite project now matches the `react-spa` blueprint and gets its
   React and Vite gotchas (without the ones that only describe the blueprint's own template), and the dev
   URL `http://localhost:5173`.

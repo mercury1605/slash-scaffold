@@ -9,7 +9,7 @@ run.json (stdin) holds what /scaffold learned during the run; every key is optio
    "blueprint": {"id": "fastapi", "version": "1", "status": "stable", "source": "blueprint"},
    "choices": {"stack": "...", "architecture": "...", "team": "...", "database": "...",
                "packageManager": "...", "quality": "...", "depth": "...", "harness": "...", "extras": [], "skills": "...",
-               "layout": "single|monorepo"},
+               "layout": "single|monorepo", "roles": "none|review"},
    "apps": {"api": "fastapi", "web": "react-spa"},  (monorepo only)
    "toolchain": {"python": "3.13.1"}, "commands": {"dev": "..."},
    "verify": {"status": "passed|failed|skipped",
@@ -30,7 +30,7 @@ import json
 import sys
 from pathlib import Path
 
-CHOICE_KEYS = ["stack", "architecture", "team", "database", "packageManager", "quality", "depth", "harness", "extras", "skills", "layout"]
+CHOICE_KEYS = ["stack", "architecture", "team", "database", "packageManager", "quality", "depth", "harness", "extras", "skills", "layout", "roles"]
 VERIFY_STATUS = {"passed", "failed", "skipped"}
 PLUGIN_JSON = Path(__file__).resolve().parents[3] / ".claude-plugin" / "plugin.json"
 
@@ -62,6 +62,8 @@ def build(run: dict, now: str) -> dict:
     for key in ("created", "proposed"):
         if not isinstance(files.get(key, []), list):
             problems.append(f"files.{key} must be a list")
+    if choices.get("roles") not in (None, "none", "review"):
+        problems.append(f"choices.roles must be none or review, got {choices['roles']!r}")
     mode = run.get("mode", "greenfield")
     if mode not in ("greenfield", "retrofit"):
         problems.append(f"mode must be greenfield or retrofit, got {mode!r}")

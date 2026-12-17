@@ -25,7 +25,8 @@ version) upgrade the scaffold (`/scaffold upgrade`). It contains no secrets and 
     "harness": "standard",
     "extras": ["openapi", "team-kit"],
     "skills": "default",
-    "layout": "single"
+    "layout": "single",
+    "roles": "none"
   },
   "toolchain": { "python": "3.12.7", "uv": "0.5.4", "git": "2.47.0", "docker": null },
   "commands": {
@@ -68,6 +69,7 @@ version) upgrade the scaffold (`/scaffold upgrade`). It contains no secrets and 
 | `blueprint.status` | `"stable"` \| `"experimental"` | |
 | `blueprint.source` | `"blueprint"` \| `"fallback"` | |
 | `choices.*` | strings / array | Same keys and values as the argument keys in `interview.md` (`arch` is stored as `architecture`, `pm` as `packageManager`). |
+| `choices.roles` | `"none"` \| `"review"` | Agent roles. Missing in older locks, which means `none`. `/scaffold upgrade` keeps it. |
 | `apps` | object | Monorepo only (`choices.layout` = `monorepo`): blueprint id per folder, `{"api": "fastapi", "web": "react-spa"}`. |
 | `toolchain` | object | Versions found in Step 0; `null` for tools not installed. |
 | `commands` | object | The exact commands written to `CLAUDE.md`; `null` when a step does not apply. |

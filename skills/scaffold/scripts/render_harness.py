@@ -5,19 +5,23 @@ Deterministic, standard library only, Python 3.9+. Used by the /scaffold skill w
 available, and by scripts/verify-blueprint.sh in CI.
 
     python3 render_harness.py --blueprint-dir <skills/scaffold/blueprints/<id>> \
-        --arch modular-monolith --db sqlite --level standard [--team] --name my-app --out <project>
+        --arch modular-monolith --db sqlite --level standard [--team] [--roles review] --name my-app --out <project>
 
     # retrofit or fallback: stack facts from a harness.json written by inspect_project.py or by Claude
     python3 render_harness.py --harness-file <harness.json> --arch existing --db existing --no-slice ...
 
 Inputs:
   <blueprint-dir>/harness.json   stack facts (commands, verify steps, architecture, gotchas)
-  ../harness/<part>/**           templates; parts: minimal, standard, full, team
+  ../harness/<part>/**           templates; parts: minimal, standard, full, team, review
 
 Templates use {{PLACEHOLDER}} values and block conditionals on their own lines:
-  <!-- if:standard --> ... <!-- endif -->   (tags: standard, full, team, slice, noslice; may nest)
+  <!-- if:standard --> ... <!-- endif -->   (tags: standard, full, team, review, slice, noslice; may nest)
 The `slice` tag is active unless --no-slice is given (then `noslice` is) (retrofit without the example slice), because
 some text points at the generated `tasks` golden slice.
+
+Roles: --roles review (standard or full level only) adds the read-only `reviewer` subagent, its Bash guard
+hook (registered in the agent's own frontmatter, so it never limits the main session) and a Review log
+section in the spec template. --roles none (the default) renders exactly what it did before roles existed.
 
 Default skills: unless --no-default-skills (or --skills none) is given, .claude/settings.json (written at
 every level) also enables code-review, commit-commands, context7, skill-creator, ui-ux-pro-max and
@@ -251,6 +255,10 @@ def compose_ci(apps: dict[str, Path]) -> str:
     return f"{header}\njobs:\n" + "\n".join(jobs)
 
 
+REVIEW_GUARD = ".claude/hooks/guard_reviewer_bash.py"
+ROLES = ("none", "review")
+
+
 def build_values(data: dict, arch_id: str, db: str, name: str, today: str) -> dict[str, str]:
     arch = data["architectures"][arch_id]
     dev = next((c["run"] for c in data["commands"] if c["name"] == "dev"), "")
@@ -297,6 +305,7 @@ def build_values(data: dict, arch_id: str, db: str, name: str, today: str) -> di
             f"/{path.lstrip('/')} @github-username" for unit in arch["unitList"] for path in unit["paths"]
         ),
         "TODAY": today,
+        "REVIEW_GUARD_COMMAND": hook_command(REVIEW_GUARD),
     }
 
 
@@ -471,6 +480,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--db", default=None, help="database id (default: sqlite, or the only one the stack offers)")
     parser.add_argument("--level", choices=LEVELS, default="standard")
     parser.add_argument("--team", action="store_true", help="add the team kit (docs/team.md, GitHub templates)")
+    parser.add_argument("--roles", choices=ROLES, default="none",
+                        help="review: add the read-only reviewer subagent (standard or full level only)")
     parser.add_argument("--skills", default="default",
                         help="project-scope plugins to enable: default, none, or a comma list of "
                              "code-review, commit-commands, context7, skill-creator, ui-ux-pro-max, impeccable")
@@ -498,8 +509,12 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"database {args.db!r} not in {sorted(data['database'])}")
 
     level_index = LEVELS.index(args.level)
+    if args.roles == "review" and level_index == 0:
+        parser.error("--roles review needs --level standard or full (it uses specs/ and the verifier)")
+    review = ["review"] if args.roles == "review" else []
     tags = set(LEVELS[1 : level_index + 1]) | ({"team"} if args.team else set()) | ({"noslice"} if args.no_slice else {"slice"})
-    parts = list(LEVELS[: level_index + 1]) + (["team"] if args.team else [])
+    tags |= set(review)
+    parts = list(LEVELS[: level_index + 1]) + (["team"] if args.team else []) + review
     values = build_values(data, args.arch, args.db, args.name, args.today)
 
     result: dict[str, list[str]] = {"created": [], "proposed": []}

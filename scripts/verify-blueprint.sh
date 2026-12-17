@@ -8,7 +8,8 @@
 #                 | fastapi+react-spa | nestjs-api+react-spa (monorepo, sqlite only)
 #   architecture: modular-monolith | layered
 #   database:     sqlite (default) | none | postgres
-# Environment: HARNESS_LEVEL=minimal|standard|full (default full), TEAM=1|0 (default 1)
+# Environment: HARNESS_LEVEL=minimal|standard|full (default full), TEAM=1|0 (default 1),
+#   ROLES=none|review (default review; ignored at the minimal level)
 #   APP_ONLY=1 builds one app of a monorepo: no harness, only the blueprint's verify commands.
 set -euo pipefail
 
@@ -55,10 +56,12 @@ harness_and_verify() {
   if [ "${APP_ONLY:-0}" = 1 ]; then verify_steps "$BP/harness.json"; return; fi
   local team_flag=""; [ "${TEAM:-1}" = 1 ] && team_flag="--team"
   python3 "$ROOT/skills/scaffold/scripts/render_harness.py" --blueprint-dir "$BP" --arch "$ARCH" --db "$DB" \
-    --level "${HARNESS_LEVEL:-full}" $team_flag --name "$NAME" --out "$OUT"
+    --level "${HARNESS_LEVEL:-full}" $team_flag $(roles_flag) --name "$NAME" --out "$OUT"
   uv run -q --no-project --with pyyaml python "$ROOT/scripts/check_harness.py" "$OUT"
   verify_steps "$BP/harness.json"
 }
+
+roles_flag() { [ "${HARNESS_LEVEL:-full}" = minimal ] || echo "--roles ${ROLES:-review}"; }
 
 # Run every verify command of a harness.json (or a {"verify": [...]} file), in order.
 verify_steps() {
@@ -76,7 +79,7 @@ monorepo() {
   cd "$OUT"
   local apps=(--app "api=$BP" --app "web=$web")
   python3 "$ROOT/skills/scaffold/scripts/render_harness.py" "${apps[@]}" --arch "$ARCH" --ci \
-    --level "${HARNESS_LEVEL:-full}" --team --name "$NAME" --out "$OUT"
+    --level "${HARNESS_LEVEL:-full}" --team $(roles_flag) --name "$NAME" --out "$OUT"
   uv run -q --no-project --with pyyaml python "$ROOT/scripts/check_harness.py" "$OUT"
   uv run -q --no-project --with pyyaml python -c 'import sys, yaml; yaml.safe_load(open(sys.argv[1]))' \
     .github/workflows/ci.yml
