@@ -5,7 +5,8 @@
 - Hooks, wave 1 (#44): two opt-in hooks for the standard and full harness, off by default
   (`hooks=stop-verify,guard-harness`, `--hooks` in the renderer). `stop_verify.py` runs the `/verify`
   checks when Claude ends a turn that changed files; `guard_harness.py` blocks edits to
-  `.claude/settings*.json`, hooks, agents and hook state until a person creates `.claude/harness-edit.on`.
+  `.claude/settings*.json`, hooks, agents, hook state and the `/verify` skill until a person creates
+  `.claude/harness-edit.on` (git-ignored); it covers Edit and Write only, a speed bump until wave 2.
   Safety hooks now have a `timeout`, `scripts/check_harness.py` warns about risky hook config, the lock
   records `claudeCode.minVersion` (2.1.295), and `docs/claude-code-paths.md` lists the hook events and
   docs. New offline hook tests use full payload fixtures (`tests/fixtures/hooks/`).

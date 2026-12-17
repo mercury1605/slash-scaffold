@@ -95,8 +95,11 @@ While `.claude/verify-on-stop.on` exists, the `/verify` checks also run when you
 changed files, and a failure sends you back to fix it. Delete the file to turn this off.
 <!-- endif -->
 <!-- if:guardharness -->
-Edits to `.claude/settings*.json`, `.claude/hooks/`, `.claude/agents/` and `.claude/state/` are
-blocked unless the user creates `.claude/harness-edit.on`; ask them instead of working around it.
+Edits to `.claude/settings*.json`, `.claude/hooks/`, `.claude/agents/`, `.claude/state/`,
+`.claude/skills/verify/SKILL.md` and `.claude/verify-on-stop.on` are blocked unless the user creates
+`.claude/harness-edit.on` (git-ignored); ask them instead of working around it. The guard covers the
+Edit and Write tools only, so it is a speed bump, not a security boundary: never change these files
+from the shell either.
 <!-- endif -->
 The hooks need Claude Code 2.1.295 or later.
 <!-- endif -->

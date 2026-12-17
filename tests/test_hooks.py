@@ -74,7 +74,9 @@ CASES = [
     ("guard_harness.py", edit(".claude/harness-edit.on"), 2),
     ("guard_harness.py", edit("README.md"), 0),
     ("guard_harness.py", edit("CLAUDE.md"), 0),
-    ("guard_harness.py", edit(".claude/skills/verify/SKILL.md"), 0),
+    ("guard_harness.py", edit(".claude/skills/verify/SKILL.md"), 2),
+    ("guard_harness.py", edit(".claude/verify-on-stop.on"), 2),
+    ("guard_harness.py", edit(".claude/skills/plan-feature/SKILL.md"), 0),
     ("guard_harness.py", payload("PreToolUse", tool_name="Read", tool_input={}), 0),
 ]
 
@@ -116,11 +118,26 @@ class HookTableTests(unittest.TestCase):
         self.assertEqual(run_hook(self.project, "guard_harness.py", edit(outside)).returncode, 0)
 
     def test_safety_hook_fails_closed_on_garbage_input(self) -> None:
-        for garbage in ("not json", "[]", '"text"'):
+        for garbage in ("not json", "[]", '"text"', '{"tool_input": "x"}', '{"tool_input": [1]}',
+                        '{"tool_input": {"file_path": 5}}'):
             with self.subTest(garbage=garbage):
                 result = run_hook(self.project, "guard_harness.py", garbage)
-                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertIn("could not read", result.stderr)
+        # no CLAUDE_PROJECT_DIR and a cwd that is not a path
+        bad_cwd = json.dumps({"tool_input": {"file_path": ".claude/settings.json"}, "cwd": 123})
+        result = run_hook(self.project, "guard_harness.py", bad_cwd, {"CLAUDE_PROJECT_DIR": ""})
+        self.assertEqual(result.returncode, 2, result.stderr)
+
+    @unittest.skipUnless(os.name == "nt", "Windows path forms")
+    def test_guard_harness_blocks_other_windows_spellings_of_a_guarded_path(self) -> None:
+        settings = str(self.project.resolve() / ".claude" / "settings.json")
+        self.assertEqual(run_hook(self.project, "guard_harness.py", edit("\\\\?\\" + settings)).returncode, 2)
+        drive, rest = os.path.splitdrive(settings)
+        unc = f"\\\\localhost\\{drive[0].lower()}$" + rest
+        if not os.path.exists(unc):
+            self.skipTest("administrative share not reachable")
+        self.assertEqual(run_hook(self.project, "guard_harness.py", edit(unc)).returncode, 2)
 
     def test_quality_hooks_fail_open_on_garbage_input(self) -> None:
         for script in ("format_on_edit.py",):
@@ -176,6 +193,33 @@ class RendererHookOptionTests(unittest.TestCase):
         for doc in ("skills/scaffold/harness/minimal/CLAUDE.md", "docs/claude-code-paths.md", "README.md",
                     "skills/scaffold/references/lockfile.md"):
             self.assertIn(module.MIN_CLAUDE_CODE, (ROOT / doc).read_text(encoding="utf-8"), doc)
+
+    def test_guard_harness_render_ignores_the_unlock_file_in_git(self) -> None:
+        out = self.tmp / "ignored"
+        render(out, "--hooks", "guard-harness")
+        self.assertIn("harness-edit.on", (out / ".claude/.gitignore").read_text(encoding="utf-8").splitlines())
+        if shutil.which("git"):
+            subprocess.run(["git", "init", "-q"], cwd=out, check=True)
+            done = subprocess.run(["git", "check-ignore", "-q", ".claude/harness-edit.on"], cwd=out)
+            self.assertEqual(done.returncode, 0)
+            done = subprocess.run(["git", "check-ignore", "-q", ".claude/verify-on-stop.on"], cwd=out)
+            self.assertEqual(done.returncode, 1, "the stop-verify on-switch is meant to be committed")
+        render(self.tmp / "plain")
+        self.assertFalse((self.tmp / "plain/.claude/.gitignore").exists())
+
+    def test_merge_hooks_adds_the_timeout_to_an_already_registered_safety_hook(self) -> None:
+        spec = importlib.util.spec_from_file_location("render_harness_t", RENDER)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        command = module.hook_command(".claude/hooks/protect_paths.py")
+        settings = {"hooks": {"PreToolUse": [{"matcher": "Edit|Write|MultiEdit",
+                                              "hooks": [{"type": "command", "command": command}]}]}}
+        module.merge_hooks(settings)
+        entries = [h for g in settings["hooks"]["PreToolUse"] for h in g["hooks"] if h["command"] == command]
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["timeout"], 30)
+        format_hook = [h for g in settings["hooks"]["PostToolUse"] for h in g["hooks"]][0]
+        self.assertNotIn("timeout", format_hook)
 
     def test_stop_verify_reads_the_same_commands_as_verify(self) -> None:
         out = self.tmp / "shared"
@@ -323,6 +367,53 @@ class StopVerifyTests(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 9)
         self.checks("slash-scaffold-no-such-tool --check")
         self.assertEqual(self.stop().returncode, 0)
+
+    def content_check(self) -> str:
+        """Fails (printing a fixed message) until app.py contains `ok`."""
+        return self.python("import sys; print('broken'); sys.exit(0 if 'ok' in open('app.py').read() else 1)")
+
+    def test_edits_to_an_untracked_file_are_rechecked(self) -> None:
+        self.checks(self.content_check())
+        (self.project / "app.py").write_text("x = 1\n", encoding="utf-8")
+        self.assertEqual(self.stop().returncode, 2)
+        (self.project / "app.py").write_text("x = 2\n", encoding="utf-8")
+        self.assertEqual(self.stop().returncode, 2, "an edit to an untracked file must trigger a new run")
+        (self.project / "app.py").write_text("ok = 1\n", encoding="utf-8")
+        self.assertEqual(self.stop().returncode, 0)
+
+    def test_edits_to_a_staged_file_are_rechecked(self) -> None:
+        self.checks(self.content_check())
+        app = self.project / "app.py"
+        app.write_text("x = 1\n", encoding="utf-8")
+        subprocess.run(["git", "add", "app.py"], cwd=self.project, check=True)
+        self.assertEqual(self.stop().returncode, 2)
+        app.write_text("x = 2\n", encoding="utf-8")
+        subprocess.run(["git", "add", "app.py"], cwd=self.project, check=True)
+        self.assertEqual(self.stop().returncode, 2, "an edited and re-staged file must trigger a new run")
+
+    def timer(self) -> str:
+        return self.python("import time; print('1 failed in', time.perf_counter_ns(), 's'); raise SystemExit(1)")
+
+    def test_same_failure_with_a_timer_in_the_output_lets_claude_stop(self) -> None:
+        self.checks(self.timer())
+        self.assertEqual(self.stop().returncode, 2)
+        (self.project / "tried.py").write_text("x = 1\n", encoding="utf-8")
+        self.assertEqual(self.stop(active=True).returncode, 0)
+
+    def test_without_git_a_second_block_in_a_row_is_not_sent(self) -> None:
+        plain = Path(self._tmp.name) / "nogit"
+        render(plain, "--hooks", "stop-verify")
+        self.project = plain
+        self.checks(self.timer())
+        self.assertEqual(self.stop().returncode, 2)
+        self.assertEqual([self.stop(active=True).returncode for _ in range(3)], [0, 0, 0])
+
+    def test_timeout_also_stops_grandchild_processes(self) -> None:
+        child = "import subprocess, sys; subprocess.run([sys.executable, '-c', 'import time; time.sleep(12)'])"
+        self.checks(self.python(child))
+        started = time.monotonic()
+        self.assertEqual(self.stop(VERIFY_ON_STOP_TIMEOUT="2").returncode, 0)
+        self.assertLess(time.monotonic() - started, 8)
 
     def test_fails_open_on_garbage_input(self) -> None:
         self.checks(self.counting(1))

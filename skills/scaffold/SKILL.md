@@ -191,9 +191,11 @@ list to show progress if it is available.
    - **Extra hooks** (standard and full, off unless the user picked them in Wave 3 or passed
      `hooks=`): `--hooks stop-verify` adds `.claude/hooks/stop_verify.py` (runs the `/verify` checks
      when Claude ends a turn that changed files; on while `.claude/verify-on-stop.on` exists) and
-     `--hooks guard-harness` adds `.claude/hooks/guard_harness.py` (blocks edits to
-     `.claude/settings*.json`, hooks, agents and hook state until the user creates
-     `.claude/harness-edit.on`). Record the list as `choices.hooks` in the lock file.
+     `--hooks guard-harness` adds `.claude/hooks/guard_harness.py` (blocks Edit and Write on
+     `.claude/settings*.json`, hooks, agents, hook state and the `/verify` skill until the user
+     creates `.claude/harness-edit.on`, which `.claude/.gitignore` keeps out of commits; not shell
+     commands, so it is a speed bump, not a boundary). Record the list as `choices.hooks` in the
+     lock file.
    **Retrofit** (existing project, even when its stack has a blueprint): never copy the blueprint's
    slice or reference files. Generate the harness from the project's own facts, then render it with
    `--no-slice`, so nothing refers to a `tasks` slice that does not exist:

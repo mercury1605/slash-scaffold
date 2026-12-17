@@ -148,8 +148,9 @@ configured.") and ask:
    only when `hooks` is not in `$ARGUMENTS`. Both are off unless selected; say so in the question text.
    - "Verify on stop": when Claude ends a turn that changed files, run the `/verify` checks and send
      it back on a failure. Slower turns (up to 5 minutes); best when the checks are quick.
-   - "Protect harness files": block Claude from editing `.claude/settings*.json`, hooks, agents and
-     hook state until you create `.claude/harness-edit.on`.
+   - "Protect harness files": block Claude from editing `.claude/settings*.json`, hooks, agents,
+     hook state and the `/verify` checks until you create `.claude/harness-edit.on`. Covers the Edit
+     and Write tools only, not shell commands.
    Pass the selection as `--hooks stop-verify,guard-harness` (nothing selected: `none`). With `--yes`
    use `none`.
 

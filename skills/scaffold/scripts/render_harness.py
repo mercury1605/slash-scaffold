@@ -27,8 +27,9 @@ user's global settings.
 
 Opt-in hooks (standard and full only): --hooks stop-verify,guard-harness copies the scripts from
 ../harness/hooks/ and registers them. stop-verify runs the /verify checks when Claude ends a turn that
-changed files (and writes .claude/verify-on-stop.on, its on-switch); guard-harness blocks edits to
-.claude/settings*.json, hooks, agents and hook state until a person creates .claude/harness-edit.on.
+changed files (and writes .claude/verify-on-stop.on, its on-switch, meant to be committed);
+guard-harness blocks edits to .claude/settings*.json, hooks, agents, hook state and the verify gate
+until a person creates .claude/harness-edit.on (git-ignored through .claude/.gitignore).
 Without --hooks no hook file is added.
 
 Retrofit safety: a file that already exists is never overwritten; the rendered version is written
@@ -444,7 +445,11 @@ def merge_hooks(settings: dict, team: bool = False, extra: list[str] | None = No
     for event, matcher, script in HOOKS + (TEAM_HOOKS if team else []) + [OPTIONAL_HOOKS[n] for n in extra or []]:
         command = hook_command(script)
         groups = events.setdefault(event, [])
-        if any(h.get("command") == command for g in groups for h in g.get("hooks", [])):
+        registered = [h for g in groups for h in g.get("hooks", []) if h.get("command") == command]
+        if registered:
+            if script in HOOK_TIMEOUTS:  # projects made before safety hooks had a timeout
+                for hook in registered:
+                    hook.setdefault("timeout", HOOK_TIMEOUTS[script])
             continue
         hook = {"type": "command", "command": command}
         if script in HOOK_TIMEOUTS:
@@ -556,6 +561,8 @@ def main(argv: list[str] | None = None) -> int:
     for name in hooks:
         script = OPTIONAL_HOOKS[name][2]
         write(args.out, script, (HARNESS_DIR / "hooks" / Path(script).name).read_text(encoding="utf-8"), result)
+    if "guard-harness" in hooks:  # the unlock switch must never reach a commit (stop-verify's is committed)
+        write(args.out, ".claude/.gitignore", "harness-edit.on\n", result)
     if "stop-verify" in hooks:
         write(args.out, VERIFY_ON_STOP_FLAG, "Delete this file to stop running the /verify checks when Claude "
               "ends a turn (.claude/hooks/stop_verify.py).\n", result)

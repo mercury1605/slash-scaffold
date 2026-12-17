@@ -27,7 +27,7 @@ hooks shipped today use only `type`, `command`, `timeout` and `matcher`. Change 
 | `.claude/agents/*.md` | Subagents (`verifier`). |
 | `.claude/skills/*/SKILL.md` | Project skills (`/verify`, `/plan-feature`, ...). |
 | `.claude/state/` | Hook state (`verify.stamp`), ignored by git. |
-| `.claude/*.on` | On-switches a person creates: `guard-tests.on`, `verify-on-stop.on`, `harness-edit.on`. |
+| `.claude/*.on` | On-switches a person creates: `guard-tests.on`, `verify-on-stop.on` (commit it to turn the Stop gate on for everyone), `harness-edit.on` (local only, ignored by `.claude/.gitignore`). |
 
 ## Hooks
 
@@ -47,8 +47,12 @@ sends stderr to Claude.
 below, a `prompt` or `agent` hook, a safety hook without `timeout`, `jq` or bash-only syntax, or more
 than 10 hooks.
 
-Known gaps, planned for later waves: `protect_paths.py` and `guard_harness.py` do not see edits made
-through `Bash` or `NotebookEdit`.
+Known gaps, planned for wave 2 (`guard_bash`): `protect_paths.py` and `guard_harness.py` do not see
+edits made through `Bash` or `NotebookEdit`, so `touch .claude/harness-edit.on` from the shell unlocks
+the guard. Until then `guard_harness` is a speed bump, not a security boundary.
+
+The flag files only switch a hook that is registered in `.claude/settings.json`. `/scaffold upgrade`
+does not add the opt-in hooks; see `docs/upgrading.md` for registering them by hand.
 
 ## Hook events
 

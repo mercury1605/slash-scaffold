@@ -5,13 +5,14 @@ On only while .claude/verify-on-stop.on exists; delete that file to turn it off.
 The commands are the ones /verify runs: the `Bash(...)` entries under `allowed-tools` in
 .claude/skills/verify/SKILL.md, in order, stopping at the first failure.
 
-- Skipped when no file changed since the last run (a hash of `git status --porcelain` and
-  `git diff`, kept in .claude/state/verify.stamp), or, before the first run, since the last commit.
-  Outside a git repository it runs at every stop.
+- Skipped when no file changed since the last run (a hash of `git status`, the staged and unstaged
+  diffs and the contents of untracked files, kept in .claude/state/verify.stamp), or, before the
+  first run, since the last commit. Outside a git repository it runs at every new turn.
 - When Claude is already continuing because of this hook (`stop_hook_active`) and the same check
-  fails with the same output, it lets Claude stop instead of looping.
-- A run longer than VERIFY_ON_STOP_TIMEOUT seconds (default 280, under the 300 s hook timeout) is
-  skipped, as is a check whose tool is missing.
+  fails again (output compared with numbers such as timings masked), or there is no git to tell
+  whether anything changed, it lets Claude stop instead of looping.
+- A run longer than VERIFY_ON_STOP_TIMEOUT seconds (default 280, under the 300 s hook timeout,
+  git included) is skipped and its whole process tree stopped, as is a check whose tool is missing.
 - A failure blocks the stop (exit code 2) and sends the last 40 lines of output to Claude.
 
 This is a quality hook, so it fails open: anything unexpected lets Claude stop.
@@ -23,8 +24,10 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -55,26 +58,38 @@ def verify_commands(project: Path) -> list[str]:
     return commands
 
 
-def tree_hash(project: Path) -> str | None:
+def tree_hash(project: Path, deadline: float) -> str | None:
     """Hash of the working tree's changes, without our own state folder; None without git."""
     git = shutil.which("git")
     if not git:
         return None
     digest = hashlib.sha256()
-    for args in (["status", "--porcelain"], ["diff"]):
+    untracked = b""
+    for args in (
+        ["status", "--porcelain"],
+        ["diff", "--binary"],
+        ["diff", "--cached", "--binary"],
+        ["ls-files", "--others", "--exclude-standard", "-z"],
+    ):
         try:
             done = subprocess.run(
                 [git, *args, "--", ".", ":(exclude).claude/state"],
                 cwd=project,
                 capture_output=True,
                 stdin=subprocess.DEVNULL,
-                timeout=30,
+                timeout=max(deadline - time.monotonic(), 0.1),
             )
         except (OSError, subprocess.SubprocessError):
             return None
         if done.returncode != 0:
             return None
         digest.update(done.stdout)
+        untracked = done.stdout  # after the loop: the ls-files output
+    # git status lists an untracked file by name only, so a later edit to it needs its bytes.
+    for name in untracked.split(b"\0"):
+        if name:
+            with contextlib.suppress(OSError):
+                digest.update(hashlib.sha256((project / os.fsdecode(name)).read_bytes()).digest())
     return digest.hexdigest()
 
 
@@ -96,6 +111,24 @@ def write_stamp(project: Path, tree: str | None, failure: str | None) -> None:
         folder.write_text(json.dumps({"tree": tree, "failure": failure}) + "\n", encoding="utf-8")
 
 
+def kill_tree(proc: subprocess.Popen) -> None:
+    """Stop a check and everything it started (npm, uv run and npx start grandchildren)."""
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        if os.name == "nt":
+            subprocess.run(
+                ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                capture_output=True,
+                stdin=subprocess.DEVNULL,
+                timeout=10,
+            )
+        else:
+            os.killpg(proc.pid, signal.SIGKILL)
+    with contextlib.suppress(OSError):
+        proc.kill()
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        proc.communicate(timeout=5)
+
+
 def run_checks(project: Path, commands: list[str], deadline: float) -> tuple[str, str] | None:
     """(command, output) of the first failing check, None when all pass; raises TimeoutError."""
     for command in commands:
@@ -105,19 +138,27 @@ def run_checks(project: Path, commands: list[str], deadline: float) -> tuple[str
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError
+        # Own process group, so a timeout can stop the whole tree.
+        group = (
+            {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+            if os.name == "nt"
+            else {"start_new_session": True}
+        )
+        proc = subprocess.Popen(
+            cmd,
+            cwd=project,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            stdin=subprocess.DEVNULL,
+            **group,
+        )
         try:
-            done = subprocess.run(
-                cmd,
-                cwd=project,
-                capture_output=True,
-                stdin=subprocess.DEVNULL,
-                timeout=remaining,
-            )
+            stdout, stderr = proc.communicate(timeout=remaining)
         except subprocess.TimeoutExpired as exc:
+            kill_tree(proc)
             raise TimeoutError from exc
-        if done.returncode != 0:
-            output = (done.stdout + done.stderr).decode("utf-8", errors="replace")
-            return command, output
+        if proc.returncode != 0:
+            return command, (stdout + stderr).decode("utf-8", errors="replace")
     return None
 
 
@@ -136,21 +177,27 @@ def main() -> None:
     commands = verify_commands(project)
     if not commands:
         return
-    tree = tree_hash(project)
+    try:
+        deadline = time.monotonic() + float(os.environ.get("VERIFY_ON_STOP_TIMEOUT") or 280)
+    except ValueError:
+        return  # a bad setting: skip rather than block
+    tree = tree_hash(project, deadline)
+    if tree is None and active:
+        return  # without git we cannot tell whether Claude changed anything: one block per turn
     stamp = read_stamp(project)
     if tree is not None and stamp.get("tree", CLEAN_TREE) == tree:
         return  # nothing changed since the last run (or, before the first run, since the last commit)
     try:
-        timeout = float(os.environ.get("VERIFY_ON_STOP_TIMEOUT") or 280)
-        failed = run_checks(project, commands, time.monotonic() + timeout)
-    except (TimeoutError, ValueError, OSError):
-        return  # too slow, a tool is missing, or a bad setting: skip rather than block
+        failed = run_checks(project, commands, deadline)
+    except (TimeoutError, OSError):
+        return  # too slow or a tool is missing: skip rather than block
     if failed is None:
         write_stamp(project, tree, None)
         return
     command, output = failed
     tail = "\n".join(output.rstrip().splitlines()[-TAIL_LINES:])
-    failure = hashlib.sha256(f"{command}\n{tail}".encode()).hexdigest()
+    # Timings, counts and log file names change on every run; the failure is the same.
+    failure = hashlib.sha256(f"{command}\n{re.sub(r'[0-9]+', '0', tail)}".encode()).hexdigest()
     if active and stamp.get("failure") == failure:
         return  # the same failure again: let Claude stop and report it
     write_stamp(project, tree, failure)

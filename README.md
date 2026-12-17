@@ -20,7 +20,9 @@ skill. It asks you a few multiple-choice questions, then:
      coding, saved as a spec), `/verify` (run every check) and `/metrics` (commit rhythm, size,
      test coverage of changes and Claude co-authoring, read from git). Hooks work on Windows too.
      Two more hooks are opt-in (`hooks=stop-verify,guard-harness`): run `/verify` when Claude ends a
-     turn that changed files, and block Claude from editing its own settings, hooks and agents.
+     turn that changed files, and block Claude from editing its own settings, hooks, agents and
+     verify checks. The harness guard covers the Edit and Write tools only: a speed bump, not a
+     security boundary, until a later Bash guard.
    - *Full*: plus `intent/` and `/capture-intent`, so an idea becomes an intent, then a spec, then
      code, and every step is committed.
    - *Team kit* (any level): module ownership table and CODEOWNERS, branch protection and PR rules, PR and issue templates; with the standard or full harness also a hook that blocks deploy/migration commands, `/postmortem` and `lessons/`.

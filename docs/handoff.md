@@ -18,7 +18,8 @@ the PR that makes it stale.
   (`--hooks`), hook config warnings in `scripts/check_harness.py`, payload-driven tests in
   `tests/test_hooks.py` and `docs/claude-code-paths.md` (events, docs links, minimum Claude Code version).
   Next waves: `session_context`, `precompact_notes`, `guard_bash` (absorbs `block_deploy`),
-  `no_test_tampering` and the `Bash`/`NotebookEdit` gap in `protect_paths` (wave 2); `role_guard` and
+  `no_test_tampering`, and `Bash`/`NotebookEdit` coverage for both `protect_paths` and `guard_harness`
+  (today a speed bump: `touch .claude/harness-edit.on` from Bash unlocks it) (wave 2); `role_guard` and
   subagent hooks with #41/#42 (wave 3); approval gates and `approve.py` (wave 4); metrics log (wave 5).
   The live-session checks listed in #44 (real payload field names, matcher and `if`, the Stop block cap,
   Windows latency) are still open.
