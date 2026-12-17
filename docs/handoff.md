@@ -14,6 +14,14 @@ the PR that makes it stale.
   v0.6.0 and needs a new release number before it can merge. Claude Code comes first.
 - **Blueprints:** all four are stable. The verify matrix has 20 combinations (`react-spa` runs only with
   database `none`) and 2 monorepo pairs.
+- **Hooks:** wave 1 of the hook set (#44) adds opt-in `stop_verify.py` and `guard_harness.py`
+  (`--hooks`), hook config warnings in `scripts/check_harness.py`, payload-driven tests in
+  `tests/test_hooks.py` and `docs/claude-code-paths.md` (events, docs links, minimum Claude Code version).
+  Next waves: `session_context`, `precompact_notes`, `guard_bash` (absorbs `block_deploy`),
+  `no_test_tampering` and the `Bash`/`NotebookEdit` gap in `protect_paths` (wave 2); `role_guard` and
+  subagent hooks with #41/#42 (wave 3); approval gates and `approve.py` (wave 4); metrics log (wave 5).
+  The live-session checks listed in #44 (real payload field names, matcher and `if`, the Stop block cap,
+  Windows latency) are still open.
 - **Tests:** offline (`python3 -m unittest discover -s tests -v`), no API key needed. The weekly
   real-Claude end-to-end run stays disabled (no budget for an API key), so prefer proposals that need no paid
   API calls. `actions/upload-artifact@v7` has not run yet, because only that workflow uses it.

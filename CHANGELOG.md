@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Hooks, wave 1 (#44): two opt-in hooks for the standard and full harness, off by default
+  (`hooks=stop-verify,guard-harness`, `--hooks` in the renderer). `stop_verify.py` runs the `/verify`
+  checks when Claude ends a turn that changed files; `guard_harness.py` blocks edits to
+  `.claude/settings*.json`, hooks, agents and hook state until a person creates `.claude/harness-edit.on`.
+  Safety hooks now have a `timeout`, `scripts/check_harness.py` warns about risky hook config, the lock
+  records `claudeCode.minVersion` (2.1.295), and `docs/claude-code-paths.md` lists the hook events and
+  docs. New offline hook tests use full payload fixtures (`tests/fixtures/hooks/`).
 - Fix (retrofit): an existing React + Vite project now matches the `react-spa` blueprint and gets its
   React and Vite gotchas (without the ones that only describe the blueprint's own template), and the dev
   URL `http://localhost:5173`.

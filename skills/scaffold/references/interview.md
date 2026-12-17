@@ -28,6 +28,7 @@ pre-flight table instead.
 | `harness` | `minimal`, `standard`, `full` | AI harness level |
 | `extras` | comma list of `openapi`, `docker`, `team-kit`, `context7` | Extras |
 | `skills` | `default` (default), `none`, or a comma list of `code-review`, `commit-commands`, `context7`, `skill-creator`, `ui-ux-pro-max`, `impeccable` | Skills (project-scope plugins). `none` skips them all |
+| `hooks` | `none` (default), or a comma list of `stop-verify`, `guard-harness` | Extra hooks (standard and full harness only) |
 | `git` | `true` (default), `false` | Not asked. `false` skips `git init` and the first commit |
 
 Example: `/slash-scaffold:scaffold todo app stack=fastapi arch=layered db=sqlite harness=standard --yes`.
@@ -143,6 +144,14 @@ configured.") and ask:
    - "Skill authoring": `skill-creator`, for writing your own skills. Mostly for advanced users.
    Map the selected groups to the comma list of plugin names and pass it as `--skills` (no groups:
    `none`; every group: `default`). With `--yes` use `default`.
+4. **Extra hooks** (header `Hooks`, `multiSelect: true`): only for the standard or full harness, and
+   only when `hooks` is not in `$ARGUMENTS`. Both are off unless selected; say so in the question text.
+   - "Verify on stop": when Claude ends a turn that changed files, run the `/verify` checks and send
+     it back on a failure. Slower turns (up to 5 minutes); best when the checks are quick.
+   - "Protect harness files": block Claude from editing `.claude/settings*.json`, hooks, agents and
+     hook state until you create `.claude/harness-edit.on`.
+   Pass the selection as `--hooks stop-verify,guard-harness` (nothing selected: `none`). With `--yes`
+   use `none`.
 
 Authentication boilerplate is intentionally not offered in v1: it is easy to get subtly wrong and
 hard to verify automatically.

@@ -14,7 +14,7 @@ Claude Code plugin that adds a `/scaffold` skill (`/slash-scaffold:scaffold`). I
 - `skills/scaffold/harness/`, `references/`, `scripts/` : harness templates, reference docs, helpers.
 - `scripts/` : `verify-blueprint.sh`, `check_harness.py`, `e2e-scaffold.sh`.
 - `tests/` : offline unit tests (e.g. `test_retrofit.py`).
-- `docs/` : `handoff.md`, `roadmap.md`, `blueprint-spec.md`, `upgrading.md`, `vi/` (Vietnamese quick guide), demo.
+- `docs/` : `handoff.md`, `roadmap.md`, `blueprint-spec.md`, `upgrading.md`, `claude-code-paths.md` (hook events, minimum Claude Code version), `vi/` (Vietnamese quick guide), demo.
 
 ## Commands
 

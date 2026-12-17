@@ -55,6 +55,7 @@ Cả hai đều có sẵn "lát cắt mẫu" `tasks` (CRUD kèm test): cả nhó
 
 - **Minimal**: `CLAUDE.md` ghi lệnh, định nghĩa "xong", quy tắc kiến trúc.
 - **Standard**: thêm hook chặn sửa `.env` và lockfile, subagent `verifier`, `REVIEW.md`, thư mục `specs/`, và các lệnh `/plan-feature`, `/verify`, `/metrics`.
+  Hai hook tùy chọn (mặc định tắt, `hooks=stop-verify,guard-harness`): chạy `/verify` khi Claude kết thúc một lượt có sửa file, và chặn Claude sửa settings, hook, agent của chính nó. Cần Claude Code 2.1.295 trở lên.
 - **Full**: thêm `intent/` và `/capture-intent` để đi từ ý tưởng đến spec rồi đến code.
 - **Team kit** (chọn thêm khi làm nhóm): bảng phân công, `CODEOWNERS`, mẫu PR và issue, hook chặn lệnh deploy/migration, `/postmortem`.
 

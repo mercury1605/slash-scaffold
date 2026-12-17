@@ -19,6 +19,8 @@ skill. It asks you a few multiple-choice questions, then:
      `REVIEW.md` review policy, `specs/`, and three project skills: `/plan-feature` (plan before
      coding, saved as a spec), `/verify` (run every check) and `/metrics` (commit rhythm, size,
      test coverage of changes and Claude co-authoring, read from git). Hooks work on Windows too.
+     Two more hooks are opt-in (`hooks=stop-verify,guard-harness`): run `/verify` when Claude ends a
+     turn that changed files, and block Claude from editing its own settings, hooks and agents.
    - *Full*: plus `intent/` and `/capture-intent`, so an idea becomes an intent, then a spec, then
      code, and every step is committed.
    - *Team kit* (any level): module ownership table and CODEOWNERS, branch protection and PR rules, PR and issue templates; with the standard or full harness also a hook that blocks deploy/migration commands, `/postmortem` and `lessons/`.
@@ -39,7 +41,8 @@ clickable questions. Rendered from [`docs/demo/demo.json`](docs/demo/demo.json).
 
 ## Install
 
-Requires Claude Code with plugin support. Inside Claude Code:
+Requires Claude Code with plugin support. Generated projects are documented for Claude Code 2.1.295
+or later (see [docs/claude-code-paths.md](docs/claude-code-paths.md)). Inside Claude Code:
 
 ```
 /plugin marketplace add mercury1605/slash-scaffold

@@ -8,6 +8,11 @@ allow sample edits correctly, settings.json only points at hook scripts that exi
 short, a full harness has its intent skill and files, SKILL.md frontmatter is valid YAML with name and description,
 .claude/settings.json is valid and pre-approves every verify command, and every command that
 /verify runs is also listed in CLAUDE.md.
+
+Hook config lint (warnings only, the exit code is unchanged): settings.json parses, hook events are
+known Claude Code events, there are no `prompt` or `agent` hooks, safety hooks have a `timeout`,
+commands use no `jq` or bash-only syntax, and the number of hooks stays small. The event list and
+docs links are in docs/claude-code-paths.md.
 """
 
 import json
@@ -21,6 +26,7 @@ import yaml
 
 root = Path(sys.argv[1])
 errors: list[str] = []
+warnings: list[str] = []
 
 
 def resolve(rel: str) -> Path:
@@ -67,15 +73,55 @@ def run_hook(script: str, file_path: str) -> int:
                           capture_output=True, env=env, cwd=root).returncode
 
 
-settings_path = resolve(".claude/settings.json")
-if settings_path.exists():
-    hooks = json.loads(settings_path.read_text(encoding="utf-8")).get("hooks", {})
-    for groups in hooks.values():
-        for group in groups:
-            for hook in group.get("hooks", []):
-                m = re.search(r"\$CLAUDE_PROJECT_DIR/(\S+?\.py)", hook.get("command", ""))
+# Keep in step with docs/claude-code-paths.md (from https://code.claude.com/docs/en/hooks).
+HOOK_EVENTS = {
+    "SessionStart", "Setup", "UserPromptSubmit", "UserPromptExpansion", "PreSkillShellCommand", "PreToolUse",
+    "PermissionRequest", "PermissionDenied", "PostToolUse", "PostToolUseFailure", "PostToolBatch", "Notification",
+    "MessageDisplay", "SubagentStart", "SubagentStop", "TaskCreated", "TaskCompleted", "Stop", "StopFailure",
+    "Interrupt", "TeammateIdle", "InstructionsLoaded", "ConfigChange", "CwdChanged", "DirectoryAdded",
+    "FileChanged", "WorktreeCreate", "WorktreeRemove", "PreCompact", "PostCompact", "PreModelSwitch",
+    "PostModelSwitch", "Elicitation", "ElicitationResult", "SessionEnd",
+}
+SAFETY_HOOKS = ("protect_paths.py", "block_deploy.py", "guard_harness.py")  # they block, so cap their run time
+MAX_HOOKS = 10
+BASHISM = re.compile(r"\bjq\b|\[\[|<<<|&>|\bsource\s|\bfunction\s+\w")
+
+
+def lint_hooks(hooks: object) -> None:
+    if not isinstance(hooks, dict):
+        warnings.append("settings.json: hooks must be an object of event names")
+        return
+    count = 0
+    for event, groups in hooks.items():
+        if event not in HOOK_EVENTS:
+            warnings.append(f"settings.json: unknown hook event {event!r}")
+        for group in groups if isinstance(groups, list) else []:
+            for hook in group.get("hooks", []) if isinstance(group, dict) else []:
+                count += 1
+                command = str(hook.get("command", ""))
+                m = re.search(r"\$CLAUDE_PROJECT_DIR/(\S+?\.py)", command)
+                label = m.group(1) if m else command[:60]
+                if hook.get("type") in ("prompt", "agent"):
+                    warnings.append(f"settings.json: {event} has a {hook['type']!r} hook; use command hooks")
+                if any(name in command for name in SAFETY_HOOKS) and "timeout" not in hook:
+                    warnings.append(f"settings.json: {event} safety hook has no timeout: {label}")
+                if BASHISM.search(command):
+                    warnings.append(f"settings.json: {event} hook uses jq or bash-only syntax: {label}")
                 if m and not resolve(m.group(1)).exists():
                     errors.append(f"settings.json hook points at a missing script: {m.group(1)}")
+    if count > MAX_HOOKS:
+        warnings.append(f"settings.json: {count} hooks; keep it at {MAX_HOOKS} or fewer, each one slows every session")
+
+
+settings_path = resolve(".claude/settings.json")
+settings: dict = {}
+if settings_path.exists():
+    try:
+        settings = json.loads(settings_path.read_text(encoding="utf-8"))
+        lint_hooks(settings.get("hooks", {}))
+    except (ValueError, AttributeError) as exc:
+        settings = {}
+        warnings.append(f"settings.json is not a valid JSON object: {exc}")
 if (root / ".claude/hooks/protect_paths.py").exists() or (root / ".claude/hooks/protect_paths.py.scaffold-proposed").exists():
     for script in sorted(root.glob(".claude/hooks/*.py*")):
         try:
@@ -107,8 +153,7 @@ for skill in root.glob(".claude/skills/*/SKILL.md"):
         errors.append(f"{skill}: name {meta.get('name')!r} != folder {skill.parent.name!r}")
     if skill.parent.name == "verify":
         tools = meta.get("allowed-tools") or []
-        settings = json.loads(resolve(".claude/settings.json").read_text(encoding="utf-8"))
-        allow = settings["permissions"]["allow"]
+        allow = (settings.get("permissions") or {}).get("allow", [])
         for tool in tools:
             cmd = re.fullmatch(r"Bash\((.*)\)", tool)
             if not cmd:
@@ -119,6 +164,8 @@ for skill in root.glob(".claude/skills/*/SKILL.md"):
             if f"`{cmd.group(1)}`" not in claude_md:
                 errors.append(f"CLAUDE.md does not list the verify command `{cmd.group(1)}`")
 
+for warning in warnings:
+    print(f"warning: {warning}")
 if errors:
     print("\n".join(errors))
     sys.exit(1)
