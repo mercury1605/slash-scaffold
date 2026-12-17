@@ -4,8 +4,8 @@ type: PBI
 title: Show a task's owner on the web app
 state: New
 parent:
-services: [api, web]
-contracts: [contracts/api.openapi.json]
+services: [orders-api, web]
+contracts: [contracts/orders-api.openapi.json]
 external:
 ---
 
@@ -22,5 +22,5 @@ An example item: replace it with a real one. Users want to see who owns a task.
 
 ## Tasks
 
-- api: add `owner` to the task model and the contract.
+- orders-api: add `owner` to the task model and the contract.
 - web: show `owner`; update its tests.

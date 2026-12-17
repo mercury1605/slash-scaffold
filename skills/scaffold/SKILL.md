@@ -3,7 +3,7 @@ name: scaffold
 description: Interview the user, then scaffold a new project (or retrofit an existing one) with the framework's native CLI, an architecture overlay, a tested golden vertical slice, and an AI-native SDLC harness (CLAUDE.md, docs, settings, commands). Verifies build, test and lint before reporting done. Use when the user asks to start, bootstrap or scaffold a project, or to add structure and an AI harness to an existing repo.
 argument-hint: "[project idea or name | upgrade | hub] [key=value ...] [--yes]"
 disable-model-invocation: true
-allowed-tools: Read Glob Bash(python3 *skills/scaffold/scripts/*) Bash(git init*) Bash(git add*) Bash(git commit*) Bash(git rev-parse*) Bash(git -C hub *)
+allowed-tools: Read Glob Bash(python3 *skills/scaffold/scripts/*) Bash(git init*) Bash(git add*) Bash(git commit*) Bash(git rev-parse*) Bash(git -C hub *) Bash(python3 hub/scripts/setup.py*)
 ---
 
 # /scaffold orchestrator
@@ -76,7 +76,8 @@ a hypothesis to confirm with the user, not a fact.
    `uv --version`, `docker --version`, `docker compose version`, `gh --version`.
 5. **List blueprints**: read the YAML frontmatter of each file in `${CLAUDE_SKILL_DIR}/blueprints/`
    whose name does not start with `_` (skip `README.md`). Keep `id`, `name`, `status`, `architectures`, `requires`.
-6. **Parse `$ARGUMENTS`.** Free text is the project idea or name. `key=value` pairs pre-answer
+6. **Parse `$ARGUMENTS`.** Free text is the project idea or name, except a leading `upgrade` or `hub`
+   word (not `hub=`), which selects Upgrade mode or Hub mode below. `key=value` pairs pre-answer
    questions (keys are listed in [references/interview.md](references/interview.md)). `--yes`
    skips the pre-flight confirmation, and is only honoured when every required choice is known.
 
@@ -114,9 +115,9 @@ harness. It skips the interview and Steps 1 to 5, and never overwrites anything.
 
 ## Hub mode (`/scaffold hub`) and `hub=<path>` (experimental)
 
-`/scaffold hub` creates a context hub for a project whose services live in separate repositories; it
-runs in the parent folder, skips the interview and Steps 1 to 7, and uses `scripts/hub.py`. A normal run
-with `hub=<path>` scaffolds one service and registers it in that hub. Both follow
+Hub mode runs when `$ARGUMENTS` starts with the word `hub` (not `hub=<path>`). `/scaffold hub` creates
+a context hub for a project whose services live in separate repositories; it runs in the parent folder,
+skips the interview and Steps 1 to 7, and uses `scripts/hub.py`. A normal run with `hub=<path>` scaffolds one service and registers it in that hub. Both follow
 [references/hub.md](references/hub.md); read it before starting either.
 
 ## Steps 1 to 3: Interview waves
@@ -219,6 +220,9 @@ list to show progress if it is available.
    `docs/blueprint-spec.md` section 6 (one architecture entry, with the same shape as a blueprint),
    after you have verified the commands, then render it the same way with `--harness-file`.
    The renderer rejects incomplete data with a list of what is missing; fix and re-run.
+
+   **Context hub** (`hub=<path>`, greenfield or retrofit): once the harness is rendered, run the
+   `hub.py register` step from [references/hub.md](references/hub.md).
 6. **Team kit** (`--team`, when the user is a team or picked it as an extra): `docs/team.md`
    (ownership table per module or layer, branches, PR flow, branch-protection steps, parallel work
    with `claude --worktree`), `.github/CODEOWNERS` (placeholders to replace with real GitHub
@@ -249,9 +253,6 @@ database is SQLite and Docker is not offered. Load both blueprint files. This re
    It also writes `apps/api/CLAUDE.md` and `apps/web/CLAUDE.md`. Without `python3`, offer `layout=single`.
 4. In Step 6 run the `verify` commands listed in the root `CLAUDE.md` (both apps), from the root.
    In Step 7 add `"apps": {"api": "<api-id>", "web": "react-spa"}` and `choices.layout: "monorepo"`.
-
-With `hub=<path>`, run the `hub.py register` step from [references/hub.md](references/hub.md) after
-item 5.
 
 Every generated file must be consistent with the others: the commands in `CLAUDE.md`, in
 `.claude/skills/verify/SKILL.md`, in CI and in `scaffold.lock.json` all come from the `verify` list

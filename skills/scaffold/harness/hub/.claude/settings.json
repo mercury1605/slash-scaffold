@@ -3,7 +3,13 @@
     "allow": [
       "Bash(python3 scripts/setup.py)",
       "Bash(python3 scripts/setup.py --no-git)",
-      "Bash(python3 scripts/setup.py check)"
+      "Bash(python3 scripts/setup.py check)",
+      "Bash(python scripts/setup.py)",
+      "Bash(python scripts/setup.py --no-git)",
+      "Bash(python scripts/setup.py check)",
+      "Bash(py -3 scripts/setup.py)",
+      "Bash(py -3 scripts/setup.py --no-git)",
+      "Bash(py -3 scripts/setup.py check)"
     ],
     "deny": [
       "Read(./.env)",

@@ -102,6 +102,44 @@ class HubTests(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("already registered", done.stderr)
 
+    def test_register_into_a_retrofit_proposal_keeps_the_users_claude_md(self) -> None:
+        api = self.service("orders-api")
+        proposal = api / "CLAUDE.md.scaffold-proposed"
+        proposal.write_text("# proposed\n", encoding="utf-8")
+        done = self.register(api, "api", "--claude-md", proposal)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual((api / "CLAUDE.md").read_text(encoding="utf-8"), "# orders-api\n")
+        self.assertIn("@../hub/knowledge/services/orders-api.md", proposal.read_text(encoding="utf-8"))
+        self.assertIn("CLAUDE.md.scaffold-proposed", json.loads(done.stdout)["updated"])
+
+    def test_register_without_claude_md_only_touches_the_hub(self) -> None:
+        api = self.service("orders-api")
+        done = self.register(api)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout)["updated"], ["workspace.json"])
+        self.assertEqual((api / "CLAUDE.md").read_text(encoding="utf-8"), "# orders-api\n")
+        self.assertTrue((self.hub / "knowledge/services/orders-api.md").is_file())
+
+    def test_register_writes_nothing_when_the_parent_claude_md_is_not_generated(self) -> None:
+        api = self.service("orders-api")
+        (self.project / "CLAUDE.md").write_text("my notes\n", encoding="utf-8")
+        workspace = (self.hub / "workspace.json").read_text(encoding="utf-8")
+        done = self.register(api, "api", "--claude-md", api / "CLAUDE.md")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("nothing was written", done.stderr)
+        self.assertEqual((self.hub / "workspace.json").read_text(encoding="utf-8"), workspace)
+        self.assertFalse((self.hub / "knowledge/services/orders-api.md").exists())
+        self.assertEqual((api / "CLAUDE.md").read_text(encoding="utf-8"), "# orders-api\n")
+        self.assertEqual((self.project / "CLAUDE.md").read_text(encoding="utf-8"), "my notes\n")
+
+    def test_init_writes_nothing_when_the_parent_claude_md_is_not_generated(self) -> None:
+        other = self.tmp / "other"
+        other.mkdir()
+        (other / "CLAUDE.md").write_text("my notes\n", encoding="utf-8")
+        done = run(sys.executable, HUB_PY, "init", "--name", "other", "--out", other / "hub")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertFalse((other / "hub").exists())
+
     def test_register_refuses_a_service_outside_the_workspace(self) -> None:
         elsewhere = self.service("orders-api", project=self.tmp)
         done = self.register(elsewhere)

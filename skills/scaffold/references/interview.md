@@ -23,7 +23,7 @@ pre-flight table instead.
 | `db` | `sqlite`, `postgres`, `none` | Database |
 | `pm` | a value from the blueprint's `package-managers` (v1: `npm`, `uv`) | Package manager |
 | `layout` | `single` (default with `--yes`), `monorepo` | API plus React web in one repository (`fastapi`, `nestjs-api` only) |
-| `hub` | path to a context hub, e.g. `../hub` | Registers this service in that hub (experimental, see `hub.md`); implies `layout=single` |
+| `hub` | path to a context hub, e.g. `../hub` | Registers this service in that hub (experimental, see `hub.md`); implies `layout=single`. With `layout=monorepo` too: with `--yes` stop and report the conflict, otherwise point it out in the pre-flight and ask which to keep |
 | `quality` | `standard`, `standard-ci` | Quality and CI |
 | `depth` | `slice`, `skeleton` | Boilerplate depth |
 | `harness` | `minimal`, `standard`, `full` | AI harness level |
