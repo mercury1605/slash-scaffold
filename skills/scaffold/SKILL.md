@@ -27,10 +27,11 @@ User arguments: `$ARGUMENTS`
 ## Ground rules
 
 1. **Ask with the AskUserQuestion tool**, never by asking the user to type codes like "1B, 2A".
-   Batch up to 4 related questions per call. Put the recommended option first and add
+   Batch up to 4 related questions per call, never more. Put the recommended option first and add
    "(Recommended)" to its label. The tool adds an "Other" choice automatically, so do not add one.
-2. **At most 3 question waves** plus one pre-flight confirmation. Skip any question whose answer is
-   already known from `$ARGUMENTS`, from Step 0, or from an earlier answer.
+2. **At most 3 question waves** plus one pre-flight confirmation. A wave may add a short follow-up
+   call that [references/interview.md](references/interview.md) names (Layout, Roles). Skip any
+   question whose answer is already known from `$ARGUMENTS`, from Step 0, or from an earlier answer.
 3. **Never overwrite, move or delete a file that existed before this run.** In retrofit mode follow
    [references/retrofit.md](references/retrofit.md) exactly.
 4. **Defaults must run instantly** on a student laptop: SQLite over Postgres, no paid services,
@@ -129,7 +130,8 @@ Read [references/interview.md](references/interview.md) and run its waves:
 - **Wave 2, Data and quality:** database, package manager, quality and CI level, boilerplate depth,
   and, for `fastapi` or `nestjs-api`, how many separately running parts there are and the layout
   (one app, API and React web in one repository, or a context hub for separate repositories).
-- **Wave 3, AI-native harness:** harness level, extras, which skills (plugins) to enable and extra hooks.
+- **Wave 3, AI-native harness:** harness level, extras, which skills (plugins) to enable and extra hooks;
+  then a follow-up call for agent roles (`roles=none|review`).
 
 If the chosen stack has no blueprint in `blueprints/`, or the blueprint's `status` is
 `experimental`, say so plainly in the next message and follow
@@ -140,7 +142,7 @@ If the chosen stack has no blueprint in `blueprints/`, or the blueprint's `statu
 Before running any command that writes files, show:
 
 1. A short table of every choice (stack, architecture, database, package manager, quality/CI,
-   boilerplate depth, harness level, extras, skills, hooks, mode) and the blueprint file that will be used.
+   boilerplate depth, harness level, extras, skills, hooks, roles, mode) and the blueprint file that will be used.
 2. The exact native CLI command(s) that will run.
 3. The top-level files and folders that will be created. In retrofit mode, list separately the
    files that will be written as `*.scaffold-proposed` because they already exist.
@@ -171,7 +173,7 @@ list to show progress if it is available.
    ```bash
    python3 "${CLAUDE_SKILL_DIR}/scripts/render_harness.py" \
      --blueprint-dir "${CLAUDE_SKILL_DIR}/blueprints/<id>" --arch <architecture> --db <database> \
-     --level <minimal|standard|full> [--team] [--hooks <list>] --name <project-name> --out .
+     --level <minimal|standard|full> [--team] [--hooks <list>] [--roles review] --name <project-name> --out .
    ```
 
    It prints the created and proposed files for the lock file, and never overwrites an existing
@@ -206,6 +208,12 @@ list to show progress if it is available.
      creates `.claude/harness-edit.on`, which `.claude/.gitignore` keeps out of commits; not shell
      commands, so it is a speed bump, not a boundary). Record the list as `choices.hooks` in the
      lock file.
+   - **Roles** (`roles=review`, standard or full only; pass `--roles review`, in retrofit and the
+     monorepo layout too): plus `.claude/agents/reviewer.md`, a read-only subagent that reviews the
+     diff against the spec, its Bash guard `.claude/hooks/guard_reviewer_bash.py` (registered in
+     `.claude/settings.json`; it acts only on the reviewer's Bash calls and allows read-only git) and
+     a "Review log" section in `specs/_template.md`. Record it as `choices.roles` in the lock file.
+     `roles=none` (default) changes nothing. Never set the agent teams flag.
    **Retrofit** (existing project, even when its stack has a blueprint): never copy the blueprint's
    slice or reference files. Generate the harness from the project's own facts, then render it with
    `--no-slice`, so nothing refers to a `tasks` slice that does not exist:
@@ -213,7 +221,8 @@ list to show progress if it is available.
    ```bash
    python3 "${CLAUDE_SKILL_DIR}/scripts/inspect_project.py" . --emit-harness "$TMPDIR/harness.json"
    python3 "${CLAUDE_SKILL_DIR}/scripts/render_harness.py" --harness-file "$TMPDIR/harness.json" \
-     --arch existing --db existing --level <level> [--team] [--hooks <list>] --no-slice --name <name> --out .
+     --arch existing --db existing --level <level> [--team] [--hooks <list>] [--roles review] --no-slice \
+     --name <name> --out .
    ```
 
    The emitted `harness.json` uses the project's real check commands. Review it before rendering,
@@ -255,7 +264,8 @@ database is SQLite and Docker is not offered. Load both blueprint files. This re
    ```bash
    python3 "${CLAUDE_SKILL_DIR}/scripts/render_harness.py" \
      --app api="${CLAUDE_SKILL_DIR}/blueprints/<api-id>" --app web="${CLAUDE_SKILL_DIR}/blueprints/react-spa" \
-     --arch <architecture> --db sqlite --level <minimal|standard|full> [--team] [--ci] [--hooks <list>] --name <project-name> --out .
+     --arch <architecture> --db sqlite --level <minimal|standard|full> [--team] [--ci] [--hooks <list>] \
+     [--roles review] --name <project-name> --out .
    ```
 
    It also writes `apps/api/CLAUDE.md` and `apps/web/CLAUDE.md`. Without `python3`, offer `layout=single`.

@@ -10,8 +10,9 @@ the PR that makes it stale.
   The maintainer creates the GitHub releases and tags. `v0.6.0` is published and includes 0.5.1, which has no
   release or tag of its own.
 - **Open:** #38 (context hub), #44 (hook set wave 1), #47 (`log_event` and `/metrics`), #48 (custom
-  metrics.json and static HTML report), #41 (reviewer subagent, `roles=review`) and #42 (agent team,
-  extends #41). #34 (Codex and Antigravity) is deferred, with draft PR #36 on `feat/agents-option`; it was
+  metrics.json and static HTML report), #41 (reviewer subagent, `roles=review`; implemented on
+  `feat/reviewer-roles`, manual delegation checklist still to run) and #42 (agent team, extends #41).
+  #34 (Codex and Antigravity) is deferred, with draft PR #36 on `feat/agents-option`; it was
   waiting for v0.6.0 and needs a new release number before it can merge. Claude Code comes first.
 - **Blueprints:** all four are stable. The verify matrix has 20 combinations (`react-spa` runs only with
   database `none`) and 2 monorepo pairs.

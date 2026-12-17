@@ -48,3 +48,10 @@ date: <YYYY-MM-DD>
 
 1. <Small, verifiable step>
 2. <...>
+<!-- if:review -->
+
+## Review log
+
+<One line per `reviewer` round, appended by the main session: round, date, verdict, findings. At most
+2 rounds; after that, the user decides.>
+<!-- endif -->

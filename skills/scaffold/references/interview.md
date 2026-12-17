@@ -30,6 +30,7 @@ pre-flight table instead.
 | `extras` | comma list of `openapi`, `docker`, `team-kit`, `context7` | Extras |
 | `skills` | `default` (default), `none`, or a comma list of `code-review`, `commit-commands`, `context7`, `skill-creator`, `ui-ux-pro-max`, `impeccable` | Skills (project-scope plugins). `none` skips them all |
 | `hooks` | `none` (default), or a comma list of `stop-verify`, `guard-harness` | Extra hooks (standard and full harness only) |
+| `roles` | `none` (default), `review` | Agent roles: `review` adds the read-only `reviewer` subagent (harness `standard` or `full` only) |
 | `git` | `true` (default), `false` | Not asked. `false` skips `git init` and the first commit |
 
 Example: `/slash-scaffold:scaffold todo app stack=fastapi arch=layered db=sqlite harness=standard --yes`.
@@ -118,8 +119,9 @@ configured.") and ask:
    - "PostgreSQL via Docker": closer to production; needs Docker. Only recommend if Docker exists.
    - "No database": the slice keeps tasks in memory.
 2. **Package manager** (header `Packages`): only ask when the blueprint's `package-managers`
-   lists more than one. In v1 both blueprints have one (`npm` for Next.js, `uv` for FastAPI), so
-   this question is skipped; if the required tool is missing, say how to install it.
+   lists more than one, and then in a follow-up call (with Parts the batch would be 5). In v1 every
+   blueprint has one (`npm` for Next.js, `uv` for FastAPI), so this question is skipped; if the
+   required tool is missing, say how to install it.
 3. **Quality and CI** (header `Quality`)
    - "Standard + GitHub Actions (Recommended)": lint, format, type check, tests, and a CI workflow
      that runs them on every push and PR.
@@ -169,6 +171,16 @@ configured.") and ask:
      and Write tools only, not shell commands.
    Pass the selection as `--hooks stop-verify,guard-harness` (nothing selected: `none`). With `--yes`
    use `none`.
+
+5. **Agent roles** (header `Roles`): asked in a follow-up call after the Wave 3 batch, which already
+   holds 4 questions. Ask it only when `roles` is not in `$ARGUMENTS` and the harness level is
+   `standard` or `full`; for `minimal` the value is `none`.
+   - "Verifier only (Recommended)": `none`, the same harness as without this question.
+   - "Add a reviewer": `review`, a read-only `reviewer` subagent that checks the diff against the
+     spec (correctness, missing tests, risks) and answers `pass` or `needs-changes`, at most 2
+     rounds. Costs an extra subagent run per reviewed change.
+   With `--yes` use `none`. `roles=review` together with `harness=minimal` is a conflict: stop and
+   report it.
 
 Authentication boilerplate is intentionally not offered in v1: it is easy to get subtly wrong and
 hard to verify automatically.

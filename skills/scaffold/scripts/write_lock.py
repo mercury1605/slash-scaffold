@@ -9,7 +9,7 @@ run.json (stdin) holds what /scaffold learned during the run; every key is optio
    "blueprint": {"id": "fastapi", "version": "1", "status": "stable", "source": "blueprint"},
    "choices": {"stack": "...", "architecture": "...", "team": "...", "database": "...",
                "packageManager": "...", "quality": "...", "depth": "...", "harness": "...", "extras": [], "skills": "...",
-               "layout": "single|monorepo", "hooks": ["stop-verify", "guard-harness"]},
+               "layout": "single|monorepo", "hooks": ["stop-verify", "guard-harness"], "roles": "none|review"},
    "apps": {"api": "fastapi", "web": "react-spa"},  (monorepo only)
    "toolchain": {"python": "3.13.1"}, "commands": {"dev": "..."},
    "verify": {"status": "passed|failed|skipped",
@@ -30,7 +30,7 @@ import json
 import sys
 from pathlib import Path
 
-CHOICE_KEYS = ["stack", "architecture", "team", "database", "packageManager", "quality", "depth", "harness", "extras", "skills", "layout", "hooks"]
+CHOICE_KEYS = ["stack", "architecture", "team", "database", "packageManager", "quality", "depth", "harness", "extras", "skills", "layout", "hooks", "roles"]
 VERIFY_STATUS = {"passed", "failed", "skipped"}
 # Oldest Claude Code the generated hooks and settings are documented for (docs/claude-code-paths.md).
 MIN_CLAUDE_CODE = "2.1.295"
@@ -64,6 +64,10 @@ def build(run: dict, now: str) -> dict:
     for key in ("created", "proposed"):
         if not isinstance(files.get(key, []), list):
             problems.append(f"files.{key} must be a list")
+    if choices.get("roles") not in (None, "none", "review"):
+        problems.append(f"choices.roles must be none or review, got {choices['roles']!r}")
+    if choices.get("roles") == "review" and choices.get("harness") == "minimal":
+        problems.append("choices.roles review needs harness standard or full, not minimal")
     mode = run.get("mode", "greenfield")
     if mode not in ("greenfield", "retrofit"):
         problems.append(f"mode must be greenfield or retrofit, got {mode!r}")

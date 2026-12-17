@@ -42,6 +42,7 @@ sends stderr to Claude.
 | `block_deploy.py` | `PreToolUse`, `Bash` | team kit | safety, `timeout` 30 |
 | `guard_harness.py` | `PreToolUse`, `Edit\|Write\|MultiEdit` | `--hooks guard-harness` | safety, fails closed, `timeout` 30 |
 | `stop_verify.py` | `Stop` | `--hooks stop-verify` | quality, fails open, `timeout` 300 |
+| `guard_reviewer_bash.py` | `PreToolUse`, `Bash` | `--roles review` | safety, acts only when the input's `agent_type` is `reviewer` (only read-only git), fails closed for the reviewer even without Python, `timeout` 30 |
 
 `scripts/check_harness.py` warns (without failing) when a settings file uses an event outside the list
 below, a `prompt` or `agent` hook, a safety hook without `timeout`, `jq` or bash-only syntax, or more
@@ -51,8 +52,12 @@ Known gaps, planned for wave 2 (`guard_bash`): `protect_paths.py` and `guard_har
 edits made through `Bash` or `NotebookEdit`, so `touch .claude/harness-edit.on` from the shell unlocks
 the guard. Until then `guard_harness` is a speed bump, not a security boundary.
 
+The reviewer guard is in `.claude/settings.json`, not in the agent's frontmatter: project subagent
+frontmatter hooks are skipped in `-p` sessions and in folders that are not trusted yet, while settings hooks
+also run inside subagents and carry `agent_type` (hooks reference, "Common input fields").
+
 The flag files only switch a hook that is registered in `.claude/settings.json`. `/scaffold upgrade`
-does not add the opt-in hooks; see `docs/upgrading.md` for registering them by hand.
+keeps the recorded `roles` (and registers the reviewer guard) but does not add the opt-in hooks; see `docs/upgrading.md` for registering them by hand.
 
 ## Hook events
 

@@ -5,20 +5,25 @@ Deterministic, standard library only, Python 3.9+. Used by the /scaffold skill w
 available, and by scripts/verify-blueprint.sh in CI.
 
     python3 render_harness.py --blueprint-dir <skills/scaffold/blueprints/<id>> \
-        --arch modular-monolith --db sqlite --level standard [--team] --name my-app --out <project>
+        --arch modular-monolith --db sqlite --level standard [--team] [--roles review] --name my-app --out <project>
 
     # retrofit or fallback: stack facts from a harness.json written by inspect_project.py or by Claude
     python3 render_harness.py --harness-file <harness.json> --arch existing --db existing --no-slice ...
 
 Inputs:
   <blueprint-dir>/harness.json   stack facts (commands, verify steps, architecture, gotchas)
-  ../harness/<part>/**           templates; parts: minimal, standard, full, team
+  ../harness/<part>/**           templates; parts: minimal, standard, full, team, review
 
 Templates use {{PLACEHOLDER}} values and block conditionals on their own lines:
-  <!-- if:standard --> ... <!-- endif -->   (tags: standard, full, team, slice, noslice, stopverify,
+  <!-- if:standard --> ... <!-- endif -->   (tags: standard, full, team, review, slice, noslice, stopverify,
                                             guardharness; may nest)
 The `slice` tag is active unless --no-slice is given (then `noslice` is) (retrofit without the example slice), because
 some text points at the generated `tasks` golden slice.
+
+Roles: --roles review (standard or full level only) adds the read-only `reviewer` subagent, its Bash guard
+hook (registered in settings.json; it acts only when the hook input's agent_type is `reviewer`, so it never
+limits the main session) and a Review log section in the spec template. --roles none (the default) renders
+exactly what it did before roles existed.
 
 Default skills: unless --no-default-skills (or --skills none) is given, .claude/settings.json (written at
 every level) also enables code-review, commit-commands, context7, skill-creator, ui-ux-pro-max and
@@ -259,6 +264,10 @@ def compose_ci(apps: dict[str, Path]) -> str:
     return f"{header}\njobs:\n" + "\n".join(jobs)
 
 
+REVIEW_GUARD = ".claude/hooks/guard_reviewer_bash.py"
+ROLES = ("none", "review")
+
+
 def build_values(data: dict, arch_id: str, db: str, name: str, today: str) -> dict[str, str]:
     arch = data["architectures"][arch_id]
     dev = next((c["run"] for c in data["commands"] if c["name"] == "dev"), "")
@@ -348,6 +357,7 @@ HOOKS = [
 
 
 TEAM_HOOKS = [("PreToolUse", "Bash", ".claude/hooks/block_deploy.py")]
+ROLE_HOOKS = {"review": ("PreToolUse", "Bash", REVIEW_GUARD)}
 
 # Opt-in hooks (--hooks), copied from ../harness/hooks/. stop-verify also writes its on-switch file.
 OPTIONAL_HOOKS = {
@@ -360,6 +370,7 @@ HOOK_TIMEOUTS = {
     ".claude/hooks/protect_paths.py": 30,
     ".claude/hooks/block_deploy.py": 30,
     ".claude/hooks/guard_harness.py": 30,
+    REVIEW_GUARD: 30,
     ".claude/hooks/stop_verify.py": 300,
 }
 
@@ -373,18 +384,28 @@ def parse_hooks(value: str) -> list[str]:
     return list(dict.fromkeys(names))
 
 
+# What a hook does when no Python runs. Default: skip with a warning (exit 1 is not a block).
+NO_PYTHON = {
+    # The reviewer guard fails closed for the reviewer only: plain sh finds its agent_type in the input,
+    # so the main session keeps working on a machine without Python.
+    REVIEW_GUARD: ('IN=$(cat); case "$IN" in *\'"agent_type"\'*reviewer*) echo "Blocked for the reviewer: '
+                   'Python 3 not found, so its Bash guard cannot run" >&2; exit 2;; esac; exit 0'),
+}
+
+
 def hook_command(script: str) -> str:
     """Run a hook script with whichever Python launcher works.
 
     Claude Code runs hook commands through a POSIX shell on every OS (Git Bash on Windows), where
     `python3` is often missing or a Microsoft Store stub. Try python3, python, then py, using the
     first one that really runs. When none does, the hook is skipped with a warning (exit 1 is not
-    a block) instead of breaking the session.
+    a block) instead of breaking the session, unless NO_PYTHON says otherwise for that script.
     """
+    fallback = NO_PYTHON.get(script, 'echo "slash-scaffold hook skipped: Python 3 not found" >&2; exit 1')
     return (
         'PY=$(for p in python3 python py; do "$p" -c "" >/dev/null 2>&1 && echo "$p" && break; done); '
         f'if [ -n "$PY" ]; then "$PY" "$CLAUDE_PROJECT_DIR/{script}"; '
-        'else echo "slash-scaffold hook skipped: Python 3 not found" >&2; exit 1; fi'
+        f'else {fallback}; fi'
     )
 
 
@@ -439,10 +460,12 @@ def merge_plugins(settings: dict, plugins: list[str] | None = None) -> None:
         enabled.setdefault(plugin, True)
 
 
-def merge_hooks(settings: dict, team: bool = False, extra: list[str] | None = None) -> None:
+def merge_hooks(settings: dict, team: bool = False, extra: list[str] | None = None,
+                roles: list[str] | None = None) -> None:
     """Add our hooks; a hook command that is already registered is not added twice."""
     events = settings.setdefault("hooks", {})
-    for event, matcher, script in HOOKS + (TEAM_HOOKS if team else []) + [OPTIONAL_HOOKS[n] for n in extra or []]:
+    chosen = HOOKS + (TEAM_HOOKS if team else []) + [OPTIONAL_HOOKS[n] for n in extra or []]
+    for event, matcher, script in chosen + [ROLE_HOOKS[r] for r in roles or [] if r in ROLE_HOOKS]:
         command = hook_command(script)
         groups = events.setdefault(event, [])
         registered = [h for g in groups for h in g.get("hooks", []) if h.get("command") == command]
@@ -458,7 +481,8 @@ def merge_hooks(settings: dict, team: bool = False, extra: list[str] | None = No
 
 
 def settings_json(data: dict, existing: Path | None = None, team: bool = False,
-                  plugins: list[str] | None = None, harness: bool = True, hooks: list[str] | None = None) -> str:
+                  plugins: list[str] | None = None, harness: bool = True, hooks: list[str] | None = None,
+                  roles: list[str] | None = None) -> str:
     """New settings, or the existing file with our rules merged in (nothing of the user's is removed)."""
     verify_tools = [f"Bash({s['run']})" for s in data["verify"]]
     allow = verify_tools + data["allow"]
@@ -473,7 +497,7 @@ def settings_json(data: dict, existing: Path | None = None, team: bool = False,
         permissions = settings.setdefault("permissions", {})
         permissions["allow"] = list(dict.fromkeys(permissions.get("allow", []) + allow))
         permissions["deny"] = list(dict.fromkeys(permissions.get("deny", []) + deny))
-        merge_hooks(settings, team, hooks)
+        merge_hooks(settings, team, hooks, roles)
     if plugins:
         merge_plugins(settings, plugins)
     return json.dumps(settings, indent=2) + "\n"
@@ -509,6 +533,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--db", default=None, help="database id (default: sqlite, or the only one the stack offers)")
     parser.add_argument("--level", choices=LEVELS, default="standard")
     parser.add_argument("--team", action="store_true", help="add the team kit (docs/team.md, GitHub templates)")
+    parser.add_argument("--roles", choices=ROLES, default="none",
+                        help="review: add the read-only reviewer subagent (standard or full level only)")
     parser.add_argument("--skills", default="default",
                         help="project-scope plugins to enable: default, none, or a comma list of "
                              "code-review, commit-commands, context7, skill-creator, ui-ux-pro-max, impeccable")
@@ -541,9 +567,13 @@ def main(argv: list[str] | None = None) -> int:
     hooks = parse_hooks(args.hooks)
     if hooks and level_index == 0:
         parser.error("--hooks needs the standard or full harness")
+    if args.roles == "review" and level_index == 0:
+        parser.error("--roles review needs --level standard or full (it uses specs/ and the verifier)")
+    review = ["review"] if args.roles == "review" else []
     tags = set(LEVELS[1 : level_index + 1]) | ({"team"} if args.team else set()) | ({"noslice"} if args.no_slice else {"slice"})
     tags |= {name.replace("-", "") for name in hooks}  # stopverify, guardharness
-    parts = list(LEVELS[: level_index + 1]) + (["team"] if args.team else [])
+    tags |= set(review)
+    parts = list(LEVELS[: level_index + 1]) + (["team"] if args.team else []) + review
     values = build_values(data, args.arch, args.db, args.name, args.today)
 
     result: dict[str, list[str]] = {"created": [], "proposed": []}
@@ -571,7 +601,7 @@ def main(argv: list[str] | None = None) -> int:
     plugins = [] if args.no_default_skills else parse_skills(args.skills)
     if level_index >= 1 or plugins:
         settings = settings_json(data, args.out / ".claude/settings.json", args.team, plugins,
-                                 harness=level_index >= 1, hooks=hooks)
+                                 harness=level_index >= 1, hooks=hooks, roles=review)
         write(args.out, ".claude/settings.json", settings, result)
     if level_index >= 1:
         hook_config = {"formatFile": data.get("formatFile") or {}, "protected": data.get("protectedPaths") or []}

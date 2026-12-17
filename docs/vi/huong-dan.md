@@ -59,6 +59,7 @@ Cả hai đều có sẵn "lát cắt mẫu" `tasks` (CRUD kèm test): cả nhó
 - **Standard**: thêm hook chặn sửa `.env` và lockfile, subagent `verifier`, `REVIEW.md`, thư mục `specs/`, và các lệnh `/plan-feature`, `/verify`, `/metrics`.
   Hai hook tùy chọn (mặc định tắt, `hooks=stop-verify,guard-harness`): chạy `/verify` khi Claude kết thúc một lượt có sửa file, và chặn Claude sửa settings, hook, agent và lệnh verify của chính nó (chỉ chặn công cụ Edit/Write, chưa chặn lệnh Bash: đây là lớp cản, chưa phải ranh giới an toàn). Cần Claude Code 2.1.295 trở lên.
 - **Full**: thêm `intent/` và `/capture-intent` để đi từ ý tưởng đến spec rồi đến code.
+- **Reviewer** (`roles=review`, tùy chọn, chỉ với Standard hoặc Full): thêm subagent `reviewer` chỉ đọc, review diff so với spec và trả về `pass` hoặc `needs-changes`, tối đa 2 vòng.
 - **Team kit** (chọn thêm khi làm nhóm): bảng phân công, `CODEOWNERS`, mẫu PR và issue, hook chặn lệnh deploy/migration, `/postmortem`.
 
 ## 3. Dự án có sẵn

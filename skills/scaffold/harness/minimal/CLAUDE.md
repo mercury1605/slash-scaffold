@@ -83,6 +83,12 @@ See `docs/architecture.md` for the reasoning, request flow and decision log.
    update the plan or spec in the same commit.
 3. **Verify** with `/verify` before calling anything done. For anything bigger than a small fix,
    also ask the `verifier` subagent (`.claude/agents/verifier.md`) for a fresh-context check.
+<!-- if:review -->
+4. **Review.** When the change has a spec and the verifier passed, ask the `reviewer` subagent
+   (`.claude/agents/reviewer.md`, read-only) to review the diff against the spec. Append its Review
+   log line to the spec, fix `needs-changes` findings and review again: at most 2 rounds, then stop
+   and ask the user.
+<!-- endif -->
 
 ## Guardrails
 

@@ -25,6 +25,9 @@ skill. It asks you a few multiple-choice questions, then:
      security boundary, until a later Bash guard.
    - *Full*: plus `intent/` and `/capture-intent`, so an idea becomes an intent, then a spec, then
      code, and every step is committed.
+   - *Reviewer* (`roles=review`, Standard or Full, off by default): a read-only `reviewer` subagent
+     that checks the diff against the spec (correctness, missing tests, risks) with evidence for
+     every finding and a `pass` or `needs-changes` verdict, at most 2 rounds.
    - *Team kit* (any level): module ownership table and CODEOWNERS, branch protection and PR rules, PR and issue templates; with the standard or full harness also a hook that blocks deploy/migration commands, `/postmortem` and `lessons/`.
 5. **Verifies everything**: install, lint, type check, build and tests must pass before
    `/scaffold` says it is done. If something still fails, it tells you exactly what.
@@ -179,7 +182,8 @@ repeatable way to work with Claude Code:
 3. Implement, copying the `tasks` slice. Guardrail hooks block edits to `.env` files and
    lockfiles and format each edited file.
 4. `/verify`: runs every check from `CLAUDE.md`; the `verifier` subagent re-checks with a fresh
-   context and reports differences from the spec.
+   context and reports differences from the spec. With `roles=review`, the `reviewer` subagent then
+   reviews the diff against the spec and logs each round in it.
 5. Open a PR; `REVIEW.md` and the PR template say what a reviewer should look for.
 
 ## Supported stacks (v1)

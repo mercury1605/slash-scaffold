@@ -82,7 +82,8 @@ HOOK_EVENTS = {
     "FileChanged", "WorktreeCreate", "WorktreeRemove", "PreCompact", "PostCompact", "PreModelSwitch",
     "PostModelSwitch", "Elicitation", "ElicitationResult", "SessionEnd",
 }
-SAFETY_HOOKS = ("protect_paths.py", "block_deploy.py", "guard_harness.py")  # they block, so cap their run time
+# They block, so cap their run time.
+SAFETY_HOOKS = ("protect_paths.py", "block_deploy.py", "guard_harness.py", "guard_reviewer_bash.py")
 MAX_HOOKS = 10
 BASHISM = re.compile(r"\bjq\b|\[\[|<<<|&>|\bsource\s|\bfunction\s+\w")
 
