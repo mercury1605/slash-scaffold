@@ -129,7 +129,7 @@ Read [references/interview.md](references/interview.md) and run its waves:
 - **Wave 2, Data and quality:** database, package manager, quality and CI level, boilerplate depth,
   and, for `fastapi` or `nestjs-api`, how many separately running parts there are and the layout
   (one app, API and React web in one repository, or a context hub for separate repositories).
-- **Wave 3, AI-native harness:** harness level, extras and which skills (plugins) to enable.
+- **Wave 3, AI-native harness:** harness level, extras, which skills (plugins) to enable and extra hooks.
 
 If the chosen stack has no blueprint in `blueprints/`, or the blueprint's `status` is
 `experimental`, say so plainly in the next message and follow
@@ -140,7 +140,7 @@ If the chosen stack has no blueprint in `blueprints/`, or the blueprint's `statu
 Before running any command that writes files, show:
 
 1. A short table of every choice (stack, architecture, database, package manager, quality/CI,
-   boilerplate depth, harness level, extras, skills, mode) and the blueprint file that will be used.
+   boilerplate depth, harness level, extras, skills, hooks, mode) and the blueprint file that will be used.
 2. The exact native CLI command(s) that will run.
 3. The top-level files and folders that will be created. In retrofit mode, list separately the
    files that will be written as `*.scaffold-proposed` because they already exist.
@@ -171,7 +171,7 @@ list to show progress if it is available.
    ```bash
    python3 "${CLAUDE_SKILL_DIR}/scripts/render_harness.py" \
      --blueprint-dir "${CLAUDE_SKILL_DIR}/blueprints/<id>" --arch <architecture> --db <database> \
-     --level <minimal|standard|full> [--team] --name <project-name> --out .
+     --level <minimal|standard|full> [--team] [--hooks <list>] --name <project-name> --out .
    ```
 
    It prints the created and proposed files for the lock file, and never overwrites an existing
@@ -198,6 +198,14 @@ list to show progress if it is available.
      no `/plan` skill because Claude Code already has a built-in `/plan`.
    - `full`: plus `intent/` (workflow and template) and `/capture-intent`; `/plan-feature` then
      reads the accepted intent and the spec records which intent it came from.
+   - **Extra hooks** (standard and full, off unless the user picked them in Wave 3 or passed
+     `hooks=`): `--hooks stop-verify` adds `.claude/hooks/stop_verify.py` (runs the `/verify` checks
+     when Claude ends a turn that changed files; on while `.claude/verify-on-stop.on` exists) and
+     `--hooks guard-harness` adds `.claude/hooks/guard_harness.py` (blocks Edit and Write on
+     `.claude/settings*.json`, hooks, agents, hook state and the `/verify` skill until the user
+     creates `.claude/harness-edit.on`, which `.claude/.gitignore` keeps out of commits; not shell
+     commands, so it is a speed bump, not a boundary). Record the list as `choices.hooks` in the
+     lock file.
    **Retrofit** (existing project, even when its stack has a blueprint): never copy the blueprint's
    slice or reference files. Generate the harness from the project's own facts, then render it with
    `--no-slice`, so nothing refers to a `tasks` slice that does not exist:
@@ -205,7 +213,7 @@ list to show progress if it is available.
    ```bash
    python3 "${CLAUDE_SKILL_DIR}/scripts/inspect_project.py" . --emit-harness "$TMPDIR/harness.json"
    python3 "${CLAUDE_SKILL_DIR}/scripts/render_harness.py" --harness-file "$TMPDIR/harness.json" \
-     --arch existing --db existing --level <level> [--team] --no-slice --name <name> --out .
+     --arch existing --db existing --level <level> [--team] [--hooks <list>] --no-slice --name <name> --out .
    ```
 
    The emitted `harness.json` uses the project's real check commands. Review it before rendering,
@@ -247,7 +255,7 @@ database is SQLite and Docker is not offered. Load both blueprint files. This re
    ```bash
    python3 "${CLAUDE_SKILL_DIR}/scripts/render_harness.py" \
      --app api="${CLAUDE_SKILL_DIR}/blueprints/<api-id>" --app web="${CLAUDE_SKILL_DIR}/blueprints/react-spa" \
-     --arch <architecture> --db sqlite --level <minimal|standard|full> [--team] [--ci] --name <project-name> --out .
+     --arch <architecture> --db sqlite --level <minimal|standard|full> [--team] [--ci] [--hooks <list>] --name <project-name> --out .
    ```
 
    It also writes `apps/api/CLAUDE.md` and `apps/web/CLAUDE.md`. Without `python3`, offer `layout=single`.

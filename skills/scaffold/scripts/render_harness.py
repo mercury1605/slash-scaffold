@@ -15,7 +15,8 @@ Inputs:
   ../harness/<part>/**           templates; parts: minimal, standard, full, team
 
 Templates use {{PLACEHOLDER}} values and block conditionals on their own lines:
-  <!-- if:standard --> ... <!-- endif -->   (tags: standard, full, team, slice, noslice; may nest)
+  <!-- if:standard --> ... <!-- endif -->   (tags: standard, full, team, slice, noslice, stopverify,
+                                            guardharness; may nest)
 The `slice` tag is active unless --no-slice is given (then `noslice` is) (retrofit without the example slice), because
 some text points at the generated `tasks` golden slice.
 
@@ -23,6 +24,13 @@ Default skills: unless --no-default-skills (or --skills none) is given, .claude/
 every level) also enables code-review, commit-commands, context7, skill-creator, ui-ux-pro-max and
 impeccable (or only those named in --skills, a comma list) as project-scope plugins (`enabledPlugins` plus `extraKnownMarketplaces`). Nothing is written to the
 user's global settings.
+
+Opt-in hooks (standard and full only): --hooks stop-verify,guard-harness copies the scripts from
+../harness/hooks/ and registers them. stop-verify runs the /verify checks when Claude ends a turn that
+changed files (and writes .claude/verify-on-stop.on, its on-switch, meant to be committed);
+guard-harness blocks edits to .claude/settings*.json, hooks, agents, hook state and the verify gate
+until a person creates .claude/harness-edit.on (git-ignored through .claude/.gitignore).
+Without --hooks no hook file is added.
 
 Retrofit safety: a file that already exists is never overwritten; the rendered version is written
 next to it as <file>.scaffold-proposed. For .claude/settings.json the proposal is the existing file
@@ -341,6 +349,29 @@ HOOKS = [
 
 TEAM_HOOKS = [("PreToolUse", "Bash", ".claude/hooks/block_deploy.py")]
 
+# Opt-in hooks (--hooks), copied from ../harness/hooks/. stop-verify also writes its on-switch file.
+OPTIONAL_HOOKS = {
+    "stop-verify": ("Stop", "", ".claude/hooks/stop_verify.py"),
+    "guard-harness": ("PreToolUse", "Edit|Write|MultiEdit", ".claude/hooks/guard_harness.py"),
+}
+VERIFY_ON_STOP_FLAG = ".claude/verify-on-stop.on"
+# Seconds; safety hooks get one so a hung hook cannot stall the session (scripts/check_harness.py warns).
+HOOK_TIMEOUTS = {
+    ".claude/hooks/protect_paths.py": 30,
+    ".claude/hooks/block_deploy.py": 30,
+    ".claude/hooks/guard_harness.py": 30,
+    ".claude/hooks/stop_verify.py": 300,
+}
+
+
+def parse_hooks(value: str) -> list[str]:
+    """Comma list of OPTIONAL_HOOKS names; `none` or empty -> []."""
+    names = [n.strip().lower() for n in value.split(",") if n.strip() and n.strip().lower() != "none"]
+    unknown = [n for n in names if n not in OPTIONAL_HOOKS]
+    if unknown:
+        raise SystemExit(f"unknown hook {unknown[0]!r}; choose from: {', '.join(OPTIONAL_HOOKS)}, or none")
+    return list(dict.fromkeys(names))
+
 
 def hook_command(script: str) -> str:
     """Run a hook script with whichever Python launcher works.
@@ -408,19 +439,26 @@ def merge_plugins(settings: dict, plugins: list[str] | None = None) -> None:
         enabled.setdefault(plugin, True)
 
 
-def merge_hooks(settings: dict, team: bool = False) -> None:
+def merge_hooks(settings: dict, team: bool = False, extra: list[str] | None = None) -> None:
     """Add our hooks; a hook command that is already registered is not added twice."""
     events = settings.setdefault("hooks", {})
-    for event, matcher, script in HOOKS + (TEAM_HOOKS if team else []):
+    for event, matcher, script in HOOKS + (TEAM_HOOKS if team else []) + [OPTIONAL_HOOKS[n] for n in extra or []]:
         command = hook_command(script)
         groups = events.setdefault(event, [])
-        if any(h.get("command") == command for g in groups for h in g.get("hooks", [])):
+        registered = [h for g in groups for h in g.get("hooks", []) if h.get("command") == command]
+        if registered:
+            if script in HOOK_TIMEOUTS:  # projects made before safety hooks had a timeout
+                for hook in registered:
+                    hook.setdefault("timeout", HOOK_TIMEOUTS[script])
             continue
-        groups.append({"matcher": matcher, "hooks": [{"type": "command", "command": command}]})
+        hook = {"type": "command", "command": command}
+        if script in HOOK_TIMEOUTS:
+            hook["timeout"] = HOOK_TIMEOUTS[script]
+        groups.append({"matcher": matcher, "hooks": [hook]} if matcher else {"hooks": [hook]})
 
 
 def settings_json(data: dict, existing: Path | None = None, team: bool = False,
-                  plugins: list[str] | None = None, harness: bool = True) -> str:
+                  plugins: list[str] | None = None, harness: bool = True, hooks: list[str] | None = None) -> str:
     """New settings, or the existing file with our rules merged in (nothing of the user's is removed)."""
     verify_tools = [f"Bash({s['run']})" for s in data["verify"]]
     allow = verify_tools + data["allow"]
@@ -435,7 +473,7 @@ def settings_json(data: dict, existing: Path | None = None, team: bool = False,
         permissions = settings.setdefault("permissions", {})
         permissions["allow"] = list(dict.fromkeys(permissions.get("allow", []) + allow))
         permissions["deny"] = list(dict.fromkeys(permissions.get("deny", []) + deny))
-        merge_hooks(settings, team)
+        merge_hooks(settings, team, hooks)
     if plugins:
         merge_plugins(settings, plugins)
     return json.dumps(settings, indent=2) + "\n"
@@ -475,6 +513,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="project-scope plugins to enable: default, none, or a comma list of "
                              "code-review, commit-commands, context7, skill-creator, ui-ux-pro-max, impeccable")
     parser.add_argument("--no-default-skills", action="store_true", help="same as --skills none")
+    parser.add_argument("--hooks", default="none",
+                        help="opt-in hooks (standard and full): none, or a comma list of " + ", ".join(OPTIONAL_HOOKS))
     parser.add_argument("--no-slice", action="store_true", help="the project has no generated tasks golden slice")
     parser.add_argument("--name", required=True)
     parser.add_argument("--out", required=True, type=Path)
@@ -498,7 +538,11 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"database {args.db!r} not in {sorted(data['database'])}")
 
     level_index = LEVELS.index(args.level)
+    hooks = parse_hooks(args.hooks)
+    if hooks and level_index == 0:
+        parser.error("--hooks needs the standard or full harness")
     tags = set(LEVELS[1 : level_index + 1]) | ({"team"} if args.team else set()) | ({"noslice"} if args.no_slice else {"slice"})
+    tags |= {name.replace("-", "") for name in hooks}  # stopverify, guardharness
     parts = list(LEVELS[: level_index + 1]) + (["team"] if args.team else [])
     values = build_values(data, args.arch, args.db, args.name, args.today)
 
@@ -514,11 +558,20 @@ def main(argv: list[str] | None = None) -> int:
             write(args.out, rel, text if src.suffix == ".py" else render(text, values, tags, src), result)
     for rel, content in (app_context_files(apps, args.arch, args.db, args.name, args.today, tags) if apps else {}).items():
         write(args.out, rel, content, result)
+    for name in hooks:
+        script = OPTIONAL_HOOKS[name][2]
+        write(args.out, script, (HARNESS_DIR / "hooks" / Path(script).name).read_text(encoding="utf-8"), result)
+    if "guard-harness" in hooks:  # the unlock switch must never reach a commit (stop-verify's is committed)
+        write(args.out, ".claude/.gitignore", "harness-edit.on\n", result)
+    if "stop-verify" in hooks:
+        write(args.out, VERIFY_ON_STOP_FLAG, "Delete this file to stop running the /verify checks when Claude "
+              "ends a turn (.claude/hooks/stop_verify.py).\n", result)
     if apps and args.ci:
         write(args.out, ".github/workflows/ci.yml", compose_ci(apps), result)
     plugins = [] if args.no_default_skills else parse_skills(args.skills)
     if level_index >= 1 or plugins:
-        settings = settings_json(data, args.out / ".claude/settings.json", args.team, plugins, harness=level_index >= 1)
+        settings = settings_json(data, args.out / ".claude/settings.json", args.team, plugins,
+                                 harness=level_index >= 1, hooks=hooks)
         write(args.out, ".claude/settings.json", settings, result)
     if level_index >= 1:
         hook_config = {"formatFile": data.get("formatFile") or {}, "protected": data.get("protectedPaths") or []}
