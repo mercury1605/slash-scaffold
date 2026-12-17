@@ -40,7 +40,9 @@ Muốn bỏ qua câu hỏi, truyền đáp án dạng `key=value`:
 | `nestjs-api` (NestJS 12) | API bằng TypeScript | ổn định |
 | `react-spa` (React 19, Vite 8) | giao diện chạy trên trình duyệt, không có database | ổn định |
 
-Frontend và backend trong **một repo**: chọn `fastapi` hoặc `nestjs-api` rồi trả lời câu hỏi Layout (hoặc truyền `layout=monorepo`). Bạn được `apps/api` và `apps/web`, một `CLAUDE.md` và `.claude/` ở gốc, một workflow CI có hai job. Chỉ dùng SQLite. Trong `apps/web`, copy `.env.example` thành `.env.local` để nối hai app.
+Frontend và backend trong **một repo**: chọn `fastapi` hoặc `nestjs-api` rồi chọn "2" ở câu hỏi Parts (số phần chạy riêng; hoặc truyền `layout=monorepo`). Bạn được `apps/api` và `apps/web`, một `CLAUDE.md` và `.claude/` ở gốc, một workflow CI có hai job. Chỉ dùng SQLite. Trong `apps/web`, copy `.env.example` thành `.env.local` để nối hai app.
+
+Nhiều service ở **nhiều repo riêng** (thử nghiệm): chạy `/slash-scaffold:scaffold hub` trong thư mục cha để tạo `hub/` (ngữ cảnh chung), rồi chạy `/slash-scaffold:scaffold hub=../hub` trong thư mục của từng service. Xem `skills/scaffold/references/hub.md`.
 
 Muốn tách **hai repo**: tạo `react-spa` ở một thư mục, `nestjs-api` hoặc `fastapi` ở thư mục khác. Trong frontend, copy `.env.example` thành `.env.local` và đặt `VITE_API_URL` trỏ đến API (ví dụ `http://localhost:3000/api`). Mặc định, `react-spa` lưu việc cần làm trong `localStorage` của trình duyệt. API do plugin tạo cho phép sẵn origin `http://localhost:5173` (CORS); khi deploy, đặt `CORS_ORIGINS` thành địa chỉ của frontend.
 

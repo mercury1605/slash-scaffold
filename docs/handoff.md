@@ -9,9 +9,10 @@ the PR that makes it stale.
 - **Version:** 0.6.0 in `.claude-plugin/plugin.json` (monorepo layout, CORS for the API blueprints).
   The maintainer creates the GitHub releases and tags. `v0.6.0` is published and includes 0.5.1, which has no
   release or tag of its own.
-- **Open:** #38 (context hub), #41 (reviewer subagent, `roles=review`) and #42 (agent team, extends #41).
-  #34 (Codex and Antigravity) is deferred, with draft PR #36 on `feat/agents-option`; it was waiting for
-  v0.6.0 and needs a new release number before it can merge. Claude Code comes first.
+- **Open:** #38 (context hub), #44 (hook set wave 1), #47 (`log_event` and `/metrics`), #48 (custom
+  metrics.json and static HTML report), #41 (reviewer subagent, `roles=review`) and #42 (agent team,
+  extends #41). #34 (Codex and Antigravity) is deferred, with draft PR #36 on `feat/agents-option`; it was
+  waiting for v0.6.0 and needs a new release number before it can merge. Claude Code comes first.
 - **Blueprints:** all four are stable. The verify matrix has 20 combinations (`react-spa` runs only with
   database `none`) and 2 monorepo pairs.
 - **Hooks:** wave 1 of the hook set (#44) adds opt-in `stop_verify.py` and `guard_harness.py`
@@ -33,8 +34,15 @@ the PR that makes it stale.
 
 #38 was approved to follow the monorepo layout, which is now stable (design:
 `docs/superpowers/specs/2026-12-12-monorepo-layout-design.md`; `scripts/check_contract.py` is the
-`HttpTaskStore` contract check). #41 targets 0.7.0; #42 ships in stages after it, each one measured before the
-next. The order between #38 and #41 is not decided yet.
+`HttpTaskStore` contract check). #41 targets 0.7.0.
+
+Agreed priority order (maintainer, 2026-12-12, from `plans/next-steps-2026-12.md`): **#38, then #44, then
+#47, then #41**.
+
+- #48 comes after #47, and only once there is real data.
+- #42 is the agent-team roadmap, opened in stages after #41, each stage measured before the next.
+- #34 and draft PR #36 (Codex and Antigravity) stay deferred and need a new release number.
+- Dependencies: #47 depends on #44, and #48 depends on #47.
 
 ### 3. Authentication add-on (needs an issue first)
 
