@@ -19,6 +19,10 @@ skill. It asks you a few multiple-choice questions, then:
      `REVIEW.md` review policy, `specs/`, and three project skills: `/plan-feature` (plan before
      coding, saved as a spec), `/verify` (run every check) and `/metrics` (commit rhythm, size,
      test coverage of changes and Claude co-authoring, read from git). Hooks work on Windows too.
+     Two more hooks are opt-in (`hooks=stop-verify,guard-harness`): run `/verify` when Claude ends a
+     turn that changed files, and block Claude from editing its own settings, hooks, agents and
+     verify checks. The harness guard covers the Edit and Write tools only: a speed bump, not a
+     security boundary, until a later Bash guard.
    - *Full*: plus `intent/` and `/capture-intent`, so an idea becomes an intent, then a spec, then
      code, and every step is committed.
    - *Reviewer* (`roles=review`, Standard or Full, off by default): a read-only `reviewer` subagent
@@ -42,7 +46,8 @@ clickable questions. Rendered from [`docs/demo/demo.json`](docs/demo/demo.json).
 
 ## Install
 
-Requires Claude Code with plugin support. Inside Claude Code:
+Requires Claude Code with plugin support. Generated projects are documented for Claude Code 2.1.295
+or later (see [docs/claude-code-paths.md](docs/claude-code-paths.md)). Inside Claude Code:
 
 ```
 /plugin marketplace add mercury1605/slash-scaffold
@@ -195,11 +200,17 @@ Every stable blueprint supports SQLite (default), in-memory, and PostgreSQL via 
 `react-spa` has no database: tasks live in `localStorage`, and a `VITE_API_URL` setting connects it to a NestJS or FastAPI project from the same plugin (both allow the Vite dev origin by default; set `CORS_ORIGINS` for a deployed frontend).
 All 20 combinations (3 stacks x 2 architectures x 3 databases, plus 2 for `react-spa`) and both monorepo pairs are rendered and verified in CI on every blueprint change and nightly.
 
-**API plus web in one repository.** Pick `fastapi` or `nestjs-api` and answer yes to the
-layout question (or pass `layout=monorepo`): you get `apps/api` and `apps/web` (`react-spa`), one root
+**API plus web in one repository.** Pick `fastapi` or `nestjs-api` and answer "2" to the
+parts question (or pass `layout=monorepo`): you get `apps/api` and `apps/web` (`react-spa`), one root
 `CLAUDE.md` and `.claude/`, and one CI workflow with a job per app. SQLite only.
 
-Microservices and multi-repo setups are deliberately out of scope for v1.
+**Services in separate repositories (experimental context hub).** When services must live in their own
+repositories, run `/slash-scaffold:scaffold hub` in an empty parent folder to create `hub/` (shared rules,
+index, `workspace.json`, contracts, knowledge, backlog and a standard-library `scripts/setup.py` that clones
+the repositories, regenerates the parent `CLAUDE.md` and checks the hub), then run
+`/slash-scaffold:scaffold hub=../hub` in each service folder next to it. Claude Code started in a service
+loads the hub through the parent `CLAUDE.md`; the first time, it asks you to approve that import from
+outside the folder; decline it and the hub is not loaded. Details: [`skills/scaffold/references/hub.md`](skills/scaffold/references/hub.md).
 
 ## Quality: how this repo tests itself
 

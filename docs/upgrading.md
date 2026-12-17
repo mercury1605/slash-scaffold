@@ -33,8 +33,31 @@ offline with `python3 skills/scaffold/scripts/upgrade_project.py <project> --dry
 | `.claude/settings.json` exists | Proposal with new rules and hooks merged in; old `python3` hook commands are swapped for the launcher-picking ones |
 | You deleted a generated file | Stays deleted |
 
+The proposal also adds a `timeout` to the `protect_paths` and `block_deploy` hooks if your settings
+registered them without one.
+
 Proposals are never applied for you. Compare each `*.scaffold-proposed` file with the original,
 copy over what you want, then delete the proposal.
+
+## Opt-in hooks (`stop-verify`, `guard-harness`)
+
+The upgrade does not add the opt-in hooks, even if `choices.hooks` in the lock lists them. Their flag
+files only work in a project whose `.claude/settings.json` registered the hook when it was rendered:
+there, deleting `.claude/verify-on-stop.on` turns the Stop gate off and creating it turns it back on.
+In any other project, creating the flag file does nothing.
+
+To add them to an existing project by hand:
+
+1. Render a throwaway project with the same stack and the hooks you want, for example
+   `python3 skills/scaffold/scripts/render_harness.py --blueprint-dir skills/scaffold/blueprints/<id>
+   --arch <arch> --level standard --hooks stop-verify,guard-harness --name tmp --out /tmp/hooks-demo`.
+2. Copy `.claude/hooks/stop_verify.py` and/or `.claude/hooks/guard_harness.py` into your project.
+   For `stop-verify` also create `.claude/verify-on-stop.on` (commit it). For `guard-harness` also
+   copy `.claude/.gitignore`, so `.claude/harness-edit.on` is never committed.
+3. Copy the matching entries from the throwaway `.claude/settings.json` into yours: the `Stop` group
+   for `stop_verify.py` and the `PreToolUse` group for `guard_harness.py` (keep the `timeout`). If
+   `guard_harness` is already active, create `.claude/harness-edit.on` first and delete it afterwards.
+4. Run `/hooks` in Claude Code, or start a new session, to check that they are registered.
 
 ## Rolling back
 

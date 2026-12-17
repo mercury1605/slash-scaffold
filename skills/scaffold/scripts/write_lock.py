@@ -9,7 +9,7 @@ run.json (stdin) holds what /scaffold learned during the run; every key is optio
    "blueprint": {"id": "fastapi", "version": "1", "status": "stable", "source": "blueprint"},
    "choices": {"stack": "...", "architecture": "...", "team": "...", "database": "...",
                "packageManager": "...", "quality": "...", "depth": "...", "harness": "...", "extras": [], "skills": "...",
-               "layout": "single|monorepo", "roles": "none|review"},
+               "layout": "single|monorepo", "hooks": ["stop-verify", "guard-harness"], "roles": "none|review"},
    "apps": {"api": "fastapi", "web": "react-spa"},  (monorepo only)
    "toolchain": {"python": "3.13.1"}, "commands": {"dev": "..."},
    "verify": {"status": "passed|failed|skipped",
@@ -17,7 +17,7 @@ run.json (stdin) holds what /scaffold learned during the run; every key is optio
               "baseline": null},
    "files": {"created": [...], "proposed": [...]}}
 
-The script adds lockVersion, generator, generatedAt, fills missing optional keys with null/empty,
+The script adds lockVersion, generator, claudeCode.minVersion, generatedAt, fills missing optional keys with null/empty,
 validates the shape, and never overwrites an existing lock file (it writes
 scaffold.lock.json.scaffold-proposed instead). Standard library only.
 """
@@ -30,8 +30,10 @@ import json
 import sys
 from pathlib import Path
 
-CHOICE_KEYS = ["stack", "architecture", "team", "database", "packageManager", "quality", "depth", "harness", "extras", "skills", "layout", "roles"]
+CHOICE_KEYS = ["stack", "architecture", "team", "database", "packageManager", "quality", "depth", "harness", "extras", "skills", "layout", "hooks", "roles"]
 VERIFY_STATUS = {"passed", "failed", "skipped"}
+# Oldest Claude Code the generated hooks and settings are documented for (docs/claude-code-paths.md).
+MIN_CLAUDE_CODE = "2.1.295"
 PLUGIN_JSON = Path(__file__).resolve().parents[3] / ".claude-plugin" / "plugin.json"
 
 
@@ -72,6 +74,7 @@ def build(run: dict, now: str) -> dict:
     return {
         "lockVersion": 1,
         "generator": {"name": "slash-scaffold", "version": plugin_version()},
+        "claudeCode": {"minVersion": MIN_CLAUDE_CODE},
         "generatedAt": now,
         "mode": mode,
         "project": {"name": run.get("project")},

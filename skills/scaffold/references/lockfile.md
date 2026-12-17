@@ -10,6 +10,7 @@ version) upgrade the scaffold (`/scaffold upgrade`). It contains no secrets and 
 {
   "lockVersion": 1,
   "generator": { "name": "slash-scaffold", "version": "0.2.0" },
+  "claudeCode": { "minVersion": "2.1.295" },
   "generatedAt": "2026-12-02T20:45:00Z",
   "mode": "greenfield",
   "project": { "name": "todo-api" },
@@ -26,6 +27,7 @@ version) upgrade the scaffold (`/scaffold upgrade`). It contains no secrets and 
     "extras": ["openapi", "team-kit"],
     "skills": "default",
     "layout": "single",
+    "hooks": [],
     "roles": "none"
   },
   "toolchain": { "python": "3.12.7", "uv": "0.5.4", "git": "2.47.0", "docker": null },
@@ -61,6 +63,7 @@ version) upgrade the scaffold (`/scaffold upgrade`). It contains no secrets and 
 | --- | --- | --- |
 | `lockVersion` | integer | Format version of this file. Currently `1`. |
 | `generator.version` | string | `version` from the plugin's `plugin.json`. |
+| `claudeCode.minVersion` | string | Oldest Claude Code the generated hooks and settings are documented for (see `docs/claude-code-paths.md` in the plugin repository). |
 | `generatedAt` | string | ISO 8601 UTC time the run finished. |
 | `mode` | `"greenfield"` \| `"retrofit"` | From Step 0. |
 | `project.name` | string | kebab-case. |
@@ -69,6 +72,7 @@ version) upgrade the scaffold (`/scaffold upgrade`). It contains no secrets and 
 | `blueprint.status` | `"stable"` \| `"experimental"` | |
 | `blueprint.source` | `"blueprint"` \| `"fallback"` | |
 | `choices.*` | strings / array | Same keys and values as the argument keys in `interview.md` (`arch` is stored as `architecture`, `pm` as `packageManager`). |
+| `choices.hub` | string | Context hub only (experimental): the relative path given as `hub=`, for example `"../hub"`. |
 | `choices.roles` | `"none"` \| `"review"` | Agent roles. Missing in older locks, which means `none`. `/scaffold upgrade` keeps it. |
 | `apps` | object | Monorepo only (`choices.layout` = `monorepo`): blueprint id per folder, `{"api": "fastapi", "web": "react-spa"}`. |
 | `toolchain` | object | Versions found in Step 0; `null` for tools not installed. |
@@ -79,7 +83,7 @@ version) upgrade the scaffold (`/scaffold upgrade`). It contains no secrets and 
 | `files.created` | string[] | Paths created by this run, relative to the project root. List files, not every file under generated dependency folders. |
 | `files.proposed` | string[] | Retrofit only: `*.scaffold-proposed` paths. |
 
-`/scaffold upgrade` updates the file in place: `generator.version`, `choices.harness` and the file lists
+`/scaffold upgrade` updates the file in place: `generator.version`, `claudeCode`, `choices.harness` and the file lists
 are refreshed, and an optional `upgrades` array gets one entry per upgrade
 (`{"from": "0.1.1", "to": "0.3.0", "at": "<ISO time>", "level": "standard", "created": [...], "proposed": [...]}`).
 `lockVersion` stays `1` because the change is additive.

@@ -23,11 +23,13 @@ pre-flight table instead.
 | `db` | `sqlite`, `postgres`, `none` | Database |
 | `pm` | a value from the blueprint's `package-managers` (v1: `npm`, `uv`) | Package manager |
 | `layout` | `single` (default with `--yes`), `monorepo` | API plus React web in one repository (`fastapi`, `nestjs-api` only) |
+| `hub` | path to a context hub, e.g. `../hub` | Registers this service in that hub (experimental, see `hub.md`); implies `layout=single`. With `layout=monorepo` too: with `--yes` stop and report the conflict, otherwise point it out in the pre-flight and ask which to keep |
 | `quality` | `standard`, `standard-ci` | Quality and CI |
 | `depth` | `slice`, `skeleton` | Boilerplate depth |
 | `harness` | `minimal`, `standard`, `full` | AI harness level |
 | `extras` | comma list of `openapi`, `docker`, `team-kit`, `context7` | Extras |
 | `skills` | `default` (default), `none`, or a comma list of `code-review`, `commit-commands`, `context7`, `skill-creator`, `ui-ux-pro-max`, `impeccable` | Skills (project-scope plugins). `none` skips them all |
+| `hooks` | `none` (default), or a comma list of `stop-verify`, `guard-harness` | Extra hooks (standard and full harness only) |
 | `roles` | `none` (default), `review` | Agent roles: `review` adds the read-only `reviewer` subagent (harness `standard` or `full` only) |
 | `git` | `true` (default), `false` | Not asked. `false` skips `git init` and the first commit |
 
@@ -55,9 +57,9 @@ Start the message with the one-line inspection summary, then ask.
      work between team members, each owns a module.
    - "Layered": code grouped by role (`routes/`, `services/`, `repositories/`). Familiar from
      courses, fine for small apps.
-   Microservices are out of scope for v1. If the user asks for them via "Other", explain that and
-   offer the modular monolith as the closest supported option. For a frontend plus a backend in one
-   repository, see the Layout question in Wave 2.
+   Microservices are not an architecture choice here. If the user asks for them via "Other", offer the
+   modular monolith for this service and point to the Parts question in Wave 2: several services can
+   share one repository (monorepo) or live in separate repositories around a context hub.
 3. **Who is building** (header `Team`)
    - "Just me": solo side project.
    - "A team of 2 to 6": adds the team kit (module ownership guide, PR and issue templates).
@@ -85,16 +87,31 @@ configured.") and ask:
 
 ## Wave 2 of 3: Data and quality
 
-0. **Layout** (header `Layout`): only when the stack is `fastapi` or `nestjs-api`, greenfield.
-   - "API and React web in one repo (Recommended)": `apps/api` and `apps/web` with one CI and one
-     set of Claude settings. SQLite only, no Docker.
-   - "API only": one app at the repository root.
+0. **Parts** (header `Parts`): only when the stack is `fastapi` or `nestjs-api`, greenfield, and
+   neither `layout` nor `hub` is given. "How many separately running parts will the project have?"
+   - "2: an API and a React web app (Recommended)": `layout=monorepo`, `apps/api` and `apps/web` with
+     one CI and one set of Claude settings. SQLite only, no Docker.
+   - "1: just this API": `layout=single`, one app at the repository root.
+   - "3 or more": ask the follow-up **Layout** question below in its own call, then continue.
    With `--yes` and no `layout`, use `single`.
-   Layout and Database are asked in the same call, so a monorepo can come with another database
+
+   **Layout** follow-up (header `Layout`), only after "3 or more":
+   - "Monorepo (Recommended)": for one person or a small team that is not required to split
+     repositories. Generates `apps/api` and `apps/web` now; more services go under `apps/` later.
+   - "Context hub (experimental)": one repository per service plus a hub repository with the shared
+     context (contracts, knowledge, backlog). Recommend instead when services have separate owners or
+     releases, or repositories must be split. If `../hub/workspace.json` exists, continue with
+     `hub=../hub` and `layout=single`; otherwise stop without writing anything and explain the two
+     commands from `hub.md` (`/scaffold hub` in the parent folder, then `/scaffold hub=../hub` here).
+   - "Just this service": `layout=single`, one service now.
+   Microservices do not force several repositories by themselves; the hub is for when the
+   organisation does.
+
+   Parts and Database are asked in the same call, so a monorepo can come with another database
    answer (or `db=`). The monorepo uses SQLite whatever that answer is: if they differ, say so in
-   the pre-flight and let the user switch to "API only" through "Change a choice". With `--yes` and
-   `layout=monorepo` plus a non-SQLite `db=`, stop and report the conflict. Do not offer the Docker
-   extra in a monorepo.
+   the pre-flight and let the user switch to "1: just this API" through "Change a choice". With
+   `--yes` and `layout=monorepo` plus a non-SQLite `db=`, stop and report the conflict. Do not offer
+   the Docker extra in a monorepo.
 
 1. **Database** (header `Database`). Skip this question when the blueprint's `databases` lists only
    `none` (the `react-spa` blueprint): the value is `none` and tasks live in the browser's localStorage.
@@ -133,7 +150,7 @@ configured.") and ask:
 
 3. **Skills** (header `Skills`, `multiSelect: true`): project-scope plugins enabled in
    `.claude/settings.json`; they are installed per project, never globally. Ask the question only
-   when `skills` is not in `$ARGUMENTS`; it makes the batch 3 questions. The user selects the groups
+   when `skills` is not in `$ARGUMENTS`; it makes the batch 3 questions (4 with Extra hooks). The user selects the groups
    they want; selecting none means `skills=none`. Because multiSelect has no default state, say in
    the question text that the recommendation is to pick all four.
    - "Code workflow (Recommended)": `code-review` and `commit-commands` (`/commit`), for reviewing
@@ -144,6 +161,15 @@ configured.") and ask:
    - "Skill authoring": `skill-creator`, for writing your own skills. Mostly for advanced users.
    Map the selected groups to the comma list of plugin names and pass it as `--skills` (no groups:
    `none`; every group: `default`). With `--yes` use `default`.
+4. **Extra hooks** (header `Hooks`, `multiSelect: true`): only for the standard or full harness, and
+   only when `hooks` is not in `$ARGUMENTS`. Both are off unless selected; say so in the question text.
+   - "Verify on stop": when Claude ends a turn that changed files, run the `/verify` checks and send
+     it back on a failure. Slower turns (up to 5 minutes); best when the checks are quick.
+   - "Protect harness files": block Claude from editing `.claude/settings*.json`, hooks, agents,
+     hook state and the `/verify` checks until you create `.claude/harness-edit.on`. Covers the Edit
+     and Write tools only, not shell commands.
+   Pass the selection as `--hooks stop-verify,guard-harness` (nothing selected: `none`). With `--yes`
+   use `none`.
 
 4. **Agent roles** (header `Roles`): only when `roles` is not in `$ARGUMENTS` and the harness level
    is not already known to be `minimal`. It is asked in the same call as the harness level; if the

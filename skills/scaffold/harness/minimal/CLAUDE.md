@@ -96,6 +96,18 @@ Hooks in `.claude/hooks/` run on every edit: they block changes to `.env` files 
 format the edited file. If an edit is blocked, follow the message instead of working around it.
 For a bug fix, create `.claude/guard-tests.on` to also block edits to test files (write the failing
 test first, commit it, then fix the code); delete the file when the fix is done.
+<!-- if:stopverify -->
+While `.claude/verify-on-stop.on` exists, the `/verify` checks also run when you end a turn that
+changed files, and a failure sends you back to fix it. Delete the file to turn this off.
+<!-- endif -->
+<!-- if:guardharness -->
+Edits to `.claude/settings*.json`, `.claude/hooks/`, `.claude/agents/`, `.claude/state/`,
+`.claude/skills/verify/SKILL.md` and `.claude/verify-on-stop.on` are blocked unless the user creates
+`.claude/harness-edit.on` (git-ignored); ask them instead of working around it. The guard covers the
+Edit and Write tools only, so it is a speed bump, not a security boundary: never change these files
+from the shell either.
+<!-- endif -->
+The hooks need Claude Code 2.1.295 or later.
 <!-- endif -->
 <!-- if:team -->
 
