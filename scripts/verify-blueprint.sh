@@ -9,7 +9,7 @@
 #   architecture: modular-monolith | layered
 #   database:     sqlite (default) | none | postgres
 # Environment: HARNESS_LEVEL=minimal|standard|full (default full), TEAM=1|0 (default 1),
-#   ROLES=none|review (default review; ignored at the minimal level)
+#   ROLES=none|review (default none; ignored at the minimal level)
 #   APP_ONLY=1 builds one app of a monorepo: no harness, only the blueprint's verify commands.
 set -euo pipefail
 
@@ -61,7 +61,7 @@ harness_and_verify() {
   verify_steps "$BP/harness.json"
 }
 
-roles_flag() { [ "${HARNESS_LEVEL:-full}" = minimal ] || echo "--roles ${ROLES:-review}"; }
+roles_flag() { [ "${HARNESS_LEVEL:-full}" = minimal ] || echo "--roles ${ROLES:-none}"; }
 
 # Run every verify command of a harness.json (or a {"verify": [...]} file), in order.
 verify_steps() {

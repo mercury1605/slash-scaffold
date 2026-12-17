@@ -66,6 +66,8 @@ def build(run: dict, now: str) -> dict:
             problems.append(f"files.{key} must be a list")
     if choices.get("roles") not in (None, "none", "review"):
         problems.append(f"choices.roles must be none or review, got {choices['roles']!r}")
+    if choices.get("roles") == "review" and choices.get("harness") == "minimal":
+        problems.append("choices.roles review needs harness standard or full, not minimal")
     mode = run.get("mode", "greenfield")
     if mode not in ("greenfield", "retrofit"):
         problems.append(f"mode must be greenfield or retrofit, got {mode!r}")

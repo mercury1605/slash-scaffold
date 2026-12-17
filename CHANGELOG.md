@@ -2,10 +2,12 @@
 
 ## Unreleased
 
-- New interview question `roles` (#41): `roles=review` (Standard or Full harness, off by default) adds a
-  read-only `reviewer` subagent, a Bash guard hook that allows only read-only git commands while it runs,
-  and a "Review log" section in the spec template. Recorded in `scaffold.lock.json` and kept by
-  `/scaffold upgrade`; `roles=none` renders exactly the same harness as before.
+- New interview question `roles` (#41), asked in a follow-up call after Wave 3: `roles=review` (Standard
+  or Full harness, off by default) adds a read-only `reviewer` subagent, a Bash guard hook in
+  `.claude/settings.json` that allows only read-only git commands when the hook input's `agent_type` is
+  `reviewer` (fails closed, also without Python; `timeout` 30), and a "Review log" section in the spec
+  template. Recorded in `scaffold.lock.json` and kept by `/scaffold upgrade`; `roles=none` renders exactly
+  the same harness as before. CI renders `roles=review` on one row per stack and in the Windows job.
 - Hooks, wave 1 (#44): two opt-in hooks for the standard and full harness, off by default
   (`hooks=stop-verify,guard-harness`, `--hooks` in the renderer). `stop_verify.py` runs the `/verify`
   checks when Claude ends a turn that changed files; `guard_harness.py` blocks edits to

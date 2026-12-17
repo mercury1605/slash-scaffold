@@ -119,8 +119,9 @@ configured.") and ask:
    - "PostgreSQL via Docker": closer to production; needs Docker. Only recommend if Docker exists.
    - "No database": the slice keeps tasks in memory.
 2. **Package manager** (header `Packages`): only ask when the blueprint's `package-managers`
-   lists more than one. In v1 both blueprints have one (`npm` for Next.js, `uv` for FastAPI), so
-   this question is skipped; if the required tool is missing, say how to install it.
+   lists more than one, and then in a follow-up call (with Parts the batch would be 5). In v1 every
+   blueprint has one (`npm` for Next.js, `uv` for FastAPI), so this question is skipped; if the
+   required tool is missing, say how to install it.
 3. **Quality and CI** (header `Quality`)
    - "Standard + GitHub Actions (Recommended)": lint, format, type check, tests, and a CI workflow
      that runs them on every push and PR.
@@ -171,9 +172,9 @@ configured.") and ask:
    Pass the selection as `--hooks stop-verify,guard-harness` (nothing selected: `none`). With `--yes`
    use `none`.
 
-4. **Agent roles** (header `Roles`): only when `roles` is not in `$ARGUMENTS` and the harness level
-   is not already known to be `minimal`. It is asked in the same call as the harness level; if the
-   user then picks "Minimal", use `none` and say so in the pre-flight table.
+5. **Agent roles** (header `Roles`): asked in a follow-up call after the Wave 3 batch, which already
+   holds 4 questions. Ask it only when `roles` is not in `$ARGUMENTS` and the harness level is
+   `standard` or `full`; for `minimal` the value is `none`.
    - "Verifier only (Recommended)": `none`, the same harness as without this question.
    - "Add a reviewer": `review`, a read-only `reviewer` subagent that checks the diff against the
      spec (correctness, missing tests, risks) and answers `pass` or `needs-changes`, at most 2

@@ -3,6 +3,7 @@
 Run: python3 -m unittest discover -s tests -v
 """
 
+import importlib.util
 import json
 import os
 import re
@@ -17,13 +18,19 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "skills/scaffold/scripts"
 BLUEPRINTS = ROOT / "skills/scaffold/blueprints"
 HARNESS = ROOT / "skills/scaffold/harness"
-REVIEW_FILES = {".claude/agents/reviewer.md", ".claude/hooks/guard_reviewer_bash.py"}
+FIXTURE = Path(__file__).resolve().parent / "fixtures/hooks/PreToolUse.json"
+GUARD = ".claude/hooks/guard_reviewer_bash.py"
+REVIEW_FILES = {".claude/agents/reviewer.md", GUARD}
 # Subagent frontmatter fields Claude Code reads; anything else is silently ignored, so it is a bug here.
 AGENT_FIELDS = {"name", "description", "tools", "disallowedTools", "model", "permissionMode", "maxTurns",
                 "autoCompactWindow", "skills", "mcpServers", "hooks", "memory", "background", "effort",
                 "isolation", "color", "initialPrompt", "omitClaudeMd"}
 KNOWN_TOOLS = {"Read", "Grep", "Glob", "Bash", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch", "Agent"}
 MODELS = {"inherit", "sonnet", "opus", "haiku", "fable"}
+
+_spec = importlib.util.spec_from_file_location("render_harness_roles", SCRIPTS / "render_harness.py")
+render_harness = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(render_harness)
 
 
 def render(out: Path, blueprint: str = "fastapi", level: str = "standard", roles: str = "",
@@ -53,13 +60,18 @@ def field(text: str, key: str) -> str:
     return m.group(1).strip() if m else ""
 
 
-def guard(project: Path, payload: str) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, str(project / ".claude/hooks/guard_reviewer_bash.py")], input=payload,
-                          text=True, capture_output=True)
+def bash_payload(command: str, agent_type: str = "reviewer") -> str:
+    """A full PreToolUse payload for a Bash call; agent_type "" means the main session (no field)."""
+    data = {**json.loads(FIXTURE.read_text(encoding="utf-8")), "tool_name": "Bash", "tool_input": {"command": command}}
+    if agent_type:
+        data.update(agent_id="agent-0000", agent_type=agent_type)
+    return json.dumps(data)
 
 
-def bash_payload(command: str) -> str:
-    return json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
+def guard_hooks(settings_file: Path) -> list:
+    settings = json.loads(settings_file.read_text(encoding="utf-8"))
+    return [(g.get("matcher"), h) for g in settings.get("hooks", {}).get("PreToolUse", [])
+            for h in g["hooks"] if "guard_reviewer_bash.py" in h["command"]]
 
 
 class RolesRenderTests(unittest.TestCase):
@@ -77,11 +89,27 @@ class RolesRenderTests(unittest.TestCase):
                         self.assertEqual(render(out, bp, level, roles).returncode, 0)
                     before, after = tree(base), tree(review)
                     self.assertEqual(tree(none), before)
-                    self.assertFalse(any(b"`reviewer`" in c or b"Review log" in c for c in before.values()))
+                    self.assertFalse(any(b"`reviewer`" in c or b"Review log" in c or b"guard_reviewer" in c
+                                         for c in before.values()))
                     self.assertEqual(set(after) - set(before), REVIEW_FILES)
                     changed = {rel for rel in before if before[rel] != after[rel]}
-                    self.assertEqual(changed, {"CLAUDE.md", "specs/_template.md"})
+                    self.assertEqual(changed, {"CLAUDE.md", "specs/_template.md", ".claude/settings.json"})
                     self.assertIn(b"## Review log", after["specs/_template.md"])
+
+    def test_review_registers_the_guard_in_settings_with_a_timeout(self) -> None:
+        render(self.tmp, roles="review", extra=("--team", "--hooks", "guard-harness"))
+        hooks = guard_hooks(self.tmp / ".claude/settings.json")
+        self.assertEqual(len(hooks), 1)
+        matcher, hook = hooks[0]
+        self.assertEqual(matcher, "Bash")
+        self.assertEqual(hook["timeout"], 30)
+        self.assertEqual(hook["command"], render_harness.hook_command(GUARD))
+        lint = subprocess.run([sys.executable, "-c", "import yaml"], capture_output=True)
+        if lint.returncode == 0:  # check_harness.py needs PyYAML; CI runs it on rendered harnesses anyway
+            done = subprocess.run([sys.executable, str(ROOT / "scripts/check_harness.py"), str(self.tmp)],
+                                  capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stdout)
+            self.assertNotIn("warning", done.stdout)
 
     def test_review_needs_standard_or_full(self) -> None:
         done = render(self.tmp / "m", level="minimal", roles="review")
@@ -143,9 +171,9 @@ class ReviewerAgentTests(unittest.TestCase):
         self.assertEqual(tools, {"Read", "Grep", "Glob", "Bash"})
         self.assertFalse(tools & {"Edit", "Write", "MultiEdit", "NotebookEdit", "Agent", "Task"})
         self.assertNotIn("permissionMode", keys)
+        self.assertNotIn("hooks", keys, "the guard lives in settings.json: frontmatter hooks skip -p sessions")
         self.assertEqual(field(text, "model"), "inherit")
-        self.assertIn("guard_reviewer_bash.py", text.replace("{{REVIEW_GUARD_COMMAND}}", "guard_reviewer_bash.py"))
-        self.assertTrue((HARNESS / "review/.claude/hooks/guard_reviewer_bash.py").is_file())
+        self.assertTrue((HARNESS / "review" / GUARD).is_file())
         body = path.read_text(encoding="utf-8")
         self.assertIn("2 review rounds", body)
         for verdict in ("`pass`", "`needs-changes`"):
@@ -168,56 +196,99 @@ class GuardHookTests(unittest.TestCase):
     def tearDownClass(cls) -> None:
         cls._tmp.cleanup()
 
-    def test_allows_read_only_git(self) -> None:
+    def guard(self, payload: str) -> subprocess.CompletedProcess:
+        env = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.out)}
+        return subprocess.run([sys.executable, str(self.out / GUARD)], input=payload, text=True,
+                              capture_output=True, env=env, encoding="utf-8")
+
+    def test_reviewer_may_run_read_only_git(self) -> None:
         for command in ("git diff", "git diff --staged", "git log --oneline -5", "git show HEAD:app/main.py",
                         "git status --short", "git blame app/main.py", 'git log --format="%h %s" main..HEAD'):
             with self.subTest(command=command):
-                self.assertEqual(guard(self.out, bash_payload(command)).returncode, 0)
+                self.assertEqual(self.guard(bash_payload(command)).returncode, 0)
 
-    def test_blocks_writes_and_shell_operators(self) -> None:
+    def test_reviewer_is_blocked_from_writes_and_shell_operators(self) -> None:
         for command in ("rm -rf app", "git diff > out.txt", "git status; rm x", "git diff && rm x",
                         "git log | sh", "git commit -m x", "git push", "git checkout main", "git branch new",
                         "git diff --output=out.txt", "git -c core.pager=sh log", "echo $(rm x)", "cat .env",
                         "git diff\nrm x", "", "git"):
             with self.subTest(command=command):
-                result = guard(self.out, bash_payload(command))
+                result = self.guard(bash_payload(command))
                 self.assertEqual(result.returncode, 2)
                 self.assertIn("Blocked for the reviewer", result.stderr)
 
-    def test_blocks_unreadable_input(self) -> None:
-        for payload in ("not json", "[]", '{"tool_input": "x"}', "{}"):
-            with self.subTest(payload=payload):
-                self.assertEqual(guard(self.out, payload).returncode, 2)
+    def test_other_agents_and_the_main_session_are_not_limited(self) -> None:
+        for agent_type in ("", "verifier", "Explore", "my-reviewer"):
+            for command in ("rm -rf build", "git commit -m x", "npm test && git push"):
+                with self.subTest(agent_type=agent_type, command=command):
+                    self.assertEqual(self.guard(bash_payload(command, agent_type)).returncode, 0)
 
-    def test_frontmatter_command_runs_through_a_posix_shell(self) -> None:
+    def test_fails_closed_on_unreadable_input(self) -> None:
+        for payload in ("not json", "[]", "", '"reviewer"'):
+            with self.subTest(payload=payload):
+                self.assertEqual(self.guard(payload).returncode, 2)
+        bad_input = json.dumps({"agent_type": "reviewer", "tool_input": "git diff"})
+        self.assertEqual(self.guard(bad_input).returncode, 2)
+
+    def test_settings_command_runs_through_a_posix_shell(self) -> None:
         """Claude Code runs hook commands in sh (Git Bash on Windows): the launcher must find Python."""
         shell = shutil.which("bash") or shutil.which("sh")
         if not shell:
             self.skipTest("no POSIX shell on this machine")
-        _, text = frontmatter(self.out / ".claude/agents/reviewer.md")
-        command = re.search(r"command: '(.*)'$", text, re.M).group(1)
+        [(_, hook)] = guard_hooks(self.out / ".claude/settings.json")
         env = {**os.environ, "CLAUDE_PROJECT_DIR": self.out.as_posix()}
-        for bash_command, expected in (("git diff", 0), ("rm -rf app", 2)):
-            result = subprocess.run([shell, "-c", command], input=bash_payload(bash_command), text=True,
-                                    capture_output=True, env=env)
-            self.assertEqual(result.returncode, expected, (bash_command, result.stderr))
+        for command, agent_type, expected in (("git diff", "reviewer", 0), ("rm -rf app", "reviewer", 2),
+                                              ("rm -rf app", "", 0)):
+            result = subprocess.run([shell, "-c", hook["command"]], input=bash_payload(command, agent_type),
+                                    text=True, capture_output=True, env=env)
+            self.assertEqual(result.returncode, expected, (command, agent_type, result.stderr))
+
+    def test_without_python_the_reviewer_is_blocked_and_the_main_session_is_not(self) -> None:
+        shell = shutil.which("sh") or shutil.which("bash")
+        if not shell:
+            self.skipTest("no POSIX shell on this machine")
+        fallback = render_harness.NO_PYTHON[GUARD]
+        self.assertIn(fallback, render_harness.hook_command(GUARD))
+        for payload, expected in ((bash_payload("git diff"), 2), (bash_payload("git diff").replace('": "', '":"'), 2),
+                                  (bash_payload("rm -rf app", ""), 0), (bash_payload("ls", "verifier"), 0)):
+            result = subprocess.run([shell, "-c", fallback], input=payload, text=True, capture_output=True)
+            self.assertEqual(result.returncode, expected, payload)
+        self.assertNotIn("exit 2", render_harness.hook_command(".claude/hooks/format_on_edit.py"))
+
+
+class InterviewTests(unittest.TestCase):
+    def test_no_ask_user_question_call_has_more_than_four_questions(self) -> None:
+        """AskUserQuestion takes at most 4 questions; a question marked as a follow-up call is its own call."""
+        text = (ROOT / "skills/scaffold/references/interview.md").read_text(encoding="utf-8")
+        waves = re.split(r"^## (?=Wave )", text, flags=re.M)[1:]
+        self.assertEqual(len(waves), 3)
+        for wave in waves:
+            for batch in re.split(r"^### ", wave, flags=re.M):  # greenfield and retrofit are separate calls
+                questions = re.split(r"^(?=\d+\. \*\*)", batch, flags=re.M)[1:]
+                main = [q for q in questions if "follow-up call" not in q.split("\n- ")[0]]
+                with self.subTest(wave=wave.splitlines()[0], batch=batch.splitlines()[0]):
+                    self.assertLessEqual(len(main), 4, [q.splitlines()[0] for q in main])
+        self.assertIn("follow-up call", re.search(r"^5\. \*\*Agent roles\*\*.*?(?=^\S)", text, re.M | re.S).group(0))
 
 
 class RolesLockAndUpgradeTests(unittest.TestCase):
-    def test_lock_records_roles_and_rejects_unknown_values(self) -> None:
+    def write_lock(self, out: str, choices: dict) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(SCRIPTS / "write_lock.py"), "--out", out],
+                              input=json.dumps({"choices": choices}), capture_output=True, text=True)
+
+    def test_lock_records_roles_and_rejects_bad_values(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            for roles, ok in (("review", True), ("squad", False)):
-                done = subprocess.run([sys.executable, str(SCRIPTS / "write_lock.py"), "--out", tmp],
-                                      input=json.dumps({"choices": {"roles": roles}}), capture_output=True, text=True)
-                self.assertEqual(done.returncode == 0, ok, done.stderr)
+            for choices in ({"roles": "squad"}, {"roles": "review", "harness": "minimal"}):
+                done = self.write_lock(tmp, choices)
+                self.assertNotEqual(done.returncode, 0, choices)
+                self.assertIn("roles", done.stderr)
+            self.assertEqual(self.write_lock(tmp, {"roles": "review", "harness": "standard"}).returncode, 0)
             lock = json.loads((Path(tmp) / "scaffold.lock.json").read_text(encoding="utf-8"))
             self.assertEqual(lock["choices"]["roles"], "review")
 
     def make_project(self, base: Path, roles: str) -> Path:
-        """A standard-harness project with its lock, minus the reviewer files (as if they predated roles)."""
-        render(base, roles=roles or "none", extra=("--skills", "none"))
-        for rel in REVIEW_FILES:
-            (base / rel).unlink(missing_ok=True)
+        """A standard-harness project with its lock, minus the reviewer files and guard (as if before roles)."""
+        render(base, roles="none", extra=("--skills", "none"))
         choices = {"stack": "fastapi", "architecture": "layered", "team": "solo", "database": "sqlite",
                    "harness": "standard", "extras": [], "skills": "none"}
         if roles:
@@ -225,28 +296,43 @@ class RolesLockAndUpgradeTests(unittest.TestCase):
         lock = {"lockVersion": 1, "generator": {"name": "slash-scaffold", "version": "0.6.0"},
                 "mode": "greenfield", "project": {"name": "demo"},
                 "blueprint": {"id": "fastapi", "version": "1", "status": "stable", "source": "blueprint"},
-                "choices": choices,
-                "files": {"created": [p for p in tree(base) if p not in REVIEW_FILES], "proposed": []}}
+                "choices": choices, "files": {"created": list(tree(base)), "proposed": []}}
         (base / "scaffold.lock.json").write_text(json.dumps(lock), encoding="utf-8")
         return base
 
-    def upgrade(self, project: Path) -> dict:
-        done = subprocess.run([sys.executable, str(SCRIPTS / "upgrade_project.py"), str(project)],
+    def upgrade(self, project: Path, *args: str) -> dict:
+        done = subprocess.run([sys.executable, str(SCRIPTS / "upgrade_project.py"), str(project), *args],
                               capture_output=True, text=True, check=True)
         return json.loads(done.stdout)
 
-    def test_upgrade_keeps_review_and_adds_nothing_for_none(self) -> None:
+    def test_upgrade_keeps_review_and_registers_its_guard(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            review = self.make_project(Path(tmp) / "review", "review")
-            result = self.upgrade(review)
+            project = self.make_project(Path(tmp) / "review", "review")
+            result = self.upgrade(project)
             self.assertLessEqual(REVIEW_FILES, set(result["created"]))
-            lock = json.loads((review / "scaffold.lock.json").read_text(encoding="utf-8"))
+            self.assertIn(".claude/settings.json.scaffold-proposed", result["proposed"])
+            self.assertEqual(len(guard_hooks(project / ".claude/settings.json.scaffold-proposed")), 1)
+            self.assertEqual(guard_hooks(project / ".claude/settings.json"), [])  # the user's file is untouched
+            lock = json.loads((project / "scaffold.lock.json").read_text(encoding="utf-8"))
             self.assertEqual(lock["choices"]["roles"], "review")
+
+    def test_upgrade_adds_nothing_for_none_or_old_locks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
             for roles in ("none", ""):
                 project = self.make_project(Path(tmp) / f"none{roles}", roles)
                 result = self.upgrade(project)
                 self.assertFalse(REVIEW_FILES & set(result["created"]), roles)
-                self.assertFalse((project / ".claude/agents/reviewer.md").exists())
+                self.assertNotIn(".claude/settings.json.scaffold-proposed", result["proposed"], roles)
+                lock = json.loads((project / "scaffold.lock.json").read_text(encoding="utf-8"))
+                self.assertEqual(lock["choices"].get("roles"), roles or None)
+
+    def test_minimal_upgrade_records_no_roles(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = self.make_project(Path(tmp) / "min", "review")
+            result = self.upgrade(project, "--level", "minimal")
+            self.assertEqual(result["roles"], [])
+            lock = json.loads((project / "scaffold.lock.json").read_text(encoding="utf-8"))
+            self.assertEqual((lock["choices"]["harness"], lock["choices"]["roles"]), ("minimal", "none"))
 
 
 if __name__ == "__main__":
