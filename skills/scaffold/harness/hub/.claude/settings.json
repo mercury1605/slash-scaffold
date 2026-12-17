@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 scripts/setup.py)",
+      "Bash(python3 scripts/setup.py --no-git)",
+      "Bash(python3 scripts/setup.py check)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)"
+    ]
+  }
+}

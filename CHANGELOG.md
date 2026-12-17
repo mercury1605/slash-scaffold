@@ -6,6 +6,11 @@
   React and Vite gotchas (without the ones that only describe the blueprint's own template), and the dev
   URL `http://localhost:5173`.
 - The monorepo layout (`layout=monorepo`) is now **stable**: both pairs are green in CI on `main`.
+- New, experimental: context hub for services in separate repositories (#38). `/scaffold hub` creates
+  `hub/` (rules and index, `workspace.json`, knowledge, contracts, backlog with a sample PBI, and a
+  standard-library `scripts/setup.py` that clones or pulls the repositories, regenerates the parent
+  `CLAUDE.md` and checks the hub); `/scaffold hub=../hub` registers a service and adds one import line to
+  its `CLAUDE.md`. The Wave 2 layout question now asks how many parts the project has first.
 
 ## 0.6.0 - 2026-12-12
 
