@@ -10,8 +10,9 @@ the PR that makes it stale.
   (reviewer subagent, `roles=review`) are merged into `main` under "Unreleased"; the maintainer tested them
   and reported that everything works. The maintainer creates the GitHub releases and tags. `v0.6.0` is
   published and includes 0.5.1, which has no release or tag of its own.
-- **Open:** #47 (`log_event` and `/metrics`), #48 (custom metrics.json and static HTML report) and #42
-  (agent team, extends #41). #34 (Codex and Antigravity) is deferred, with draft PR #36 on
+- **Open:** #47 (`log_event` and `/metrics`), #48 (custom metrics.json and static HTML report), #42
+  (agent team, extends #41) and the token cost issues #52 (audit script), #53 (cheaper defaults), #54
+  (trim-output hook) and #55 (slimmer SKILL.md), not yet placed in the order. #34 (Codex and Antigravity) is deferred, with draft PR #36 on
   `feat/agents-option`; it needs a new release number before it can merge. Claude Code comes first.
 - **Blueprints:** all four are stable. The verify matrix has 20 combinations (`react-spa` runs only with
   database `none`) and 2 monorepo pairs.
@@ -21,7 +22,7 @@ the PR that makes it stale.
   Next waves: `session_context`, `precompact_notes`, `guard_bash` (absorbs `block_deploy`),
   `no_test_tampering`, and `Bash`/`NotebookEdit` coverage for both `protect_paths` and `guard_harness`
   (today a speed bump: `touch .claude/harness-edit.on` from Bash unlocks it) (wave 2); `role_guard` and
-  subagent hooks with #41/#42 (wave 3); approval gates and `approve.py` (wave 4); metrics log (wave 5).
+  subagent hooks with #42 (wave 3, building on the `agent_type` guard that #41 shipped); approval gates and `approve.py` (wave 4); metrics log (wave 5).
   The live-session checks listed in #44 (real payload field names, matcher and `if`, the Stop block cap,
   Windows latency) are still open.
 - **Tests:** offline (`python3 -m unittest discover -s tests -v`), no API key needed. The weekly
