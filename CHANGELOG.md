@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 - 2026-12-18
 
 - Fix: the reviewer's Bash guard no longer blocks other sessions when the hook input cannot be read; it
   still blocks when that input mentions `reviewer`.
