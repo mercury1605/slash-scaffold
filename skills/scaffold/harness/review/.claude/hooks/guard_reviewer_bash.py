@@ -11,8 +11,8 @@ operator (`;`, `&&`, `|`, `>`, `<`, `$`, backticks, newlines), git global option
 `--output`, which writes a file.
 
 This is a safety hook, so it fails closed for the reviewer: input it cannot read blocks the command when
-it mentions `reviewer`. Other unreadable input (empty or not UTF-8 included) is left alone, so a bad payload cannot lock the main
-session out of Bash.
+it mentions `reviewer`. Other unreadable input (empty or not UTF-8 included) is left alone, so a bad
+payload cannot lock the main session out of Bash.
 Exit code 2 blocks the command and sends stderr to Claude.
 """
 
