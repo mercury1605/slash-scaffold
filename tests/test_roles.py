@@ -231,9 +231,15 @@ class GuardHookTests(unittest.TestCase):
         self.assertEqual(self.guard(bad_input).returncode, 2)
 
     def test_unreadable_input_without_reviewer_leaves_bash_alone(self) -> None:
-        for payload in ("not json", "[]", '{"agent_type": "verifier"'):
+        for payload in ("", "not json", "[]", '{"agent_type": "verifier"'):
             with self.subTest(payload=payload):
                 self.assertEqual(self.guard(payload).returncode, 0)
+
+    def test_input_that_is_not_utf8_blocks_only_the_reviewer(self) -> None:
+        for payload, expected in ((b"\xff", 0), (b'{"agent_type": "reviewer", "x": "\xff', 2)):
+            with self.subTest(payload=payload):
+                result = subprocess.run([sys.executable, str(self.out / GUARD)], input=payload, capture_output=True)
+                self.assertEqual(result.returncode, expected)
 
     def test_settings_command_runs_through_a_posix_shell(self) -> None:
         """Claude Code runs hook commands in sh (Git Bash on Windows): the launcher must find Python."""
