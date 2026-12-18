@@ -4,16 +4,16 @@ Written 2026-12-12 for Claude Code CLI sessions on the maintainer's machine. Rea
 first (commands, CI, decisions, conventions), then this file. When a section here goes stale, update it in
 the PR that makes it stale.
 
-## State on 2026-12-12
+## State on 2026-12-18
 
-- **Version:** 0.6.0 in `.claude-plugin/plugin.json` (monorepo layout, CORS for the API blueprints).
-  The maintainer creates the GitHub releases and tags. `v0.6.0` is published and includes 0.5.1, which has no
-  release or tag of its own.
-- **Open:** #38 (context hub), #44 (hook set wave 1), #47 (`log_event` and `/metrics`), #48 (custom
-  metrics.json and static HTML report), #41 (reviewer subagent, `roles=review`; implemented on
-  `feat/reviewer-roles`, manual delegation checklist still to run) and #42 (agent team, extends #41).
-  #34 (Codex and Antigravity) is deferred, with draft PR #36 on `feat/agents-option`; it was
-  waiting for v0.6.0 and needs a new release number before it can merge. Claude Code comes first.
+- **Version:** 0.6.0 in `.claude-plugin/plugin.json`. #38 (context hub), #44 (hook set wave 1) and #41
+  (reviewer subagent, `roles=review`) are merged into `main` under "Unreleased"; the maintainer tested them
+  and reported that everything works. The maintainer creates the GitHub releases and tags. `v0.6.0` is
+  published and includes 0.5.1, which has no release or tag of its own.
+- **Open:** #47 (`log_event` and `/metrics`), #48 (custom metrics.json and static HTML report), #42
+  (agent team, extends #41) and the token cost issues #52 (audit script), #53 (cheaper defaults), #54
+  (trim-output hook) and #55 (slimmer SKILL.md), not yet placed in the order. #34 (Codex and Antigravity) is deferred, with draft PR #36 on
+  `feat/agents-option`; it needs a new release number before it can merge. Claude Code comes first.
 - **Blueprints:** all four are stable. The verify matrix has 20 combinations (`react-spa` runs only with
   database `none`) and 2 monorepo pairs.
 - **Hooks:** wave 1 of the hook set (#44) adds opt-in `stop_verify.py` and `guard_harness.py`
@@ -22,7 +22,7 @@ the PR that makes it stale.
   Next waves: `session_context`, `precompact_notes`, `guard_bash` (absorbs `block_deploy`),
   `no_test_tampering`, and `Bash`/`NotebookEdit` coverage for both `protect_paths` and `guard_harness`
   (today a speed bump: `touch .claude/harness-edit.on` from Bash unlocks it) (wave 2); `role_guard` and
-  subagent hooks with #41/#42 (wave 3); approval gates and `approve.py` (wave 4); metrics log (wave 5).
+  subagent hooks with #42 (wave 3, building on the `agent_type` guard that #41 shipped); approval gates and `approve.py` (wave 4); metrics log (wave 5).
   The live-session checks listed in #44 (real payload field names, matcher and `if`, the Stop block cap,
   Windows latency) are still open.
 - **Tests:** offline (`python3 -m unittest discover -s tests -v`), no API key needed. The weekly
@@ -31,19 +31,14 @@ the PR that makes it stale.
 
 ## Plan, in recommended order
 
-### Context hub (#38) and agent roles (#41, #42)
+### Metrics (#47, #48) and agent roles (#42)
 
-#38 was approved to follow the monorepo layout, which is now stable (design:
-`docs/superpowers/specs/2026-12-12-monorepo-layout-design.md`; `scripts/check_contract.py` is the
-`HttpTaskStore` contract check). #41 targets 0.7.0.
+The agreed order (maintainer, 2026-12-12, from `plans/next-steps-2026-12.md`) was #38, #44, #47, #41.
+#38, #44 and #41 are done, so **#47 is next**.
 
-Agreed priority order (maintainer, 2026-12-12, from `plans/next-steps-2026-12.md`): **#38, then #44, then
-#47, then #41**.
-
-- #48 comes after #47, and only once there is real data.
+- #48 depends on #47, and comes only once there is real data.
 - #42 is the agent-team roadmap, opened in stages after #41, each stage measured before the next.
 - #34 and draft PR #36 (Codex and Antigravity) stay deferred and need a new release number.
-- Dependencies: #47 depends on #44, and #48 depends on #47.
 
 ### 3. Authentication add-on (needs an issue first)
 

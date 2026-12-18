@@ -10,7 +10,9 @@ Allowed for the reviewer: `git diff`, `git log`, `git show`, `git status`, `git 
 operator (`;`, `&&`, `|`, `>`, `<`, `$`, backticks, newlines), git global options such as `-c`, and
 `--output`, which writes a file.
 
-This is a safety hook, so it fails closed: input it cannot read blocks the command.
+This is a safety hook, so it fails closed for the reviewer: input it cannot read blocks the command when
+it mentions `reviewer`. Other unreadable input (empty or not UTF-8 included) is left alone, so a bad
+payload cannot lock the main session out of Bash.
 Exit code 2 blocks the command and sends stderr to Claude.
 """
 
@@ -51,13 +53,16 @@ def block(message: str) -> NoReturn:
 
 def main() -> None:
     with contextlib.suppress(AttributeError, OSError):
-        sys.stdin.reconfigure(encoding="utf-8")  # Windows defaults to a legacy code page
         sys.stderr.reconfigure(encoding="utf-8")
+    # Lenient decoding: the `reviewer` check below must also work on input that is not valid UTF-8.
+    raw = sys.stdin.buffer.read().decode("utf-8", "replace")
     try:
-        payload = json.load(sys.stdin)
+        payload = json.loads(raw)
         if not isinstance(payload, dict):
             raise ValueError("the hook input is not an object")
     except ValueError:
+        if REVIEWER not in raw:
+            return
         block("Blocked: guard_reviewer_bash could not read the hook input, so the command is not allowed.")
     if payload.get("agent_type") != REVIEWER:
         return  # not the reviewer: this guard does not apply
