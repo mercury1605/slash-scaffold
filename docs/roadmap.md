@@ -15,6 +15,7 @@
 | 10. v0.4.1 | Hardening: offline tests for the default skills (plugin ids, marketplaces, docs in sync, `--skills` parsing, idempotent merge) and renderer determinism across all blueprints and levels | done |
 | 11. v0.5.0 | Fourth blueprint `react-spa` (React 19, Vite 8, Zod, Vitest, Testing Library): browser-only tasks slice in `localStorage`, optional `VITE_API_URL` to use a NestJS or FastAPI API; added to the verify matrix (experimental until CI is green; stable since v0.5.1) | done |
 | 12. v0.6.0 | Monorepo layout (`layout=monorepo`): `fastapi` or `nestjs-api` plus `react-spa` in `apps/`, one composed harness and CI workflow, per-app formatter, `/tasks` contract check in the verify matrix (experimental until CI was green on `main`; stable after v0.6.0) | done |
+| 13. v0.7.0 | Experimental context hub for services in separate repositories (`/scaffold hub`, #38); opt-in hooks `stop_verify.py` and `guard_harness.py` with hook config lint (#44); opt-in read-only `reviewer` subagent (`roles=review`, #41) | done |
 
 Out of scope for now: authentication boilerplate. Services in separate repositories: experimental context
-hub (`/scaffold hub`, #38), not yet released.
+hub (`/scaffold hub`, #38).

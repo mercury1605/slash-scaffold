@@ -6,10 +6,10 @@ the PR that makes it stale.
 
 ## State on 2026-12-18
 
-- **Version:** 0.6.0 in `.claude-plugin/plugin.json`. #38 (context hub), #44 (hook set wave 1) and #41
-  (reviewer subagent, `roles=review`) are merged into `main` under "Unreleased"; the maintainer tested them
-  and reported that everything works. The maintainer creates the GitHub releases and tags. `v0.6.0` is
-  published and includes 0.5.1, which has no release or tag of its own.
+- **Version:** 0.7.0 in `.claude-plugin/plugin.json` (context hub #38, hook set wave 1 #44, reviewer
+  subagent #41; the maintainer tested them before the release). The maintainer creates the GitHub releases
+  and tags: `v0.7.0` goes on the merge commit of the release PR. `v0.6.0` is published and includes 0.5.1,
+  which has no release or tag of its own.
 - **Open:** #47 (`log_event` and `/metrics`), #48 (custom metrics.json and static HTML report), #42
   (agent team, extends #41) and the token cost issues #52 (audit script), #53 (cheaper defaults), #54
   (trim-output hook) and #55 (slimmer SKILL.md), not yet placed in the order. #34 (Codex and Antigravity) is deferred, with draft PR #36 on
