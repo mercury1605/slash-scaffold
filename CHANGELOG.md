@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix: the reviewer's Bash guard no longer blocks other sessions when the hook input cannot be read; it
+  still blocks when that input mentions `reviewer`.
 - New interview question `roles` (#41), asked in a follow-up call after Wave 3: `roles=review` (Standard
   or Full harness, off by default) adds a read-only `reviewer` subagent, a Bash guard hook in
   `.claude/settings.json` that allows only read-only git commands when the hook input's `agent_type` is

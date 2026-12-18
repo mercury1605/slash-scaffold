@@ -6,6 +6,7 @@ network or API key is needed.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -34,6 +35,14 @@ def rmtree(path: Path) -> None:
 def git(*args, cwd) -> None:
     done = run("git", *args, cwd=cwd)
     assert done.returncode == 0, done.stderr
+
+
+class MarkerTests(unittest.TestCase):
+    def test_hub_py_and_setup_py_use_the_same_generated_marker(self) -> None:
+        marker = re.compile(r'^MARKER = "(.*)"', re.MULTILINE)
+        setup_py = ROOT / "skills/scaffold/harness/hub/scripts/setup.py"
+        first, second = (marker.search(path.read_text(encoding="utf-8")).group(1) for path in (HUB_PY, setup_py))
+        self.assertEqual(first, second)
 
 
 @unittest.skipUnless(shutil.which("git"), "git is required")

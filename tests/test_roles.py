@@ -224,11 +224,16 @@ class GuardHookTests(unittest.TestCase):
                     self.assertEqual(self.guard(bash_payload(command, agent_type)).returncode, 0)
 
     def test_fails_closed_on_unreadable_input(self) -> None:
-        for payload in ("not json", "[]", "", '"reviewer"'):
+        for payload in ('{"agent_type": "reviewer"', '"reviewer"'):
             with self.subTest(payload=payload):
                 self.assertEqual(self.guard(payload).returncode, 2)
         bad_input = json.dumps({"agent_type": "reviewer", "tool_input": "git diff"})
         self.assertEqual(self.guard(bad_input).returncode, 2)
+
+    def test_unreadable_input_without_reviewer_leaves_bash_alone(self) -> None:
+        for payload in ("not json", "[]", '{"agent_type": "verifier"'):
+            with self.subTest(payload=payload):
+                self.assertEqual(self.guard(payload).returncode, 0)
 
     def test_settings_command_runs_through_a_posix_shell(self) -> None:
         """Claude Code runs hook commands in sh (Git Bash on Windows): the launcher must find Python."""
