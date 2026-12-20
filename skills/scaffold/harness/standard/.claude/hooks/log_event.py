@@ -5,7 +5,8 @@ Registered for PostToolUse (async), SubagentStop, StopFailure and SessionEnd; th
 call append() to record a block. The log stays on this machine (the folder ignores itself in git).
 
 Never logged: prompts, commands, tool results or error messages. Only the event, tool and agent
-names, the duration, short codes and the path of an edited file inside the project.
+names, the duration, short codes and the path of a file inside the project that a tool read or edited.
+Above 5 MB the log moves to hooks.jsonl.1, replacing the one before.
 
 Logging never gets in the way: any problem is ignored and the hook exits 0.
 """
@@ -22,11 +23,50 @@ from pathlib import Path
 
 LOG = ".claude/logs/hooks.jsonl"
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%S+00:00"  # git_metrics.py compares these as text
+MAX_BYTES = 5_000_000
+LOCK_WAIT = 2.0  # seconds; a blocking hook calls us before it decides, so never wait near its timeout
 CODE_RE = re.compile(r"^[a-z_-]{1,40}$")  # a code such as rate_limit, never free text
 
 
 def project_dir(cwd: str | None = None) -> Path:
     return Path(os.environ.get("CLAUDE_PROJECT_DIR") or cwd or ".").resolve()
+
+
+@contextlib.contextmanager
+def locked(path: Path):
+    """One writer at a time: hooks run in parallel, and Windows appends are not atomic.
+
+    Raises OSError after LOCK_WAIT seconds, so a stuck writer costs a log line, not a hook decision.
+    """
+    with path.open("a+b") as handle:
+        handle.seek(0)
+        if os.name == "nt":
+            import msvcrt
+
+            def take() -> None:
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+
+        else:
+            import fcntl
+
+            def take() -> None:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+        deadline = time.monotonic() + LOCK_WAIT
+        while True:
+            try:
+                take()
+                break
+            except OSError:
+                if time.monotonic() > deadline:
+                    raise
+                time.sleep(0.01)
+        try:
+            yield
+        finally:
+            if os.name == "nt":
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 def append(cwd: str | None = None, **fields: object) -> None:
@@ -40,8 +80,13 @@ def append(cwd: str | None = None, **fields: object) -> None:
         if not ignore.exists():
             ignore.write_text("*\n", encoding="utf-8")
         record = {"time": time.strftime(TIME_FORMAT, time.gmtime()), **fields}
-        with log.open("a", encoding="utf-8", newline="\n") as handle:
-            handle.write(json.dumps({k: v for k, v in record.items() if v is not None}) + "\n")
+        line = json.dumps({k: v for k, v in record.items() if v is not None}) + "\n"
+        with locked(log.with_name("hooks.lock")):
+            with contextlib.suppress(OSError):  # no log yet, or open elsewhere: rotate next time
+                if log.stat().st_size > MAX_BYTES:
+                    os.replace(log, log.with_name(log.name + ".1"))
+            with log.open("a", encoding="utf-8", newline="\n") as handle:
+                handle.write(line)
 
 
 def event_fields(payload: dict) -> dict:

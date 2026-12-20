@@ -163,7 +163,7 @@ def run_checks(project: Path, commands: list[str], deadline: float) -> tuple[str
 
 
 def log_verify(result: str) -> None:
-    with contextlib.suppress(Exception):
+    with contextlib.suppress(BaseException):  # a foreign log_event.py must not decide for us
         sys.dont_write_bytecode = True  # no __pycache__ in .claude/hooks
         import log_event
 

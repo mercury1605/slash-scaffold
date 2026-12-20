@@ -1,6 +1,6 @@
 ---
 name: metrics
-description: Show delivery metrics from git (commit rhythm and size, test coverage of changes, Claude co-authoring, fixes and reverts) and from the local hook log (tool calls, blocks, red verify runs). Use when asked how the project is going or before a retro.
+description: Show delivery metrics from git (commit rhythm and size, test coverage of changes, Claude co-authoring, fixes and reverts) and from the local hook log (successful tool calls, blocks, red verify runs). Use when asked how the project is going or before a retro.
 allowed-tools:
   - Bash(python3 .claude/scripts/git_metrics.py*)
   - Bash(python .claude/scripts/git_metrics.py*)

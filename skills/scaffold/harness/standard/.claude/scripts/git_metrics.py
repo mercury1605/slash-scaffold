@@ -4,7 +4,7 @@
 Usage: python3 .claude/scripts/git_metrics.py [--days 30] [--json]
 
 When .claude/logs/hooks.jsonl exists (written by the log_event hook on this machine), it also reports
-tool calls, sessions, blocks per hook and red Stop-verify runs.
+successful tool calls, sessions, blocks per hook and red Stop-verify runs.
 
 Reports, for the window: commits, active days, commits per author, median commit size (lines
 changed), share of commits that touch tests, share of commits with a Claude co-author trailer,
@@ -129,18 +129,24 @@ def render(m: dict) -> str:
 
 def read_hook_log(days: int, path: Path = Path(".claude/logs/hooks.jsonl")) -> dict:
     """Summary of the hook log for the window; {} when there is nothing."""
-    since = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(time.time() - days * 86400))
-    try:
-        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-    except OSError:
-        return {}
+    since = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(max(0, time.time() - days * 86400)))
+    lines = []
+    for log in (path.with_name(path.name + ".1"), path):  # the rotated log first: oldest records
+        try:
+            lines += log.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
     records = []
     for line in lines:
         try:
             record = json.loads(line)
-        except ValueError:
-            continue  # a half-written line
-        if isinstance(record, dict) and str(record.get("time", "")) >= since:
+        except (ValueError, RecursionError):
+            continue  # a half-written or damaged line
+        if (
+            isinstance(record, dict)
+            and isinstance(record.get("event"), str)
+            and str(record.get("time", "")) >= since
+        ):
             records.append(record)
     if not records:
         return {}
@@ -167,7 +173,7 @@ def render_hooks(h: dict, days: int) -> str:
     blocks = ", ".join(f"{name} {count}" for name, count in h["blocks"].items()) or "none"
     lines = [
         f"Hook log on this machine, last {days} days",
-        f"- Tool calls: {h['tool_calls']}, sessions ended: {h['sessions_ended']}, "
+        f"- Successful tool calls: {h['tool_calls']}, sessions ended: {h['sessions_ended']}, "
         f"turns ended by an error: {h['turns_failed']}",
         f"- Blocks per hook: {blocks}",
     ]
@@ -186,17 +192,20 @@ def main() -> int:
     parser.add_argument("--days", type=int, default=30, help="window in days (default 30)")
     parser.add_argument("--json", action="store_true", help="print JSON instead of text")
     args = parser.parse_args()
+    notices = sys.stderr if args.json else sys.stdout  # --json keeps stdout parseable
     hooks = read_hook_log(args.days)
     try:
         commits = read_commits(args.days)
     except (RuntimeError, OSError) as exc:
-        print(f"No git metrics: {exc}")
+        print(f"No git metrics: {exc}", file=notices)
         commits = None
     if not commits:
         if commits is not None:
-            print(f"No commits in the last {args.days} days, nothing to measure.")
-        if hooks:
-            print(json.dumps({"hooks": hooks}, indent=2) if args.json else render_hooks(hooks, args.days))
+            print(f"No commits in the last {args.days} days, nothing to measure.", file=notices)
+        if args.json:
+            print(json.dumps({"hooks": hooks} if hooks else {}, indent=2))
+        elif hooks:
+            print(render_hooks(hooks, args.days))
         return 0
     metrics = summarize(commits, args.days)
     if args.json:

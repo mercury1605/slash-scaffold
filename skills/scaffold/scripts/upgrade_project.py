@@ -8,7 +8,10 @@ into a temporary folder, and then, per file:
 
   - missing in the project                      -> created
   - exists, and the lock says an earlier run made it
-    (files.created / files.proposed)            -> kept untouched (it is yours now)
+    (files.created / files.proposed)            -> kept untouched (it is yours now), except generated
+                                                   scripts (.claude/hooks/*.py, .claude/scripts/,
+                                                   the metrics skill): <file>.scaffold-proposed when
+                                                   they differ
   - exists, not in the lock, content differs    -> <file>.scaffold-proposed
   - exists, not in the lock, same content       -> left alone
   - listed in the lock but deleted by the user  -> skipped (a deletion is respected)
@@ -124,6 +127,32 @@ def modernize_hook_commands(settings: dict, render_harness) -> None:
                     hook["command"] = legacy[hook["command"]]
 
 
+# Code we ship and fix between releases, opt-in hooks included: a newer copy is offered, never applied.
+GENERATED_CODE = (".claude/hooks/", ".claude/scripts/", ".claude/skills/metrics/")
+
+
+def is_generated_code(rel: str) -> bool:
+    return rel.startswith(GENERATED_CODE) and not rel.endswith(".json")  # config.json holds user settings
+
+
+def read_loose(path: Path) -> str:
+    """For comparing only: a user's file in another encoding is different, not a crash."""
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def propose(target: Path, rel: str, content: str, result: dict, dry_run: bool) -> None:
+    pending = target.with_name(target.name + ".scaffold-proposed")
+    name = rel + ".scaffold-proposed"
+    if not pending.exists():
+        result["proposed"].append(name)
+        if not dry_run:
+            load_module("render_harness").write_lf(pending, content)  # write_text(newline=) needs 3.10
+    elif read_loose(pending) == content:
+        result["kept"].append(name)  # same proposal still waiting for review
+    else:
+        result["skipped"].append(name)  # the user's copy wins
+
+
 def merged_settings(project: Path, rendered: Path, team: bool = False, roles: list[str] | None = None) -> str | None:
     """The user's settings.json with our rules and hooks merged in, or None when nothing would change."""
     existing = project / ".claude/settings.json"
@@ -184,18 +213,21 @@ def upgrade(project: Path, level: str | None, team: bool, dry_run: bool, today: 
                 if not dry_run:
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_text(content, encoding="utf-8")
-            elif rel in ours or target.read_text(encoding="utf-8") == content:
+            elif (rel in ours and not is_generated_code(rel)) or read_loose(target) == content:
                 result["kept"].append(rel)
             else:
-                pending = target.with_name(target.name + ".scaffold-proposed")
-                if not pending.exists():
-                    result["proposed"].append(rel + ".scaffold-proposed")
-                    if not dry_run:
-                        pending.write_text(content, encoding="utf-8")
-                elif pending.read_text(encoding="utf-8") == content:
-                    result["kept"].append(rel + ".scaffold-proposed")
-                else:
-                    result["skipped"].append(rel + ".scaffold-proposed")
+                propose(target, rel, content, result, dry_run)
+        # Opt-in hooks are not rendered again, but a project that has ours gets its newer version offered.
+        # "Ours" is the shipped docstring line: a user's own hook with the same file name is left alone.
+        for src in sorted((HERE.parent / "harness/hooks").glob("*.py")):
+            rel = f".claude/hooks/{src.name}"
+            target = project / rel
+            content = src.read_text(encoding="utf-8")
+            if not target.exists():
+                continue
+            current = read_loose(target)
+            if current != content and content.splitlines()[1] in current:
+                propose(target, rel, content, result, dry_run)
     from_version = (lock.get("generator") or {}).get("version", "unknown")
     to_version = load_module("write_lock").plugin_version()
     result.update({"fromVersion": from_version, "toVersion": to_version, "level": params["level"],

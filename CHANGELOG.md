@@ -4,7 +4,9 @@
 
 - Observability (#47): the standard and full harness add `log_event.py`, which writes tool calls, subagent
   stops, failed turns, session ends, blocks and Stop-verify results to `.claude/logs/hooks.jsonl` (local,
-  git-ignored; no prompts, commands or output). `/metrics` now summarises it.
+  git-ignored; no prompts, commands or output; rotated at 5 MB). `/metrics` now summarises it.
+- `/scaffold upgrade` now writes `<file>.scaffold-proposed` for a generated hook or metrics script that
+  differs from the current one, so fixes reach existing projects without overwriting anything.
 - Context hub: `register` fills `url` in `workspace.json` from the service's `origin` remote when it has one
   (usually a retrofit; local paths are skipped, passwords and http(s) userinfo are never written), and `/scaffold` now fills the new service page (and the hub overview, from
   the project description) instead of leaving placeholders.

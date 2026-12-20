@@ -47,7 +47,7 @@ def reason(command: object) -> str:
 
 
 def log_block(hook: str, code: str) -> None:
-    with contextlib.suppress(Exception):  # logging must never change the decision
+    with contextlib.suppress(BaseException):  # logging must never change the decision, not even by exiting
         sys.dont_write_bytecode = True  # no __pycache__ in .claude/hooks
         import log_event
 

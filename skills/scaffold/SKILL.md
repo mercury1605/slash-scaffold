@@ -105,7 +105,8 @@ harness. It skips the interview and Steps 1 to 5, and never overwrites anything.
 2. **Apply.** Run the same command without `--dry-run`. It creates only missing files, writes
    conflicts as `<file>.scaffold-proposed`, and updates `scaffold.lock.json` (generator version,
    new files, an `upgrades` history entry). Files the lock says an earlier run created are never
-   touched, even if the user edited them, and files the user deleted stay deleted.
+   touched, even if the user edited them (a generated hook or metrics script that differs gets a
+   proposal), and files the user deleted stay deleted.
 3. **Verify.** Run the project's own check commands from the `commands`/`verify` entries in the
    lock (or the generated `CLAUDE.md`), following Step 6's rules. The upgrade must not add new
    failures; if a check was already failing, report it as pre-existing. Do not edit existing files.
@@ -195,9 +196,11 @@ list to show progress if it is available.
    - `standard`: plus `docs/architecture.md`, `REVIEW.md`, `specs/` (workflow and template),
      `.claude/settings.json` (pre-approves exactly the verify and other safe commands, denies
      reading `.env` files, registers the hooks), `.claude/hooks/` (block edits to `.env` files and
-     lockfiles, format the edited file), the `verifier` subagent, and three project skills:
+     lockfiles, format the edited file, and `log_event.py`: a local, git-ignored log of hook events in
+     `.claude/logs/hooks.jsonl`, with tool names and file paths but no prompts, commands or output), the
+     `verifier` subagent, and three project skills:
      `/plan-feature` (plan before coding, saved as a spec), `/verify` (run the checks) and `/metrics`
-     (`.claude/scripts/git_metrics.py`, read-only delivery metrics from git). There is
+     (`.claude/scripts/git_metrics.py`, read-only metrics from git and the hook log). There is
      no `/plan` skill because Claude Code already has a built-in `/plan`.
    - `full`: plus `intent/` (workflow and template) and `/capture-intent`; `/plan-feature` then
      reads the accepted intent and the spec records which intent it came from.
@@ -343,6 +346,9 @@ Keep it short and concrete:
 4. Default skills: say they are enabled for this project only, and that on first launch Claude
    Code will ask to install them (accept once, or run the `claude plugin install ... --scope project`
    lines from the report). Say that `skills=none` skips them.
-5. Suggested next steps: say whether Step 7b created the repository and first commit. If it was
+5. Standard or full harness: say that hook events are logged locally to `.claude/logs/hooks.jsonl` (no
+   prompts, commands or output), that `/metrics` reads it, and that removing the `log_event.py` entries
+   from `.claude/settings.json` turns it off.
+6. Suggested next steps: say whether Step 7b created the repository and first commit. If it was
    skipped because there is no repository and `git=false` or no git identity, suggest `git init`
    and a first commit. Never commit in retrofit mode. Then try `/plan-feature` on a first feature if the harness includes it.
