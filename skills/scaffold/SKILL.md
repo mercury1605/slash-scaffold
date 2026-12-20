@@ -239,7 +239,7 @@ list to show progress if it is available.
    after you have verified the commands, then render it the same way with `--harness-file`.
    The renderer rejects incomplete data with a list of what is missing; fix and re-run.
 
-   **Context hub** (`hub=<path>`, greenfield or retrofit): once the harness is rendered, run the
+   **Context hub** (`hub=<path>`, greenfield or retrofit): after Verify (Step 6) passes, run the
    `hub.py register` step from [references/hub.md](references/hub.md).
 6. **Team kit** (`--team`, when the user is a team or picked it as an extra): `docs/team.md`
    (ownership table per module or layer, branches, PR flow, branch-protection steps, parallel work

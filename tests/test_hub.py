@@ -122,6 +122,21 @@ class HubTests(unittest.TestCase):
         self.assertEqual([r["url"] for r in repos],
                          ["https://example.com/shop/orders-api.git", "git@example.com:shop/web.git"])
 
+    def test_register_writes_the_new_service_page_and_keeps_an_existing_one(self) -> None:
+        api = self.service("orders-api")
+        done = self.register(api, "api", "--purpose", "Takes orders.", "--talks-to", "Called by web.",
+                             "--commands", r"`uv run pytest tests\unit`")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        page = self.hub / "knowledge/services/orders-api.md"
+        text = page.read_text(encoding="utf-8")
+        self.assertIn("## Purpose\n\nTakes orders.\n\n## Owner", text)
+        self.assertNotIn("two or three sentences", text)
+        self.assertIn("## Talks to\n\nCalled by web.\n\nServices it calls", text)
+        self.assertIn("## Commands\n\n`uv run pytest tests\\unit`\n\nSee the service's own", text)
+        self.assertIn("Who reviews changes", text)
+        self.assertEqual(self.register(api, "api", "--purpose", "Other.").returncode, 0)
+        self.assertEqual(page.read_text(encoding="utf-8"), text)
+
     def test_register_url_is_shareable_and_without_secrets(self) -> None:
         cases = {  # folder: (origin, --url, expected)
             "no-origin": (None, None, ""),

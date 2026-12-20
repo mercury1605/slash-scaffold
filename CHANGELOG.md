@@ -5,6 +5,9 @@
 - Context hub: `register` fills `url` in `workspace.json` from the service's `origin` remote when it has one
   (usually a retrofit; local paths are skipped, passwords and http(s) userinfo are never written), and `/scaffold` now fills the new service page (and the hub overview, from
   the project description) instead of leaving placeholders.
+- Fix: the new service page is written by `hub.py register` (`--purpose`, `--talks-to`, `--commands`),
+  after Verify. Editing it needed a permission for a file outside the service folder, so a headless or
+  unattended run left the placeholders.
 - Interview: the context hub is now suggested when the two parts need separate repositories, and in the
   pre-flight when the repository sits next to a hub or (retrofit) looks like one of several.
 
