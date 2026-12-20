@@ -18,7 +18,7 @@ skill. It asks you a few multiple-choice questions, then:
      file is formatted), a `verifier` subagent that checks the work with a fresh context, a
      `REVIEW.md` review policy, `specs/`, and three project skills: `/plan-feature` (plan before
      coding, saved as a spec), `/verify` (run every check) and `/metrics` (commit rhythm, size,
-     test coverage of changes and Claude co-authoring, read from git). Hooks work on Windows too.
+     test coverage of changes and Claude co-authoring from git, plus blocks and red verify runs from a local hook log). Hooks work on Windows too.
      Two more hooks are opt-in (`hooks=stop-verify,guard-harness`): run `/verify` when Claude ends a
      turn that changed files, and block Claude from editing its own settings, hooks, agents and
      verify checks. The harness guard covers the Edit and Write tools only: a speed bump, not a

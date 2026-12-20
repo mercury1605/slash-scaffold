@@ -350,9 +350,11 @@ def render(text: str, values: dict[str, str], tags: set[str], source: Path) -> s
     return re.sub(r"\n{3,}", "\n\n", text).rstrip("\n") + "\n"
 
 
+LOG_HOOK = ".claude/hooks/log_event.py"
 HOOKS = [
     ("PreToolUse", "Edit|Write|MultiEdit", ".claude/hooks/protect_paths.py"),
     ("PostToolUse", "Edit|Write|MultiEdit", ".claude/hooks/format_on_edit.py"),
+    *((event, "", LOG_HOOK) for event in ("PostToolUse", "SubagentStop", "StopFailure", "SessionEnd")),
 ]
 
 
@@ -372,6 +374,7 @@ HOOK_TIMEOUTS = {
     ".claude/hooks/guard_harness.py": 30,
     REVIEW_GUARD: 30,
     ".claude/hooks/stop_verify.py": 300,
+    LOG_HOOK: 30,
 }
 
 
@@ -477,6 +480,8 @@ def merge_hooks(settings: dict, team: bool = False, extra: list[str] | None = No
         hook = {"type": "command", "command": command}
         if script in HOOK_TIMEOUTS:
             hook["timeout"] = HOOK_TIMEOUTS[script]
+        if script == LOG_HOOK and event == "PostToolUse":
+            hook["async"] = True  # runs after every tool call: never make Claude wait for it
         groups.append({"matcher": matcher, "hooks": [hook]} if matcher else {"hooks": [hook]})
 
 

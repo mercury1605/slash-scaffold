@@ -34,7 +34,16 @@ GUARDED = [
 UNLOCK = ".claude/harness-edit.on"
 
 
-def block(message: str) -> None:
+def log_block(hook: str, code: str) -> None:
+    with contextlib.suppress(Exception):  # logging must never change the decision
+        sys.dont_write_bytecode = True  # no __pycache__ in .claude/hooks
+        import log_event
+
+        log_event.append(event="Block", hook=hook, reason=code)
+
+
+def block(message: str, code: str = "unreadable-input") -> None:
+    log_block("guard_harness", code)
     sys.stderr.write(message + "\n")
     sys.exit(2)
 
@@ -91,7 +100,8 @@ def main() -> None:
     block(
         f"Blocked: {rel} is part of the Claude Code harness (settings, hooks, agents, hook state). "
         f"Tell the user what you want to change and why; they can allow harness edits by creating "
-        f"{UNLOCK} and deleting it afterwards."
+        f"{UNLOCK} and deleting it afterwards.",
+        "harness-file",
     )
 
 

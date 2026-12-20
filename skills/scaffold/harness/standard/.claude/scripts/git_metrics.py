@@ -3,6 +3,9 @@
 
 Usage: python3 .claude/scripts/git_metrics.py [--days 30] [--json]
 
+When .claude/logs/hooks.jsonl exists (written by the log_event hook on this machine), it also reports
+tool calls, sessions, blocks per hook and red Stop-verify runs.
+
 Reports, for the window: commits, active days, commits per author, median commit size (lines
 changed), share of commits that touch tests, share of commits with a Claude co-author trailer,
 share of conventional-commit subjects, and revert/fix counts. Standard library only, Python 3.9+.
@@ -15,7 +18,9 @@ import re
 import statistics
 import subprocess
 import sys
+import time
 from collections import Counter
+from pathlib import Path
 
 SEP = "\x1e"  # marks the start of a commit in the log output
 FIELD = "\x1f"
@@ -122,6 +127,58 @@ def render(m: dict) -> str:
     )
 
 
+def read_hook_log(days: int, path: Path = Path(".claude/logs/hooks.jsonl")) -> dict:
+    """Summary of the hook log for the window; {} when there is nothing."""
+    since = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(time.time() - days * 86400))
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return {}
+    records = []
+    for line in lines:
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue  # a half-written line
+        if isinstance(record, dict) and str(record.get("time", "")) >= since:
+            records.append(record)
+    if not records:
+        return {}
+    events = Counter(r.get("event") for r in records)
+    blocks = Counter(str(r.get("hook")) for r in records if r.get("event") == "Block")
+    streak = longest = 0
+    results = [r.get("result") for r in records if r.get("event") == "Verify"]
+    for result in results:
+        streak = streak + 1 if result == "fail" else 0
+        longest = max(longest, streak)
+    return {
+        "tool_calls": events["PostToolUse"],
+        "sessions_ended": events["SessionEnd"],
+        "turns_failed": events["StopFailure"],
+        "blocks": dict(blocks.most_common()),
+        "verify_runs": len(results),
+        "verify_red": results.count("fail"),
+        "verify_longest_red_streak": longest,
+        "verify_current_red_streak": streak,
+    }
+
+
+def render_hooks(h: dict, days: int) -> str:
+    blocks = ", ".join(f"{name} {count}" for name, count in h["blocks"].items()) or "none"
+    lines = [
+        f"Hook log on this machine, last {days} days",
+        f"- Tool calls: {h['tool_calls']}, sessions ended: {h['sessions_ended']}, "
+        f"turns ended by an error: {h['turns_failed']}",
+        f"- Blocks per hook: {blocks}",
+    ]
+    if h["verify_runs"]:
+        lines.append(
+            f"- Stop-verify: {h['verify_red']} red of {h['verify_runs']} runs, longest red streak "
+            f"{h['verify_longest_red_streak']}, current {h['verify_current_red_streak']}"
+        )
+    return "\n".join(lines)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -129,16 +186,25 @@ def main() -> int:
     parser.add_argument("--days", type=int, default=30, help="window in days (default 30)")
     parser.add_argument("--json", action="store_true", help="print JSON instead of text")
     args = parser.parse_args()
+    hooks = read_hook_log(args.days)
     try:
         commits = read_commits(args.days)
     except (RuntimeError, OSError) as exc:
         print(f"No git metrics: {exc}")
-        return 0
+        commits = None
     if not commits:
-        print(f"No commits in the last {args.days} days, nothing to measure.")
+        if commits is not None:
+            print(f"No commits in the last {args.days} days, nothing to measure.")
+        if hooks:
+            print(json.dumps({"hooks": hooks}, indent=2) if args.json else render_hooks(hooks, args.days))
         return 0
     metrics = summarize(commits, args.days)
-    print(json.dumps(metrics, indent=2) if args.json else render(metrics))
+    if args.json:
+        print(json.dumps({**metrics, "hooks": hooks} if hooks else metrics, indent=2))
+    else:
+        print(render(metrics))
+        if hooks:
+            print("\n" + render_hooks(hooks, args.days))
     return 0
 
 
