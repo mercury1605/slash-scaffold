@@ -38,6 +38,14 @@ With `--yes` and all required keys present (`stack`, `arch`), use the recommende
 other question and do not call AskUserQuestion at all. This is how headless runs (`claude -p`) and
 CI use the skill.
 
+## Hub hint (greenfield and retrofit, every stack)
+
+Not a question. When `hub` is not given, and `../hub/workspace.json` exists or (retrofit) the README or
+code shows this service calling, or called by, a service kept in another repository, add one pre-flight
+line: "This looks like one of several repositories. A context hub (experimental) keeps their contracts and
+backlog in one place: run `/scaffold hub` in the parent folder, then `hub=../hub` here." If the hub already
+exists, only the second step is needed. Never add `hub=` without the user asking.
+
 ## Wave 1 of 3: Foundation
 
 Start the message with the one-line inspection summary, then ask.
@@ -90,7 +98,9 @@ configured.") and ask:
 0. **Parts** (header `Parts`): only when the stack is `fastapi` or `nestjs-api`, greenfield, and
    neither `layout` nor `hub` is given. "How many separately running parts will the project have?"
    - "2: an API and a React web app (Recommended)": `layout=monorepo`, `apps/api` and `apps/web` with
-     one CI and one set of Claude settings. SQLite only, no Docker.
+     one CI and one set of Claude settings. SQLite only, no Docker. End the description with: "If the
+     two need separate repositories (different owners or release schedules), type 'hub' under Other."
+     On that answer, handle it as "Context hub" in the Layout follow-up.
    - "1: just this API": `layout=single`, one app at the repository root.
    - "3 or more": ask the follow-up **Layout** question below in its own call, then continue.
    With `--yes` and no `layout`, use `single`.

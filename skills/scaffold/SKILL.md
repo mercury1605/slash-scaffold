@@ -146,7 +146,8 @@ Before running any command that writes files, show:
 2. The exact native CLI command(s) that will run.
 3. The top-level files and folders that will be created. In retrofit mode, list separately the
    files that will be written as `*.scaffold-proposed` because they already exist.
-4. Anything experimental, and anything the user must install first.
+4. Anything experimental, and anything the user must install first. Add the hub hint line when
+   [references/interview.md](references/interview.md) says so.
 
 Then ask with AskUserQuestion: "Proceed with this scaffold?" with options
 "Proceed (Recommended)", "Change a choice", "Cancel". On "Change a choice", ask only about the
