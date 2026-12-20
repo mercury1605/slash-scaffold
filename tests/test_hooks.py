@@ -136,6 +136,12 @@ class LogTests(unittest.TestCase):
         self.assertEqual([w.wait(timeout=120) for w in writers], [0] * 8)
         self.assertEqual(len(self.records()), 800)
 
+    def test_the_off_file_stops_every_writer(self) -> None:
+        (self.project / ".claude/hook-log.off").touch()
+        self.assertEqual(run_hook(self.project, "log_event.py", payload("PostToolUse")).returncode, 0)
+        self.assertEqual(run_hook(self.project, "protect_paths.py", edit(".env")).returncode, 2)
+        self.assertFalse((self.project / ".claude/logs").exists())
+
     def test_a_held_lock_drops_the_line_and_keeps_the_block(self) -> None:
         spec = importlib.util.spec_from_file_location("held_log", self.project / ".claude/hooks/log_event.py")
         module = importlib.util.module_from_spec(spec)

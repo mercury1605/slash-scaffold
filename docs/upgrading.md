@@ -46,8 +46,9 @@ differs from the current one, and an old proposal is never replaced: delete it t
 The standard and full harness log hook events to `.claude/logs/hooks.jsonl` (local, ignored by git), which
 `/metrics` reads. Accept the proposed `.claude/settings.json` entries **and** the proposed hook and metrics
 scripts together: without the new scripts, blocks are not recorded and `/metrics` does not read the log.
-To turn logging off, remove the four `log_event.py` entries from `.claude/settings.json`; delete the
-`.claude/logs/` folder to drop what was recorded.
+To turn logging off, create the file `.claude/hook-log.off` (commit it to turn it off for everyone); delete
+the `.claude/logs/` folder to drop what was recorded. Removing the `log_event.py` entries from
+`.claude/settings.json` is not enough: the blocking hooks and `stop_verify.py` record their own lines.
 
 ## Opt-in hooks (`stop-verify`, `guard-harness`)
 

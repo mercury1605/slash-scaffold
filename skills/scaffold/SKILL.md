@@ -347,8 +347,8 @@ Keep it short and concrete:
    Code will ask to install them (accept once, or run the `claude plugin install ... --scope project`
    lines from the report). Say that `skills=none` skips them.
 5. Standard or full harness: say that hook events are logged locally to `.claude/logs/hooks.jsonl` (no
-   prompts, commands or output), that `/metrics` reads it, and that removing the `log_event.py` entries
-   from `.claude/settings.json` turns it off.
+   prompts, commands or output), that `/metrics` reads it, and that creating `.claude/hook-log.off` turns
+   it off.
 6. Suggested next steps: say whether Step 7b created the repository and first commit. If it was
    skipped because there is no repository and `git=false` or no git identity, suggest `git init`
    and a first commit. Never commit in retrofit mode. Then try `/plan-feature` on a first feature if the harness includes it.

@@ -6,7 +6,8 @@ call append() to record a block. The log stays on this machine (the folder ignor
 
 Never logged: prompts, commands, tool results or error messages. Only the event, tool and agent
 names, the duration, short codes and the path of a file inside the project that a tool read or edited.
-Above 5 MB the log moves to hooks.jsonl.1, replacing the one before.
+To turn logging off, create .claude/hook-log.off. Above 5 MB the log moves to hooks.jsonl.1,
+replacing the one before.
 
 Logging never gets in the way: any problem is ignored and the hook exits 0.
 """
@@ -22,6 +23,7 @@ import time
 from pathlib import Path
 
 LOG = ".claude/logs/hooks.jsonl"
+OFF = ".claude/hook-log.off"  # covers every caller, and an upgrade leaves it alone
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%S+00:00"  # git_metrics.py compares these as text
 MAX_BYTES = 5_000_000
 LOCK_WAIT = 2.0  # seconds; a blocking hook calls us before it decides, so never wait near its timeout
@@ -72,7 +74,7 @@ def locked(path: Path):
 def append(cwd: str | None = None, **fields: object) -> None:
     with contextlib.suppress(Exception):
         project = project_dir(cwd)
-        if not (project / ".claude").is_dir():
+        if not (project / ".claude").is_dir() or (project / OFF).exists():
             return
         log = project / LOG
         log.parent.mkdir(exist_ok=True)

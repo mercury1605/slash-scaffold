@@ -28,6 +28,7 @@ hooks shipped today use only `type`, `command`, `timeout` and `matcher`. Change 
 | `.claude/skills/*/SKILL.md` | Project skills (`/verify`, `/plan-feature`, ...). |
 | `.claude/state/` | Hook state (`verify.stamp`), ignored by git. |
 | `.claude/logs/hooks.jsonl` | Local hook log read by `/metrics`; the folder ignores itself in git. |
+| `.claude/hook-log.off` | A person creates it to stop all hook logging. |
 | `.claude/*.on` | On-switches a person creates: `guard-tests.on`, `verify-on-stop.on` (commit it to turn the Stop gate on for everyone), `harness-edit.on` (local only, ignored by `.claude/.gitignore`). |
 
 ## Hooks
