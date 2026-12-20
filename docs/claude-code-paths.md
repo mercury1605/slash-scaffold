@@ -27,6 +27,8 @@ hooks shipped today use only `type`, `command`, `timeout` and `matcher`. Change 
 | `.claude/agents/*.md` | Subagents (`verifier`). |
 | `.claude/skills/*/SKILL.md` | Project skills (`/verify`, `/plan-feature`, ...). |
 | `.claude/state/` | Hook state (`verify.stamp`), ignored by git. |
+| `.claude/logs/hooks.jsonl` | Local hook log read by `/metrics`; the folder ignores itself in git. |
+| `.claude/hook-log.off` | A person creates it to stop all hook logging. |
 | `.claude/*.on` | On-switches a person creates: `guard-tests.on`, `verify-on-stop.on` (commit it to turn the Stop gate on for everyone), `harness-edit.on` (local only, ignored by `.claude/.gitignore`). |
 
 ## Hooks
@@ -39,6 +41,7 @@ sends stderr to Claude.
 | --- | --- | --- | --- |
 | `protect_paths.py` | `PreToolUse`, `Edit\|Write\|MultiEdit` | standard, full | safety, `timeout` 30 |
 | `format_on_edit.py` | `PostToolUse`, `Edit\|Write\|MultiEdit` | standard, full | quality |
+| `log_event.py` | `PostToolUse` (`async`), `SubagentStop`, `StopFailure`, `SessionEnd`, no matcher | standard, full | logging, fails silently, `timeout` 30; blocking hooks call it to record a block |
 | `block_deploy.py` | `PreToolUse`, `Bash` | team kit | safety, `timeout` 30 |
 | `guard_harness.py` | `PreToolUse`, `Edit\|Write\|MultiEdit` | `--hooks guard-harness` | safety, fails closed, `timeout` 30 |
 | `stop_verify.py` | `Stop` | `--hooks stop-verify` | quality, fails open, `timeout` 300 |
@@ -69,7 +72,11 @@ From the hooks reference: `SessionStart`, `Setup`, `UserPromptSubmit`, `UserProm
 `PreCompact`, `PostCompact`, `PreModelSwitch`, `PostModelSwitch`, `Elicitation`, `ElicitationResult`,
 `SessionEnd`. The same list is `HOOK_EVENTS` in `scripts/check_harness.py`.
 
-Facts the hooks depend on (from the reference, not yet checked in a live session):
+Facts the hooks depend on (from the reference):
+
+- Checked in a live session on 2026-12-20: `PostToolUse` has `tool_name`, `tool_input`, `duration_ms`, and
+  `agent_type` inside a subagent; `SubagentStop` has `agent_type`; `SessionEnd` has `reason`. `StopFailure`
+  was not produced. The rest is not yet checked:
 
 - `timeout` is in seconds; command hooks default to 600.
 - `Stop` input has `stop_hook_active`, true while Claude continues because of a stop hook. After 8

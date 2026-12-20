@@ -121,6 +121,25 @@ class UpgradeTests(unittest.TestCase):
         again = upgrade(self.project)
         self.assertEqual((again["created"], again["proposed"]), ([], []))
 
+    def test_changed_generated_scripts_become_proposals(self) -> None:
+        metrics = self.project / ".claude/scripts/git_metrics.py"
+        metrics.write_text("# old version\n", encoding="utf-8")
+        opt_in = self.project / ".claude/hooks/stop_verify.py"
+        opt_in.parent.mkdir(parents=True, exist_ok=True)
+        shipped = (ROOT / "skills/scaffold/harness/hooks/stop_verify.py").read_text(encoding="utf-8")
+        old = "".join(shipped.splitlines(keepends=True)[:2]) + "# old version\n"
+        opt_in.write_text(old, encoding="utf-8")
+        own = opt_in.with_name("guard_harness.py")  # same name, not ours
+        own.write_text("# my own guard\n", encoding="utf-8")
+        (self.project / "CLAUDE.md").write_bytes(b"caf\xe9\n")  # not UTF-8, and ours: kept unread
+        result = upgrade(self.project)
+        self.assertFalse(own.with_name(own.name + ".scaffold-proposed").exists())
+        for path, text in ((metrics, "# old version\n"), (opt_in, old)):
+            self.assertEqual(path.read_text(encoding="utf-8"), text)
+            self.assertTrue(path.with_name(path.name + ".scaffold-proposed").is_file())
+        self.assertIn(".claude/hooks/stop_verify.py.scaffold-proposed", result["proposed"])
+        self.assertEqual(upgrade(self.project)["proposed"], [])
+
     def test_dry_run_changes_nothing(self) -> None:
         before = snapshot(self.project)
         result = upgrade(self.project, "--dry-run")

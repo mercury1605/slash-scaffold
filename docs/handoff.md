@@ -6,11 +6,12 @@ the PR that makes it stale.
 
 ## State on 2026-12-18
 
+- **Since 0.7.0 (unreleased):** hub `url` and service page filling (#58, #64), `log_event` (#47).
 - **Version:** 0.7.0 in `.claude-plugin/plugin.json` (context hub #38, hook set wave 1 #44, reviewer
   subagent #41; the maintainer tested them before the release). The maintainer creates the GitHub releases
   and tags: `v0.7.0` goes on the merge commit of the release PR. `v0.6.0` is published and includes 0.5.1,
   which has no release or tag of its own.
-- **Open:** #47 (`log_event` and `/metrics`), #48 (custom metrics.json and static HTML report), #42
+- **Open:** #48 (custom metrics.json and static HTML report), #42
   (agent team, extends #41) and the token cost issues #52 (audit script), #53 (cheaper defaults), #54
   (trim-output hook) and #55 (slimmer SKILL.md), not yet placed in the order. #34 (Codex and Antigravity) is deferred, with draft PR #36 on
   `feat/agents-option`; it needs a new release number before it can merge. Claude Code comes first.
@@ -22,7 +23,7 @@ the PR that makes it stale.
   Next waves: `session_context`, `precompact_notes`, `guard_bash` (absorbs `block_deploy`),
   `no_test_tampering`, and `Bash`/`NotebookEdit` coverage for both `protect_paths` and `guard_harness`
   (today a speed bump: `touch .claude/harness-edit.on` from Bash unlocks it) (wave 2); `role_guard` and
-  subagent hooks with #42 (wave 3, building on the `agent_type` guard that #41 shipped); approval gates and `approve.py` (wave 4); metrics log (wave 5).
+  subagent hooks with #42 (wave 3, building on the `agent_type` guard that #41 shipped); approval gates and `approve.py` (wave 4). The metrics log (wave 5) is done (#47).
   The live-session checks listed in #44 (real payload field names, matcher and `if`, the Stop block cap,
   Windows latency) are still open.
 - **Tests:** offline (`python3 -m unittest discover -s tests -v`), no API key needed. The weekly
@@ -34,7 +35,7 @@ the PR that makes it stale.
 ### Metrics (#47, #48) and agent roles (#42)
 
 The agreed order (maintainer, 2026-12-12, from `plans/next-steps-2026-12.md`) was #38, #44, #47, #41.
-#38, #44 and #41 are done, so **#47 is next**.
+#38, #44, #41 and #47 are done.
 
 - #48 depends on #47, and comes only once there is real data.
 - #42 is the agent-team roadmap, opened in stages after #41, each stage measured before the next.

@@ -8,6 +8,7 @@ Extend the list in .claude/hooks/config.json under "blockedCommands" (regular ex
 against the whole command). Opt out for one command by running it yourself in your own terminal.
 """
 
+import contextlib
 import json
 import os
 import re
@@ -35,6 +36,14 @@ DEFAULT_PATTERNS = [
 ]
 
 
+def log_block(hook: str, code: str) -> None:
+    with contextlib.suppress(BaseException):  # logging must never change the decision, not even by exiting
+        sys.dont_write_bytecode = True  # no __pycache__ in .claude/hooks
+        import log_event
+
+        log_event.append(event="Block", hook=hook, reason=code)
+
+
 def main() -> None:
     try:
         payload = json.load(sys.stdin)
@@ -60,6 +69,7 @@ def main() -> None:
         except re.error:
             continue
         if matched:
+            log_block("block_deploy", "deploy-command")
             sys.stderr.write(
                 f"Blocked: `{matched.group(0)}` deploys, publishes or migrates a shared system. "
                 "Prepare the change (code, migration file, tests) and tell the user the exact "

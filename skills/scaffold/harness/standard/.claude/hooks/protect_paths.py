@@ -46,7 +46,16 @@ TEST_GLOBS = [
 ]
 
 
-def block(message: str) -> None:
+def log_block(hook: str, code: str) -> None:
+    with contextlib.suppress(BaseException):  # logging must never change the decision, not even by exiting
+        sys.dont_write_bytecode = True  # no __pycache__ in .claude/hooks
+        import log_event
+
+        log_event.append(event="Block", hook=hook, reason=code)
+
+
+def block(message: str, code: str) -> None:
+    log_block("protect_paths", code)
     sys.stderr.write(message + "\n")
     sys.exit(2)
 
@@ -77,12 +86,14 @@ def main() -> None:
     ):
         block(
             f"Blocked: {rel} holds secrets. Edit .env.example for new settings and ask the user to "
-            "change their real .env themselves."
+            "change their real .env themselves.",
+            "secrets-file",
         )
     if name in {lock.lower() for lock in LOCKFILES}:
         block(
             f"Blocked: {rel} is a lockfile. Change dependencies with the package manager "
-            "(for example `uv add`, `npm install`) and let it rewrite the lockfile."
+            "(for example `uv add`, `npm install`) and let it rewrite the lockfile.",
+            "lockfile",
         )
 
     config_file = project / ".claude/hooks/config.json"
@@ -95,7 +106,8 @@ def main() -> None:
             if fnmatch.fnmatchcase(rel_lower, pattern.lower()):
                 block(
                     f"Blocked: {rel} matches the protected path {pattern!r} in .claude/hooks/config.json. "
-                    "Ask the user to approve the change or edit that list."
+                    "Ask the user to approve the change or edit that list.",
+                    "protected-path",
                 )
 
     if (project / ".claude/guard-tests.on").exists() and any(
@@ -104,7 +116,8 @@ def main() -> None:
         block(
             f"Blocked: {rel} is a test file and the test guard is on (.claude/guard-tests.on exists). "
             "Fix the code, not the test. If the test itself is wrong, ask the user to delete "
-            ".claude/guard-tests.on first."
+            ".claude/guard-tests.on first.",
+            "test-guard",
         )
 
 

@@ -46,7 +46,16 @@ def reason(command: object) -> str:
     return ""
 
 
+def log_block(hook: str, code: str) -> None:
+    with contextlib.suppress(BaseException):  # logging must never change the decision, not even by exiting
+        sys.dont_write_bytecode = True  # no __pycache__ in .claude/hooks
+        import log_event
+
+        log_event.append(event="Block", hook=hook, reason=code)
+
+
 def block(message: str) -> NoReturn:
+    log_block("guard_reviewer_bash", "reviewer-command")
     sys.stderr.write(message + "\n")
     sys.exit(2)
 
