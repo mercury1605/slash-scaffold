@@ -8,7 +8,7 @@ Standard library only, Python 3.9+. Used by /scaffold in hub mode and with `hub=
 
     # /scaffold hub=../hub, run in a service repository that sits next to the hub
     python3 hub.py register --hub ../hub --role api [--url <git url>] [--branch main] \
-        [--service-dir .] [--claude-md CLAUDE.md]
+        [--service-dir .] [--claude-md CLAUDE.md] [--purpose ...] [--talks-to ...] [--commands ...]
 
 init copies ../harness/hub/** into --out (never overwriting: an existing file gets a
 <file>.scaffold-proposed sibling), then runs the hub's scripts/setup.py --no-git to write the parent
@@ -74,6 +74,17 @@ def without_credentials(url: str) -> str:
     return re.sub(r"(?i)^([a-z][a-z0-9+.-]*://[^/:@]*):[^/]*@", r"\1@", url)
 
 
+def fill_section(page: str, heading: str, body: str, keep: bool) -> str:
+    """Put body under `## heading`, before the template's text when keep is set, else in place of it."""
+    match = re.search(rf"(?ms)^## {heading}\n(.*?)(?=^## |\Z)", page)
+    if not match:
+        return f"{page.rstrip()}\n\n## {heading}\n\n{body}\n"
+    rest = match.group(1).strip() if keep else ""
+    section = f"## {heading}\n\n{body}\n" + (f"\n{rest}\n" if rest else "")
+    tail = page[match.end():]
+    return page[:match.start()] + section + (f"\n{tail}" if tail else "")
+
+
 def init(name: str, out: Path) -> dict:
     if not NAME_RE.match(name):
         raise SystemExit(f"project name {name!r} must be kebab-case")
@@ -92,7 +103,8 @@ def init(name: str, out: Path) -> dict:
     return result
 
 
-def register(hub: Path, role: str, url: str, branch: str, service_dir: Path, claude_md: Path | None) -> dict:
+def register(hub: Path, role: str, url: str, branch: str, service_dir: Path, claude_md: Path | None,
+             sections: dict[str, str] | None = None) -> dict:
     hub, service_dir = hub.resolve(), service_dir.resolve()
     name = service_dir.name
     if not (hub / "workspace.json").is_file():
@@ -118,7 +130,11 @@ def register(hub: Path, role: str, url: str, branch: str, service_dir: Path, cla
     if not service_md.exists():
         template = (hub / "templates/service.md").read_text(encoding="utf-8")
         service_md.parent.mkdir(parents=True, exist_ok=True)
-        write_lf(service_md, template.replace("{{SERVICE}}", name).replace("{{ROLE}}", role))
+        page = template.replace("{{SERVICE}}", name).replace("{{ROLE}}", role)
+        for heading, body in (sections or {}).items():
+            if body.strip():
+                page = fill_section(page, heading, body.strip(), keep=heading != "Purpose")
+        write_lf(service_md, page)
         result["created"].append(f"knowledge/services/{name}.md")
     if claude_md:
         line = "@" + Path(os.path.relpath(service_md, claude_md.resolve().parent)).as_posix()
@@ -144,11 +160,14 @@ def main(argv: list[str] | None = None) -> int:
     p_reg.add_argument("--branch", default="main")
     p_reg.add_argument("--service-dir", type=Path, default=Path("."))
     p_reg.add_argument("--claude-md", type=Path)
+    for flag in ("--purpose", "--talks-to", "--commands"):
+        p_reg.add_argument(flag, default="", help="text for the new service page; ignored when the page exists")
     args = parser.parse_args(argv)
     if args.command == "init":
         result = init(args.name, args.out)
     else:
-        result = register(args.hub, args.role, args.url, args.branch, args.service_dir, args.claude_md)
+        sections = {"Purpose": args.purpose, "Talks to": args.talks_to, "Commands": args.commands}
+        result = register(args.hub, args.role, args.url, args.branch, args.service_dir, args.claude_md, sections)
     json.dump(result, sys.stdout, indent=2)
     sys.stdout.write("\n")
     return 0
