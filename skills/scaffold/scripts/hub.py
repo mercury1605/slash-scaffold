@@ -16,7 +16,7 @@ CLAUDE.md. register adds the service (named after its folder) to workspace.json,
 knowledge/services/<name>.md from the hub's template if it is missing, appends one import line to the
 --claude-md file (only pass a file this run created), and regenerates the parent CLAUDE.md. It only adds:
 an existing entry or file is never changed. Without --url, the url is the service's `origin` remote
-(credentials in an http(s) URL are dropped). Both print one JSON object with what they wrote.
+when others could clone it (not a local path). Passwords and http(s) userinfo are never written. Both print one JSON object with what they wrote.
 """
 
 from __future__ import annotations
@@ -51,12 +51,27 @@ def run_setup(hub: Path) -> None:
 
 
 def origin_url(service_dir: Path) -> str:
-    """The service's `origin` remote, or "" when it is not its own repository or has none."""
+    """The service's `origin` remote when a teammate could clone it, else "".
+
+    Local paths and file:// are dropped: they exist on one machine and can name its user. `git config`
+    reads the stored value, without the personal `url.*.insteadOf` rewrites `git remote get-url` applies.
+    """
     if not (service_dir / ".git").exists():
         return ""
-    done = subprocess.run(["git", "-C", str(service_dir), "remote", "get-url", "origin"],
-                          capture_output=True, text=True)
-    return done.stdout.strip() if done.returncode == 0 else ""
+    try:
+        done = subprocess.run(["git", "-C", str(service_dir), "config", "--get", "remote.origin.url"],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
+    except OSError:  # no git on PATH: the url is optional
+        return ""
+    url = done.stdout.strip()
+    shared = re.match(r"(?i)(?!file:)[a-z][a-z0-9+.-]*://|[^/\\]+@[^/\\:]+:", url)
+    return url if done.returncode == 0 and shared else ""
+
+
+def without_credentials(url: str) -> str:
+    """workspace.json is committed and shared: no http(s) userinfo and no password in any URL."""
+    url = re.sub(r"(?i)^(https?://)[^/]*@", r"\1", url)
+    return re.sub(r"(?i)^([a-z][a-z0-9+.-]*://[^/:@]*):[^/]*@", r"\1@", url)
 
 
 def init(name: str, out: Path) -> dict:
@@ -95,8 +110,7 @@ def register(hub: Path, role: str, url: str, branch: str, service_dir: Path, cla
     if existing and existing.get("role") != role:
         raise SystemExit(f"{name} is already registered with role {existing.get('role')!r}")
     if not existing:
-        # workspace.json is committed and shared: never copy a password or token from an http(s) URL into it.
-        url = re.sub(r"^(https?://)[^/]*@", r"\1", url or origin_url(service_dir))
+        url = without_credentials(url or origin_url(service_dir))
         workspace["repos"].append({"name": name, "url": url, "branch": branch, "role": role, "calls": []})
         write_lf(hub / "workspace.json", json.dumps(workspace, indent=2) + "\n")
         result["updated"].append("workspace.json")

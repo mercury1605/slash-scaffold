@@ -122,6 +122,39 @@ class HubTests(unittest.TestCase):
         self.assertEqual([r["url"] for r in repos],
                          ["https://example.com/shop/orders-api.git", "git@example.com:shop/web.git"])
 
+    def test_register_url_is_shareable_and_without_secrets(self) -> None:
+        cases = {  # folder: (origin, --url, expected)
+            "no-origin": (None, None, ""),
+            "relative": ("../up.git", None, ""),
+            "drive": ("C:/Users/me/repos/api.git", None, ""),
+            "file-url": ("file:///home/me/api.git", None, ""),
+            "ssh-password": ("ssh://me:p@ss@example.com/api.git", None, "ssh://me@example.com/api.git"),
+            "upper": ("HTTPS://me:t0ken@example.com/api.git", None, "HTTPS://example.com/api.git"),
+            "explicit": ("git@example.com:shop/old.git", "https://t0ken@example.com/new.git",
+                         "https://example.com/new.git"),
+        }
+        for name, (origin, explicit, expected) in cases.items():
+            with self.subTest(name=name):
+                service = self.service(name)
+                if origin:
+                    git("remote", "add", "origin", origin, cwd=service)
+                done = self.register(service, "api", *(["--url", explicit] if explicit else []))
+                self.assertEqual(done.returncode, 0, done.stderr)
+                repos = json.loads((self.hub / "workspace.json").read_text(encoding="utf-8"))["repos"]
+                self.assertEqual(repos[-1]["url"], expected)
+
+    def test_register_url_ignores_an_outer_repository_and_keeps_an_existing_entry(self) -> None:
+        git("init", "-q", cwd=self.project)
+        git("remote", "add", "origin", "git@example.com:shop/outer.git", cwd=self.project)
+        plain = self.project / "plain"
+        plain.mkdir()
+        self.assertEqual(self.register(plain).returncode, 0)
+        git("init", "-q", cwd=plain)
+        git("remote", "add", "origin", "git@example.com:shop/plain.git", cwd=plain)
+        self.assertEqual(self.register(plain).returncode, 0)
+        repos = json.loads((self.hub / "workspace.json").read_text(encoding="utf-8"))["repos"]
+        self.assertEqual([r["url"] for r in repos], [""])
+
     def test_register_into_a_retrofit_proposal_keeps_the_users_claude_md(self) -> None:
         api = self.service("orders-api")
         proposal = api / "CLAUDE.md.scaffold-proposed"

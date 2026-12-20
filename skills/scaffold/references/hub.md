@@ -68,11 +68,13 @@ Additional rules:
   word the user gives. `<file>` is the `CLAUDE.md` this run created: `CLAUDE.md` in greenfield,
   `CLAUDE.md.scaffold-proposed` when the user's own `CLAUDE.md` exists. Leave `--claude-md` out if the
   run created neither. It appends one import line, `@../hub/knowledge/services/<name>.md`. The `url` in
-  `workspace.json` comes from the service's `origin` remote, when it has one.
-- **Fill the service page.** Only when `register` lists `knowledge/services/<name>.md` under `created`,
+  `workspace.json` comes from the service's `origin` remote, so it stays empty when the folder has none yet
+  (usual in greenfield, where `git init` comes later) or the remote is a local path: tell the user to fill
+  it in by hand.
+- **Fill the service page** after Step 6 (Verify), so only commands that work are written. Only when `register` lists `knowledge/services/<name>.md` under `created`,
   replace its placeholder text from what this run knows: `Purpose` from the free text and interview (in
   retrofit, from the service's README and code), `Talks to` from calls and routes actually seen in the
-  code, `Commands` from its `CLAUDE.md` (the few used most; keep the pointer). Keep the `Role` line and
+  code, `Commands` from `<file>` (the few used most; keep the pointer). Keep the `Role` line and
   the page short: it loads into every session. Do not invent: what the run does not know, `Owner` above
   all, stays a placeholder. No secrets or `.env` values. In the report, ask the user to check the page.
 - Step 7 records `choices.hub: "<path>"`. Never commit in the hub; tell the user to review and commit

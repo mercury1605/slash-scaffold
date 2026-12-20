@@ -38,6 +38,14 @@ With `--yes` and all required keys present (`stack`, `arch`), use the recommende
 other question and do not call AskUserQuestion at all. This is how headless runs (`claude -p`) and
 CI use the skill.
 
+## Hub hint (greenfield and retrofit, every stack)
+
+Not a question. When `hub` is not given, and `../hub/workspace.json` exists or (retrofit) the README or
+code shows this service calling, or called by, a service kept in another repository, add one pre-flight
+line: "This looks like one of several repositories. A context hub (experimental) keeps their contracts and
+backlog in one place: run `/scaffold hub` in the parent folder, then `hub=../hub` here." If the hub already
+exists, only the second step is needed. Never add `hub=` without the user asking.
+
 ## Wave 1 of 3: Foundation
 
 Start the message with the one-line inspection summary, then ask.
@@ -84,12 +92,6 @@ configured.") and ask:
 3. **Architecture** (header `Architecture`): describe what the current layout looks like, and
    offer "Keep current layout (Recommended)", "Modular monolith", "Layered". Retrofit never moves
    existing files; a different architecture only affects new code and the docs.
-
-**Hub hint** (not a question). When `hub` is not given, and `../hub/workspace.json` exists or the
-README or code shows this service calling, or called by, a service kept in another repository, add one
-pre-flight line: "This looks like one of several repositories. A context hub (experimental) keeps their
-contracts and backlog in one place: run `/scaffold hub` in the parent folder, then `hub=../hub` here."
-If the hub already exists, only the second step is needed. Never add `hub=` without the user asking.
 
 ## Wave 2 of 3: Data and quality
 
