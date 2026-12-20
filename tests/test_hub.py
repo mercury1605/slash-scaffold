@@ -111,6 +111,17 @@ class HubTests(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("already registered", done.stderr)
 
+    def test_register_takes_the_url_from_origin_without_credentials(self) -> None:
+        api = self.service("orders-api")
+        git("remote", "add", "origin", "https://me:s3cret@example.com/shop/orders-api.git", cwd=api)
+        web = self.service("web")
+        git("remote", "add", "origin", "git@example.com:shop/web.git", cwd=web)
+        self.assertEqual(self.register(api).returncode, 0)
+        self.assertEqual(self.register(web, "web").returncode, 0)
+        repos = json.loads((self.hub / "workspace.json").read_text(encoding="utf-8"))["repos"]
+        self.assertEqual([r["url"] for r in repos],
+                         ["https://example.com/shop/orders-api.git", "git@example.com:shop/web.git"])
+
     def test_register_into_a_retrofit_proposal_keeps_the_users_claude_md(self) -> None:
         api = self.service("orders-api")
         proposal = api / "CLAUDE.md.scaffold-proposed"

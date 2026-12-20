@@ -34,13 +34,16 @@ Run in the parent folder. Skip the interview waves and blueprint steps.
    and the next steps. Ask "Proceed with this hub?" unless `--yes`.
 4. **Generate.** `python3 "${CLAUDE_SKILL_DIR}/scripts/hub.py" init --name <name> --out hub`. It never
    overwrites (existing files get a `*.scaffold-proposed` sibling) and writes `CLAUDE.md` in this folder.
-5. **Verify.** `python3 hub/scripts/setup.py check` must pass.
+5. **Fill.** When the free text describes the project, replace the placeholder paragraph in
+   `hub/knowledge/overview.md` (only if this run created it) with what it says: what, who, why, under one
+   page. Do not invent; with no description, keep the placeholder.
+   Then **Verify**: `python3 hub/scripts/setup.py check` must pass.
 6. **Git.** Same conditions as Step 7b, applied to `hub/`: `git init -b main hub`, `git -C hub add -A`,
    `git -C hub commit -m "chore: scaffold context hub with slash-scaffold"`. No remote, no push. The hub
    has no `scaffold.lock.json`.
 7. **Report.** What was created; then the next steps: create one folder per service next to `hub/`
-   and run `/slash-scaffold:scaffold hub=../hub` inside it; push the hub and each service, put their URLs
-   in `workspace.json`, and teammates run `python3 hub/scripts/setup.py` after cloning the hub into an
+   and run `/slash-scaffold:scaffold hub=../hub` inside it; push the hub and each service, fill any empty
+   `url` in `workspace.json`, and teammates run `python3 hub/scripts/setup.py` after cloning the hub into an
    empty parent folder. On Windows, `py -3` or `python` replaces `python3`.
 
 ## Service mode (`hub=<path>`)
@@ -64,7 +67,14 @@ Additional rules:
   `<role>` is `api` for `fastapi` and `nestjs-api`, `web` for `react-spa` and `nextjs-fullstack`, or one
   word the user gives. `<file>` is the `CLAUDE.md` this run created: `CLAUDE.md` in greenfield,
   `CLAUDE.md.scaffold-proposed` when the user's own `CLAUDE.md` exists. Leave `--claude-md` out if the
-  run created neither. It appends one import line, `@../hub/knowledge/services/<name>.md`.
+  run created neither. It appends one import line, `@../hub/knowledge/services/<name>.md`. The `url` in
+  `workspace.json` comes from the service's `origin` remote, when it has one.
+- **Fill the service page.** Only when `register` lists `knowledge/services/<name>.md` under `created`,
+  replace its placeholder text from what this run knows: `Purpose` from the free text and interview (in
+  retrofit, from the service's README and code), `Talks to` from calls and routes actually seen in the
+  code, `Commands` from its `CLAUDE.md` (the few used most; keep the pointer). Keep the `Role` line and
+  the page short: it loads into every session. Do not invent: what the run does not know, `Owner` above
+  all, stays a placeholder. No secrets or `.env` values. In the report, ask the user to check the page.
 - Step 7 records `choices.hub: "<path>"`. Never commit in the hub; tell the user to review and commit
   `workspace.json` and the new service page there.
 

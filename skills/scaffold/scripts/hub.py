@@ -15,7 +15,8 @@ init copies ../harness/hub/** into --out (never overwriting: an existing file ge
 CLAUDE.md. register adds the service (named after its folder) to workspace.json, writes
 knowledge/services/<name>.md from the hub's template if it is missing, appends one import line to the
 --claude-md file (only pass a file this run created), and regenerates the parent CLAUDE.md. It only adds:
-an existing entry or file is never changed. Both print one JSON object with what they wrote.
+an existing entry or file is never changed. Without --url, the url is the service's `origin` remote
+(credentials in an http(s) URL are dropped). Both print one JSON object with what they wrote.
 """
 
 from __future__ import annotations
@@ -47,6 +48,15 @@ def run_setup(hub: Path) -> None:
     done = subprocess.run([sys.executable, str(hub / "scripts/setup.py"), "--no-git"], capture_output=True, text=True)
     if done.returncode != 0:
         raise SystemExit(f"setup.py --no-git failed: {(done.stderr or done.stdout).strip()}")
+
+
+def origin_url(service_dir: Path) -> str:
+    """The service's `origin` remote, or "" when it is not its own repository or has none."""
+    if not (service_dir / ".git").exists():
+        return ""
+    done = subprocess.run(["git", "-C", str(service_dir), "remote", "get-url", "origin"],
+                          capture_output=True, text=True)
+    return done.stdout.strip() if done.returncode == 0 else ""
 
 
 def init(name: str, out: Path) -> dict:
@@ -85,6 +95,8 @@ def register(hub: Path, role: str, url: str, branch: str, service_dir: Path, cla
     if existing and existing.get("role") != role:
         raise SystemExit(f"{name} is already registered with role {existing.get('role')!r}")
     if not existing:
+        # workspace.json is committed and shared: never copy a password or token from an http(s) URL into it.
+        url = re.sub(r"^(https?://)[^/]*@", r"\1", url or origin_url(service_dir))
         workspace["repos"].append({"name": name, "url": url, "branch": branch, "role": role, "calls": []})
         write_lf(hub / "workspace.json", json.dumps(workspace, indent=2) + "\n")
         result["updated"].append("workspace.json")
