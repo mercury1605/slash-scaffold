@@ -70,6 +70,17 @@ class ProgramNameTest(unittest.TestCase):
         self.assertEqual(audit.program_name("$SECRET_CMD --x"), "?")
         self.assertEqual(audit.program_name(""), "?")
 
+    def test_program_name_powershell_backslashes(self):
+        self.assertEqual(audit.program_name(r".\private\run.ps1 -x", "PowerShell"), "run.ps1")
+        self.assertEqual(audit.program_name(r"node_modules\.bin\vitest run", "PowerShell"), "vitest")
+        self.assertEqual(audit.program_name(r"node_modules\.bin\vitest run", "Bash"), "vitest")
+
+    def test_program_name_skips_redirect_targets(self):
+        self.assertEqual(audit.program_name("> private.txt npm test"), "npm")
+        self.assertEqual(audit.program_name("2>&1 npm test"), "npm")
+        self.assertEqual(audit.program_name("npm test > private.txt"), "npm")
+        self.assertEqual(audit.program_name("> private.txt"), "?")
+
 
 def run(*argv):
     out, err = io.StringIO(), io.StringIO()
@@ -97,6 +108,12 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("-2470", out)
         self.assertIn("verifier", out)
+
+    def test_compare_keeps_warnings(self):
+        code, out, _ = run("--compare", str(SESSION), str(SESSION))
+        self.assertEqual(code, 0)
+        self.assertIn("A: warning: skipped 1 unreadable line", out)
+        self.assertIn("B: warning: skipped 1 unreadable line", out)
 
     def test_latest_picks_newest_for_cwd(self):
         with tempfile.TemporaryDirectory() as tmp:

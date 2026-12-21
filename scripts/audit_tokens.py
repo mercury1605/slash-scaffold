@@ -28,8 +28,10 @@ def _add(into: dict, usage: dict, share: float = 1) -> None:
         into[key] += usage[key] if share == 1 else usage[key] * share
 
 
-def program_name(command: str) -> str:
+def program_name(command: str, tool: str = "Bash") -> str:
     """First program of a shell command, without arguments, paths or env assignments."""
+    # PowerShell never escapes with a backslash; in Bash an unquoted one before a word is a Windows path
+    command = command.replace("\\", "/") if tool == "PowerShell" else re.sub(r"(?<=[\w.])\\(?=[\w.])", "/", command)
     try:
         lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=True)
         lexer.whitespace_split = True
@@ -37,8 +39,15 @@ def program_name(command: str) -> str:
     except ValueError:
         return "?"
     segment: list = []
+    redirected = False
     for word in words + [";"]:
-        if word and set(word) <= set("();<>|&"):
+        if set(word) & set("<>") and set(word) <= set("();<>|&"):
+            if segment and segment[-1].isdigit():
+                segment.pop()
+            redirected = True
+        elif redirected:
+            redirected = False  # the redirect target is a file name, not a program
+        elif word and set(word) <= set("();<>|&"):
             while segment and re.match(r"[A-Za-z_]\w*=", segment[0]):
                 segment.pop(0)
             if segment and segment[0] != "cd":
@@ -119,7 +128,7 @@ def load(path: Path) -> dict:
             _add(data["tools"].setdefault(str(call.get("name", "?")), _zero()), usage, 1 / len(calls))
             command = (call.get("input") or {}).get("command")
             if call.get("name") in ("Bash", "PowerShell") and isinstance(command, str):
-                _add(data["programs"].setdefault(program_name(command), _zero()), usage, 1 / len(calls))
+                _add(data["programs"].setdefault(program_name(command, call["name"]), _zero()), usage, 1 / len(calls))
     data["turns"] = [turns[i] for i in sorted(turns)]
     for file in sorted(path.with_suffix("").glob("subagents/agent-*.jsonl")):
         try:
@@ -151,6 +160,15 @@ def _table(title: str, rows: dict) -> list:
     return ["", title, COLUMNS] + [_row(name, usage) for name, usage in ordered]
 
 
+def _warnings(data: dict) -> list:
+    lines = []
+    if data["missing_usage"]:
+        lines.append(f"warning: {data['missing_usage']} responses have no usage and are not counted")
+    if data["bad_lines"]:
+        lines.append(f"warning: skipped {data['bad_lines']} unreadable line(s)")
+    return lines
+
+
 def render(data: dict, top: int = 5) -> str:
     lines = [f"{data['responses']} responses, {len(data['turns'])} turns", COLUMNS, _row("total", data["total"])]
     turns = sorted(enumerate(data["turns"], 1), key=lambda item: -sum(item[1].values()))[:max(top, 0)]
@@ -163,10 +181,8 @@ def render(data: dict, top: int = 5) -> str:
     if data["blocks"]:
         lines += ["", "loaded blocks (characters)"]
         lines += [f"{name:<34}{size:>12}" for name, size in sorted(data["blocks"].items(), key=lambda i: -i[1])]
-    if data["missing_usage"]:
-        lines += ["", f"warning: {data['missing_usage']} responses have no usage and are not counted"]
-    if data["bad_lines"]:
-        lines += ["", f"warning: skipped {data['bad_lines']} unreadable line(s)"]
+    for warning in _warnings(data):
+        lines += ["", warning]
     return "\n".join(lines)
 
 
@@ -185,6 +201,8 @@ def render_compare(a: dict, b: dict) -> str:
     for name, left, right in groups:
         lines += ["", name, COLUMNS, _row("A", left), _row("B", right),
                   _row("B-A", {k: right[k] - left[k] for k in KEYS})]
+    for side, data in (("A", a), ("B", b)):
+        lines += [f"{side}: {warning}" for warning in _warnings(data)]
     return "\n".join(lines[1:])
 
 
