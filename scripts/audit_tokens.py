@@ -31,7 +31,7 @@ def _add(into: dict, usage: dict, share: float = 1) -> None:
 def program_name(command: str, tool: str = "Bash") -> str:
     """First program of a shell command, without arguments, paths or env assignments."""
     # PowerShell never escapes with a backslash; in Bash an unquoted one before a word is a Windows path
-    command = command.replace("\\", "/") if tool == "PowerShell" else re.sub(r"(?<=[\w.])\\(?=[\w.])", "/", command)
+    command = command.replace("\\", "/") if tool == "PowerShell" else re.sub(r"(?<=[\w.~-])\\(?=[\w.])", "/", command)
     try:
         lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=True)
         lexer.whitespace_split = True
@@ -41,15 +41,23 @@ def program_name(command: str, tool: str = "Bash") -> str:
     segment: list = []
     redirected = False
     for word in words + [";"]:
-        if set(word) & set("<>") and set(word) <= set("();<>|&"):
+        operator = bool(word) and set(word) <= set("();<>|&")
+        # arrays, arithmetic and process substitution put values where a program name would be
+        if operator and "(" in word and (set(word) & set("<>") or "((" in word
+                                         or (segment and segment[-1].endswith("="))):
+            return "?"
+        if operator and set(word) & set("<>"):
             if segment and segment[-1].isdigit():
                 segment.pop()
             redirected = True
         elif redirected:
             redirected = False  # the redirect target is a file name, not a program
-        elif word and set(word) <= set("();<>|&"):
-            while segment and re.match(r"[A-Za-z_]\w*=", segment[0]):
-                segment.pop(0)
+        elif operator:
+            while segment and re.match(r"[A-Za-z_]\w*\+?=", segment[0]):
+                if segment.pop(0).count("`") % 2:
+                    return "?"  # an open backtick: the next words belong to the value
+            if segment and segment[0] == "cd" and "".join(segment).count("`") % 2:
+                return "?"
             if segment and segment[0] != "cd":
                 name = re.split(r"[/\\]", segment[0])[-1]
                 name = re.sub(r"\.(exe|cmd)$", "", name)
@@ -77,6 +85,19 @@ def _read(path: Path, data: dict) -> list:
     return records
 
 
+def _is_prompt(record: dict, content, blocks: list) -> bool:
+    """A user record someone typed, not a tool result, notification, summary or command output."""
+    if record.get("isSidechain") or record.get("isCompactSummary"):
+        return False
+    if (record.get("origin") or {}).get("kind") == "task-notification":
+        return False
+    if any(b.get("type") == "tool_result" for b in blocks):
+        return False
+    text = content if isinstance(content, str) else next((b.get("text", "") for b in blocks), "")
+    return not str(text).startswith(("<local-command-stdout>", "<local-command-stderr>", "<bash-stdout>",
+                                     "<task-notification>", "[Request interrupted"))
+
+
 def _parse(path: Path, data: dict) -> list:
     """Return the responses of one file, one entry per message.id."""
     responses: dict = {}
@@ -98,7 +119,7 @@ def _parse(path: Path, data: dict) -> list:
             if record.get("isMeta"):
                 size = len(content) if isinstance(content, str) else sum(len(b.get("text", "")) for b in blocks)
                 data["blocks"]["skill or command text"] = data["blocks"].get("skill or command text", 0) + size
-            elif not record.get("isSidechain") and not any(b.get("type") == "tool_result" for b in blocks):
+            elif _is_prompt(record, content, blocks):
                 turn += 1
             continue
         key = message.get("id") or record.get("uuid") or len(responses)
@@ -117,7 +138,7 @@ def _parse(path: Path, data: dict) -> list:
 
 def load(path: Path) -> dict:
     path = Path(path)
-    data: dict = {"turns": [], "total": _zero(), "tools": {}, "programs": {}, "subagents": {},
+    data: dict = {"turns": [], "turn_numbers": [], "total": _zero(), "tools": {}, "programs": {}, "subagents": {},
                   "blocks": {}, "responses": 0, "missing_usage": 0, "bad_lines": 0}
     turns: dict = {}
     for response in _parse(path, data):
@@ -129,6 +150,7 @@ def load(path: Path) -> dict:
             command = (call.get("input") or {}).get("command")
             if call.get("name") in ("Bash", "PowerShell") and isinstance(command, str):
                 _add(data["programs"].setdefault(program_name(command, call["name"]), _zero()), usage, 1 / len(calls))
+    data["turn_numbers"] = [i + 1 for i in sorted(turns)]
     data["turns"] = [turns[i] for i in sorted(turns)]
     for file in sorted(path.with_suffix("").glob("subagents/agent-*.jsonl")):
         try:
@@ -171,7 +193,7 @@ def _warnings(data: dict) -> list:
 
 def render(data: dict, top: int = 5) -> str:
     lines = [f"{data['responses']} responses, {len(data['turns'])} turns", COLUMNS, _row("total", data["total"])]
-    turns = sorted(enumerate(data["turns"], 1), key=lambda item: -sum(item[1].values()))[:max(top, 0)]
+    turns = sorted(zip(data["turn_numbers"], data["turns"]), key=lambda item: -sum(item[1].values()))[:max(top, 0)]
     if turns:
         lines += ["", "most expensive turns (main session)", COLUMNS]
         lines += [_row(f"turn {number}", usage) for number, usage in turns]

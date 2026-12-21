@@ -81,6 +81,36 @@ class ProgramNameTest(unittest.TestCase):
         self.assertEqual(audit.program_name("npm test > private.txt"), "npm")
         self.assertEqual(audit.program_name("> private.txt"), "?")
 
+    def test_program_name_never_prints_values(self):
+        for command in ("TOKENS=(ghp_FAKEsecret123 other)", "arr=(hunter2); echo", "arr+=( hunter2 )",
+                        "KEY=`echo hunter2 | base64`", "TOKEN=`pass show prodsecret`",
+                        "cd `cat f | grep hunter2`; ls", "N=$((hunter2+1))", "> >(tee hunter2) npm test"):
+            self.assertEqual(audit.program_name(command), "?", command)
+        self.assertEqual(audit.program_name("X=$(date) npm test"), "date")
+        self.assertEqual(audit.program_name('git commit -m "use `x`"'), "git")
+        self.assertEqual(audit.program_name(r".\secret-\x"), "x")
+
+
+class TurnTest(unittest.TestCase):
+    def test_only_prompts_start_a_turn_and_numbers_are_kept(self):
+        def prompt(content, **extra):
+            return {"type": "user", "message": {"content": content}, **extra}
+
+        def reply(key):
+            return {"type": "assistant", "message": {"id": key, "content": [], "usage": usage(1, 0, 0, 1)}}
+
+        records = [prompt("first, never answered"), prompt("second"), reply("a"),
+                   prompt("done", origin={"kind": "task-notification"}), reply("b"),
+                   prompt("summary", isCompactSummary=True), reply("c"),
+                   prompt("<local-command-stdout>ok</local-command-stdout>"), reply("d"),
+                   prompt([{"type": "text", "text": "[Request interrupted by user]"}]), reply("e")]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "s.jsonl"
+            path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+            data = audit.load(path)
+        self.assertEqual(data["turns"], [usage(5, 0, 0, 5)])
+        self.assertIn("turn 2 ", audit.render(data))
+
 
 def run(*argv):
     out, err = io.StringIO(), io.StringIO()
