@@ -3,7 +3,10 @@
 Run: python3 -m unittest discover -s tests -v   (standard library only, no network)
 """
 
+import contextlib
+import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -66,6 +69,72 @@ class ProgramNameTest(unittest.TestCase):
         self.assertEqual(audit.program_name("echo 'unclosed SECRET"), "?")
         self.assertEqual(audit.program_name("$SECRET_CMD --x"), "?")
         self.assertEqual(audit.program_name(""), "?")
+
+
+def run(*argv):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = audit.main(list(argv))
+    return code, out.getvalue(), err.getvalue()
+
+
+class CliTest(unittest.TestCase):
+    def test_render_never_prints_content(self):
+        code, out, _ = run(str(SESSION))
+        self.assertEqual(code, 0)
+        self.assertTrue(out.isascii())
+        for secret in ("SECRET", "/x", "npm test"):
+            self.assertNotIn(secret, out)
+        for expected in ("257920", "npm", "verifier a1", "estimate", "skipped 1 unreadable line"):
+            self.assertIn(expected, out)
+
+    def test_compare_shows_delta(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            other = Path(tmp) / "b.jsonl"
+            message = {"id": "m", "content": [], "usage": usage(1, 0, 0, 10)}
+            other.write_text(json.dumps({"type": "assistant", "message": message}) + "\n", encoding="utf-8")
+            code, out, _ = run("--compare", str(SESSION), str(other))
+        self.assertEqual(code, 0)
+        self.assertIn("-2470", out)
+        self.assertIn("verifier", out)
+
+    def test_latest_picks_newest_for_cwd(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "D--my-app"
+            folder.mkdir()
+            for name, age in (("old", 100), ("new", 10)):
+                (folder / f"{name}.jsonl").write_text("", encoding="utf-8")
+                os.utime(folder / f"{name}.jsonl", (1_000_000 - age,) * 2)
+            self.assertEqual(audit.latest_transcript(Path("D:/my app"), Path(tmp)).stem, "new")
+            self.assertIsNone(audit.latest_transcript(Path("D:/other"), Path(tmp)))
+
+    def test_no_usage_exits_1(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            empty = Path(tmp) / "e.jsonl"
+            empty.write_text("", encoding="utf-8")
+            code, _, err = run(str(empty))
+        self.assertEqual(code, 1)
+        self.assertIn("no usage", err)
+
+    def test_missing_path_exits_1(self):
+        code, _, err = run("does-not-exist.jsonl")
+        self.assertEqual(code, 1)
+        self.assertIn("does-not-exist.jsonl", err)
+
+    def test_latest_without_transcripts_names_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old = os.environ.get("HOME"), os.environ.get("USERPROFILE")
+            os.environ["HOME"] = os.environ["USERPROFILE"] = tmp
+            try:
+                code, _, err = run("--latest")
+            finally:
+                for key, value in zip(("HOME", "USERPROFILE"), old):
+                    if value is None:
+                        os.environ.pop(key, None)
+                    else:
+                        os.environ[key] = value
+        self.assertEqual(code, 1)
+        self.assertIn(".claude", err)
 
 
 if __name__ == "__main__":
