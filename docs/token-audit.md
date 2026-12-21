@@ -39,7 +39,8 @@ None used subagents.
 ## What this suggests
 
 - Cache reads are about 90% or more of the tokens in every run: the cost is context size times the number of
-  responses. Fewer tool turns and less output kept in context matter more than shorter generated files.
+  responses. Fewer tool turns help, and so does writing less into context: tool output and generated files are
+  both re-read on every later response.
 - In the `harness=full` run, responses that called Bash account for about half of the tokens spent on tool
   calls (estimate).
 - The skill and command text loaded into context is about 20-25k characters in most runs.
