@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `scripts/audit_tokens.py` (#52): offline token report for a Claude Code transcript, per turn, tool and
+  subagent, with `--compare`. Usage and a first baseline in `docs/token-audit.md`.
 - Observability (#47): the standard and full harness add `log_event.py`, which writes tool calls, subagent
   stops, failed turns, session ends, blocks and Stop-verify results to `.claude/logs/hooks.jsonl` (local,
   git-ignored; no prompts, commands or output; rotated at 5 MB). `/metrics` now summarises it.
