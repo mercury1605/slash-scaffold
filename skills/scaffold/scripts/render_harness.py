@@ -39,8 +39,9 @@ Without --hooks no hook file is added.
 
 Retrofit safety: a file that already exists is never overwritten; the rendered version is written
 next to it as <file>.scaffold-proposed. For .claude/settings.json the proposal is the existing file
-with the new permission rules merged in. The script prints one JSON object listing created and
-proposed paths, for scaffold.lock.json.
+with the new permission rules merged in. A file that already has the rendered content is left alone.
+The script prints one JSON object listing created and proposed paths, for scaffold.lock.json, plus
+unchanged paths when there are any.
 """
 
 from __future__ import annotations
@@ -517,7 +518,9 @@ def write_lf(path: Path, content: str) -> None:
 def write(out: Path, rel: str, content: str, result: dict[str, list[str]]) -> None:
     target = out / rel
     target.parent.mkdir(parents=True, exist_ok=True)
-    if target.exists():
+    if target.is_file() and target.read_text(encoding="utf-8", errors="replace") == content:
+        result.setdefault("unchanged", []).append(rel)  # a second run, or an accepted proposal
+    elif target.exists():
         proposed = target.with_name(target.name + ".scaffold-proposed")
         write_lf(proposed, content)
         result["proposed"].append(proposed.relative_to(out).as_posix())

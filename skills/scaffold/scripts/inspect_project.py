@@ -15,7 +15,7 @@ Prints one JSON object describing the folder:
   architecture    {guess: modular-monolith | layered | unknown, evidence: [...]}
   harnessFiles    existing AI/team files (CLAUDE.md, AGENTS.md, .claude/settings.json, ...)
   tools           versions of git, node, npm, pnpm, python3, uv, docker (null when missing)
-  tree            the top two levels of the project, ignoring dependency and build folders
+  tree            the top two levels of the project, without dependency, build and harness folders
 
 With --emit-harness, also writes a harness.json (same format as blueprints/<id>/harness.json) for
 the existing project, so render_harness.py can generate a retrofit harness whose commands are the
@@ -42,6 +42,8 @@ IGNORED_DIRS = {
     ".git", "node_modules", ".venv", "venv", "env", "__pycache__", ".next", "dist", "build", "out",
     "target", ".mypy_cache", ".ruff_cache", ".pytest_cache", ".turbo", "coverage", ".idea", ".vscode",
 }
+# Top-level paths the harness itself writes: listing them as project structure would change the next run's output.
+HARNESS_PATHS = {".claude", ".github", "docs", "intent", "lessons", "specs", "CLAUDE.md", "REVIEW.md"}
 MODULAR_DIRS = {"modules", "features", "domains", "slices"}
 LAYERED_DIRS = {"controllers", "routes", "routers", "services", "repositories", "repository", "models", "handlers"}
 HARNESS_CANDIDATES = [
@@ -94,7 +96,8 @@ def tree(root: Path, depth: int = 2, limit: int = 12) -> str:
 
     def walk(directory: Path, prefix: str, level: int) -> None:
         entries = sorted(
-            (p for p in directory.iterdir() if p.name not in IGNORED_DIRS and not p.name.endswith(".scaffold-proposed")),
+            (p for p in directory.iterdir() if p.name not in IGNORED_DIRS and not p.name.endswith(".scaffold-proposed")
+             and not (level == 1 and p.name in HARNESS_PATHS)),
             key=lambda p: (not p.is_dir(), p.name.lower()),
         )
         shown = entries[:limit]
@@ -360,7 +363,8 @@ def emit_harness(report: dict, root: Path, blueprints_dir: Path | None) -> dict:
     arch_guess = report["architecture"]["guess"]
     text = ARCH_TEXT[arch_guess]
     src = root / report["architecture"]["sourceRoot"]
-    unit_dirs = sorted(p for p in src.iterdir() if p.is_dir() and p.name not in IGNORED_DIRS and not p.name.startswith("."))
+    unit_dirs = sorted(p for p in src.iterdir() if p.is_dir() and p.name not in IGNORED_DIRS and not p.name.startswith(".")
+                       and not (src == root and p.name in HARNESS_PATHS))
     if arch_guess == "modular-monolith":
         holders = [p for p in unit_dirs if p.name.lower() in MODULAR_DIRS]
         unit_dirs = sorted(q for h in holders for q in h.iterdir() if q.is_dir()) or unit_dirs
