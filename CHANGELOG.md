@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Fix (retrofit): a second run no longer writes a `*.scaffold-proposed` copy of a file that already has the
-  same content (listed as `unchanged`), and the harness's own folders (`docs/`, `specs/`, `intent/`, ...)
+  same content (listed as `unchanged`), and the files the harness writes (in `docs/`, `specs/`, `intent/`, ...)
   are no longer listed as project structure, modules or code owners.
 - Tests (#71): small fixture repositories in `tests/fixtures/repos/`, inspected and rendered twice by
   `tests/test_fixtures.py`. The new `fixtures.yml` workflow also runs their own checks on Linux and Windows.

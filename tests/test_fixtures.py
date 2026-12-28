@@ -59,6 +59,9 @@ def two_runs(name: str, tmp: Path) -> dict:
     shutil.copytree(REPOS / name, project)
     original = snapshot(project)
     report, first = scaffold(project)
+    lock = {"mode": "retrofit", "choices": {"harness": "full"}, "files": first}
+    subprocess.run([sys.executable, str(SCRIPTS / "write_lock.py"), "--out", str(project)], input=json.dumps(lock),
+                   capture_output=True, text=True, check=True)
     after_first = snapshot(project)
     _, second = scaffold(project)
     return {"project": project, "original": original, "report": report, "first": first, "second": second,
@@ -102,7 +105,7 @@ class FixtureTests(unittest.TestCase):
 
     def test_result_lists_every_new_file(self) -> None:
         def check(_name: str, data: dict) -> None:
-            new = set(data["after_first"]) - set(data["original"])
+            new = set(data["after_first"]) - set(data["original"]) - {"scaffold.lock.json"}
             self.assertEqual(new, set(data["first"]["created"]) | set(data["first"]["proposed"]))
 
         self.each(check)
@@ -116,10 +119,29 @@ class FixtureTests(unittest.TestCase):
         self.each(check)
 
     def test_harness_folders_are_not_project_modules(self) -> None:
-        owners = (self.runs["local-settings"]["project"] / ".github/CODEOWNERS").read_text(encoding="utf-8")
-        self.assertIn("server/", owners)
-        for folder in ("docs/", "intent/", "lessons/", "specs/"):
-            self.assertNotIn(f"/{folder}", owners)
+        # The emitted harness.json is the one from the second run, when docs/, specs/ and the rest exist.
+        project = self.runs["local-settings"]["project"]
+        emitted = json.loads(project.with_suffix(".harness.json").read_text(encoding="utf-8"))
+        units = emitted["architectures"]["existing"]["unitList"]
+        self.assertEqual([unit["name"] for unit in units], ["server", "test"])
+
+    def test_the_projects_own_docs_stay_in_the_tree(self) -> None:
+        project = self.runs["existing-config"]["project"]
+        emitted = json.loads(project.with_suffix(".harness.json").read_text(encoding="utf-8"))
+        tree = emitted["architectures"]["existing"]["tree"]
+        self.assertIn("guide.md", tree)
+        self.assertNotIn("architecture.md", tree)
+
+    def test_a_pending_proposal_is_refreshed_not_left_stale(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "node-ts"
+            shutil.copytree(REPOS / "node-ts", project)
+            scaffold(project)
+            stale = project / "REVIEW.md.scaffold-proposed"
+            stale.write_text("from an older run", encoding="utf-8")
+            _, result = scaffold(project)
+            self.assertEqual(result["proposed"], [stale.name])
+            self.assertEqual(stale.read_text(encoding="utf-8"), (project / "REVIEW.md").read_text(encoding="utf-8"))
 
     def test_team_settings_survive_the_merge(self) -> None:
         project = self.runs["existing-config"]["project"]

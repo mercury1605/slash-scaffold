@@ -54,8 +54,8 @@ Known limits found with the fixtures:
 
 - #79: ruff's default settings reject the generated hook scripts, so `/verify` can fail in a Python project that uses
   ruff. The `python` fixture excludes `.claude` until this is fixed.
-- `docs/architecture.md` and `lessons/README.md` contain the date of the run, so a run without a lock file on a
-  later day still proposes them.
+- `docs/architecture.md` and `lessons/README.md` contain the date of the run, so a retrofit run on a later day
+  still proposes them.
 
 ## Conventions and lessons
 
