@@ -1,0 +1,9 @@
+{
+  "name": "local-settings",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "node --check server/greet.js",
+    "test": "node --test"
+  }
+}

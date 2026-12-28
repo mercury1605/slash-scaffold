@@ -1,0 +1,16 @@
+{
+  "model": "opus",
+  "permissions": {
+    "allow": ["Bash(make *)"],
+    "ask": ["Bash(git push *)"],
+    "deny": ["Read(./private/**)"]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [{ "type": "command", "command": "echo team hook" }]
+      }
+    ]
+  }
+}
