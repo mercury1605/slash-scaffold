@@ -4,16 +4,15 @@ Written 2026-12-12 for Claude Code CLI sessions on the maintainer's machine. Rea
 first (commands, CI, decisions, conventions), then this file. When a section here goes stale, update it in
 the PR that makes it stale.
 
-## State on 2026-12-28
+## State on 2026-12-29
 
 - **Direction changed on 2026-12-24 (#69):** `/scaffold` will configure existing repositories for agent work
   instead of generating projects. Blueprints and the greenfield flow go away in 0.8.0. Everything below about
   blueprints describes what is still on `main`.
 - **Since 0.7.0 (unreleased):** hub `url` and service page filling (#58, #64), `log_event` (#47), fixture
-  repositories (#71).
+  repositories (#71), the token audit script (#52, still open: the first feature after a scaffold is not measured).
 - **Version:** 0.7.0 in `.claude-plugin/plugin.json`, published. The maintainer creates the GitHub releases and
   tags.
-- **In review:** the token audit script (#52, PR #68).
 - **#70 is answered** (results in the issue): a project skill named `verify` hides the bundled one, rules in
   `.claude/rules/` are followed as well as CLAUDE.md, and safety hooks need `onFailure: "block"`, because a
   crashing hook otherwise lets the edit through. Live checks must run in a normal folder: Claude Code does
@@ -35,16 +34,15 @@ the PR that makes it stale.
 
 ## Plan, in recommended order
 
-The redesign, in the order set by #69:
+The redesign, in the order set by #69 (#71, the fixture repositories, is done):
 
-1. #71: fixture repositories that replace the blueprint matrix as the main test (`tests/test_fixtures.py`).
-2. #72: more signals in `inspect_project.py`, dry-run by default. Do #78 (a repository with only `AGENTS.md`)
+1. #72: more signals in `inspect_project.py`, dry-run by default. Do #78 (a repository with only `AGENTS.md`)
    with it, and add that fixture then.
-3. #73: core pack (rules file, permissions, `.worktreeinclude`, `/check`).
-4. #74: Jira and GitHub recipes.
-5. #75: delete the blueprints, only after the fixtures are green on `main`.
-6. #76: doctor, remove, docs watch (replaces #61).
-7. #77: opt-in agents pack (replaces the role list of #42, narrows #66).
+2. #73: core pack (rules file, permissions, `.worktreeinclude`, `/check`).
+3. #74: Jira and GitHub recipes.
+4. #75: delete the blueprints, only after the fixtures are green on `main`.
+5. #76: doctor, remove, docs watch (replaces #61).
+6. #77: opt-in agents pack (replaces the role list of #42, narrows #66).
 
 Around it: #53 and #59 are re-scoped to the new direction, #54 comes after #73, #55 after #75. #34 (its
 draft PR #36 is closed) and #48 are deferred. The authentication add-on and a fifth blueprint fall away with
