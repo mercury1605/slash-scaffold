@@ -79,6 +79,10 @@ class InspectTests(unittest.TestCase):
         write(self.dir, {"README.md": "# hi\n", "LICENSE": "MIT\n"})
         (self.dir / ".git").mkdir()
         self.assertEqual(run("inspect_project.py", str(self.dir))["mode"], "empty")
+        write(self.dir, {"README.rst": "", "LICENSE-MIT": "", ".gitattributes": "", ".claude/settings.local.json": "{}"})
+        self.assertEqual(run("inspect_project.py", str(self.dir))["mode"], "empty")
+        write(self.dir, {"AGENTS.md": ""})
+        self.assertEqual(run("inspect_project.py", str(self.dir))["mode"], "retrofit")
 
     def test_lock_file_means_already_scaffolded(self) -> None:
         write(self.dir, {"scaffold.lock.json": "{}", "package.json": "{}"})
@@ -709,7 +713,11 @@ class LockFileTests(unittest.TestCase):
             proc = self.lock(Path(tmp), bad)
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn("non-zero exitCode", proc.stderr)
+            bad["verify"]["baseline"] = [{"step": "lint", "command": "npm run lint", "exitCode": 0, "attempts": 1}]
+            self.assertNotEqual(self.lock(Path(tmp), bad).returncode, 0, "it passed before the run")
             self.assertFalse((Path(tmp) / "scaffold.lock.json").exists())
+            bad["verify"]["baseline"][0]["exitCode"] = 1
+            self.assertEqual(self.lock(Path(tmp), bad).returncode, 0, "it already failed before the run")
 
 
 if __name__ == "__main__":

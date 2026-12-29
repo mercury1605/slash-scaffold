@@ -21,7 +21,7 @@ Prints one JSON object describing the folder:
   github          true when a git remote is on github.com
   warnings        things to tell the user
   harnessFiles    existing AI/team files (CLAUDE.md, AGENTS.md, .claude/settings.json, ...)
-  tools           versions of git, node, npm, pnpm, python3, uv, docker (null when missing)
+  tools           versions of git, node, npm, pnpm, python3, uv, docker, gh (null when missing)
 
 With --emit-harness, also writes a harness.json for render_harness.py, whose commands are the project's
 real commands. Standard library only, Python 3.9+.
@@ -43,7 +43,8 @@ try:  # Python 3.11+
 except ModuleNotFoundError:  # pragma: no cover - Python 3.9/3.10
     tomllib = None
 
-EMPTY_OK = {".git", "README.md", "README", "LICENSE", "LICENSE.md", "LICENSE.txt", ".gitignore", ".DS_Store"}
+# What a folder can hold before there is a project; Claude Code itself creates .claude/settings.local.json.
+EMPTY_OK = re.compile(r"(README|LICEN[SC]E)([.-].*)?|\.(git|gitignore|gitattributes|editorconfig|claude|DS_Store)", re.I)
 IGNORED_DIRS = {
     ".git", "node_modules", ".venv", "venv", "env", "__pycache__", ".next", "dist", "build", "out",
     "target", ".mypy_cache", ".ruff_cache", ".pytest_cache", ".turbo", "coverage", ".idea", ".vscode",
@@ -184,8 +185,7 @@ def source_root(root: Path) -> Path:
 def detect_mode(root: Path) -> str:
     if (root / "scaffold.lock.json").exists():
         return "already-scaffolded"
-    names = {p.name for p in root.iterdir()}
-    return "empty" if names <= EMPTY_OK else "retrofit"
+    return "empty" if all(EMPTY_OK.fullmatch(p.name) for p in root.iterdir()) else "retrofit"
 
 
 def detect_node(root: Path) -> dict | None:
@@ -592,6 +592,7 @@ def inspect(root: Path) -> dict:
             "python3": tool_version(["python3", "--version"]),
             "uv": tool_version(["uv", "--version"]),
             "docker": tool_version(["docker", "--version"]),
+            "gh": tool_version(["gh", "--version"]),
         },
     }
 

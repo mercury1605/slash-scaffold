@@ -69,7 +69,7 @@ generated and how it was checked, so that a later run can resume or upgrade it (
 | `choices.tools` | string[] | `jira`, `github`. Missing in older locks, which means none. `/scaffold upgrade` keeps it. |
 | `toolchain` | object | Versions found in Step 0; `null` for tools not installed. |
 | `commands` | object | The exact commands written to the rules file; `null` when a step does not apply. |
-| `verify.status` | `"passed"` \| `"failed"` \| `"skipped"` | `skipped` only if the user cancelled after generation. |
+| `verify.status` | `"passed"` \| `"failed"` \| `"skipped"` | `passed`: no check fails that passed in the baseline. `skipped`: only if the user cancelled after generation. |
 | `verify.results[]` | array | One entry per verify step, in run order, with the final exit code and number of attempts. |
 | `verify.baseline` | array \| null | The results of the existing checks before any change. |
 | `files.created` | string[] | Paths created by this run, relative to the project root. List files, not every file under generated dependency folders. |

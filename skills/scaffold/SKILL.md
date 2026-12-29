@@ -3,7 +3,7 @@ name: scaffold
 description: Add an AI-native harness to an existing project after a short interview (a rules file, docs, settings, guardrail hooks, a verifier subagent, project skills, and optional Jira and GitHub recipes), built from the project's own commands. Never overwrites a file and runs the project's own checks before reporting done. Use when the user asks to set up Claude Code for a repository, add rules, hooks or a team kit to it, or upgrade an earlier scaffold.
 argument-hint: "[upgrade | hub] [key=value ...] [--yes]"
 disable-model-invocation: true
-allowed-tools: Read Glob Bash(python3 *skills/scaffold/scripts/*) Bash(git init -b main hub) Bash(git rev-parse*) Bash(git -C hub *) Bash(python3 hub/scripts/setup.py*)
+allowed-tools: Read Glob Bash(python3 *skills/scaffold/scripts/*) Bash(python *skills/scaffold/scripts/*) Bash(py -3 *skills/scaffold/scripts/*) Bash(git init -b main hub) Bash(git rev-parse*) Bash(git -C hub add*) Bash(git -C hub commit*) Bash(python3 hub/scripts/setup.py*) Bash(python hub/scripts/setup.py*) Bash(py -3 hub/scripts/setup.py*)
 ---
 
 # /scaffold orchestrator
@@ -58,7 +58,7 @@ Python 3.9 or newer is required. Without it, stop and say how to install it. On 
 
 Then continue by `mode`:
 
-- `empty` (nothing but `.git/`, `README*`, `LICENSE*`, `.gitignore`): there is no project to work on yet. Write nothing and
+- `empty` (nothing but a readme, a licence, git and editor settings or `.claude/`): there is no project to work on yet. Write nothing and
   ask no questions. Tell the user to:
   1. create the project with the framework's own tool, for example `npx create-next-app@latest .`, `npm create vite@latest .`,
      `npx @nestjs/cli new .` or `uv init`. Name the one that fits what they typed in `$ARGUMENTS`, if anything;
@@ -96,14 +96,14 @@ harness. It skips Steps 1 to 3 and Step 5, and never overwrites anything. If the
    When `.claude/rules/slash-scaffold.md` is in `created`, it replaces a `CLAUDE.md.scaffold-proposed` from an
    earlier run: say that this proposal can be deleted. Files that still point at `CLAUDE.md` get a proposal too. A `CLAUDE.md` that an earlier run generated stays in use.
    Ask "Apply this upgrade?" with AskUserQuestion: "Apply (Recommended)", "Cancel".
-2. **Apply.** Run the same command without `--dry-run`. It creates only missing files, writes
+2. **Apply.** First run the project's own check commands (see 3) once, as the baseline. Then run the same command without `--dry-run`. It creates only missing files, writes
    conflicts as `<file>.scaffold-proposed`, and updates `scaffold.lock.json` (generator version,
    new files, an `upgrades` history entry). Files the lock says an earlier run created are never
    touched, even if the user edited them (a generated hook that differs gets a
    proposal), and files the user deleted stay deleted.
 3. **Verify.** Run the project's own check commands from the `commands`/`verify` entries in the
    lock (or the generated `CLAUDE.md` or rules file), following Step 4's rules. The upgrade must not add new
-   failures; if a check was already failing, report it as pre-existing. Do not edit existing files.
+   failures; if a check already failed in the baseline, report it as pre-existing. Do not edit existing files.
 4. **Report** like Step 6: what was created (one line each on why: hooks, `verifier`,
    `REVIEW.md`, `specs/`, ...), every `*.scaffold-proposed` file with
    `diff -u <file> <file>.scaffold-proposed` to review, and that proposals are safe to delete.
@@ -225,7 +225,7 @@ Run the `verify` commands of `harness.json` in the listed order, from the projec
    comments, loosening compiler or linter strictness, or editing files that existed before this run.
 
 The run is **done** only when no command fails that passed in the baseline. If one still does after 3 attempts, stop, record it
-in the lock file as failed, and report it honestly with the last 20 lines of output and your best guess at the cause.
+in the lock file as `failed`, and report it honestly with the last 20 lines of output and your best guess at the cause.
 
 ## Step 5: Write `scaffold.lock.json`
 
@@ -234,6 +234,9 @@ Pipe a JSON object with the choices, toolchain, commands, verify results and fil
 [references/lockfile.md](references/lockfile.md)). The script adds the generator, version and time, rejects inconsistent data,
 and never overwrites an existing lock file: it then writes `scaffold.lock.json.scaffold-proposed`. It also records a hash of
 every created file, so write the lock last.
+
+`verify.status` is `passed` when no check fails that passed in the baseline: put the baseline results in `verify.baseline`, or the
+script rejects a `passed` run with a failing check.
 
 Record every choice (harness level, team, skills, hooks, roles, tools), the toolchain versions found in Step 0, the verify
 commands and their results, and the lists of created and proposed files (without an earlier lock file, also list the

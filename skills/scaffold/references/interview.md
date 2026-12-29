@@ -63,7 +63,8 @@ is corrected in the pre-flight ("Change something").
 4. **Team tools** (header `Team tools`, `multiSelect: true`): "Which tools should Claude use for tickets and pull
    requests?" Skip it when `tools` is given or the harness is `minimal`.
    - "GitHub", first and "(Recommended)" when the inspector says `github: true`: uses the `gh` command. Reading issues,
-     pull requests and CI runs needs no approval, changing them asks first.
+     pull requests and CI runs needs no approval, changing them asks first. When the inspector finds no `gh` (`tools.gh`
+     is null), do not recommend it, and say how to install it.
    - "Jira": adds the Atlassian MCP server to `.mcp.json` and `/ticket PROJ-123`, which reads a ticket and drafts a
      spec. Say in the description that it was not tested against a real Jira site. Leave the option out when `.mcp.json`
      already has another Jira server, and say so.

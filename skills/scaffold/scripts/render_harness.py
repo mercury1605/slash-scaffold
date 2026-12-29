@@ -404,9 +404,9 @@ DEFAULT_MARKETPLACES = {
 def parse_skills(value: str) -> list[str]:
     """`default` -> all default plugins, `none` -> [], else a comma list of plugin names (e.g. context7)."""
     value = value.strip().lower()
-    if value in ("", "default", "all"):
+    if value in ("default", "all"):
         return list(DEFAULT_PLUGINS)
-    if value == "none":
+    if value in ("", "none"):
         return []
     chosen = []
     for name in (n.strip() for n in value.split(",") if n.strip()):

@@ -67,8 +67,9 @@ def build(run: dict, now: str, root: Path) -> dict:
         for key in ("step", "command", "exitCode", "attempts"):
             if key not in r:
                 problems.append(f"verify.results[{i}] is missing {key!r}")
-    if status == "passed" and any(r.get("exitCode") != 0 for r in results):
-        problems.append("verify.status is 'passed' but a result has a non-zero exitCode")
+    known = {r.get("command") for r in verify.get("baseline") or [] if r.get("exitCode") != 0}
+    if status == "passed" and any(r.get("exitCode") != 0 and r.get("command") not in known for r in results):
+        problems.append("verify.status is 'passed' but a result has a non-zero exitCode that is not in the baseline")
     files = run.get("files") or {}
     for key in ("created", "proposed"):
         if not isinstance(files.get(key, []), list) or not all(isinstance(rel, str) for rel in files.get(key, [])):

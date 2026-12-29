@@ -35,6 +35,7 @@
   such as `TaskRead` (#75).
 - `render_harness.py` enables plugins only when `--skills` names them, and no longer takes `--blueprint-dir`, `--app`,
   `--ci`, `--arch`, `--db`, `--no-slice` or `--no-default-skills` (#75).
+- `write_lock.py` accepts `passed` when the only failing checks already failed in the baseline (#75).
 - `/scaffold upgrade` no longer needs the blueprints (#75): it inspects the project, also one that slash-scaffold
   created, and keeps the commands of its generated check list. Such a project now gets the same `ask` rule for
   `git push` as an existing one.

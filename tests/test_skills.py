@@ -49,7 +49,7 @@ class SkillDefaultsTests(unittest.TestCase):
         everything = render_harness.DEFAULT_PLUGINS
         self.assertEqual(parse("default"), everything)
         self.assertEqual(parse("ALL"), everything)
-        self.assertEqual(parse(""), everything)
+        self.assertEqual(parse(""), [])
         self.assertEqual(parse(" none "), [])
         self.assertEqual(parse("impeccable, context7 ,impeccable"),
                          ["impeccable@impeccable", "context7@claude-plugins-official"])
