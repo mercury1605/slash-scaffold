@@ -276,8 +276,7 @@ class InspectTests(unittest.TestCase):
         def inspect(**files: str) -> tuple[list, str]:
             names = {"agents": "AGENTS.md", "dot_agents": ".claude/AGENTS.md", "claude": "CLAUDE.md",
                      "dot_claude": ".claude/CLAUDE.md", "local": "CLAUDE.local.md"}
-            with tempfile.TemporaryDirectory() as tmp:
-                report = run("inspect_project.py", str(write(Path(tmp), {names[k]: v for k, v in files.items()})))
+            report = self.inspect({names[k]: v for k, v in files.items()})
             return report["agentsImports"], " ".join(report["warnings"])
 
         self.assertEqual(inspect(claude="x"), ([], ""))
