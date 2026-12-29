@@ -123,6 +123,8 @@ one named `dev`), `verify[]` (`name`, `run`, in order; must equal section 7 minu
 smoke), `allow[]`, `deny[]`, `secretFiles[]`, `database{sqlite,none,postgres}`, `schemaChange`,
 `testing`, `gotchas[]`, and per architecture: `name`, `tree`, `rules[]`, `addFeature`, `units`
 (`modules` or `layers`), `unitList[]` (`name`, `paths[]`), `diagram` (Mermaid).
+Existing projects also use `ask[]` (permission rules), `protectedPaths[]` (globs) and `worktreeInclude[]`
+(git-ignored files), which `inspect_project.py` writes.
 
 The section in the Markdown blueprint describes the same content for humans:
 

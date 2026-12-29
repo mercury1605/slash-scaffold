@@ -39,6 +39,10 @@ offline with `python3 skills/scaffold/scripts/upgrade_project.py <project> --dry
 The proposal also adds a `timeout` to the `protect_paths` and `block_deploy` hooks if your settings
 registered them without one.
 
+In an existing project the proposal also asks before `git push`, even when your settings allow it today, and lets
+Claude read `.env.example`, which the old `Read(./.env.*)` rule blocked. That exception is left out when a rule of your
+own blocks `.env.example`.
+
 Proposals are never applied for you. Compare each `*.scaffold-proposed` file with the original,
 copy over what you want, then delete the proposal. A proposal comes back on the next upgrade while your file
 differs from the current one, and an old proposal is never replaced: delete it to receive a newer one.

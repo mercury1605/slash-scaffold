@@ -46,7 +46,9 @@ For every file you want to produce:
 ## Settings
 
 `.claude/settings.json` is merged, never replaced: the proposal keeps every existing key and rule
-and adds the allow and deny rules for the project's check commands. `render_harness.py` does this
+and adds: `allow` for the project's own check commands and read-only git, `ask` for `git push` and the steps the
+user named, `deny` for reading secret `.env*` files. (`protectedPaths` are blocked by the edit hook, not by a rule: with sandboxing
+on, an `Edit` rule would also stop commands such as `go mod vendor`.) `render_harness.py` does this
 when the file exists. The proposal is the complete merged file, so the user can review it with a plain
 `diff` and accept it by renaming it.
 

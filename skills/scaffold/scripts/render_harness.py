@@ -47,7 +47,7 @@ next to it as <file>.scaffold-proposed. For .claude/settings.json the proposal i
 with the new permission rules merged in. A file that already has the rendered content is left alone.
 The script prints one JSON object listing created and proposed paths, for scaffold.lock.json, plus
 unchanged paths when there are any. --dry-run prints the same lists without writing anything, plus
-settingsDiff (what the settings.json proposal changes in the user's file) and the gotchas and
+settingsDiff (what the settings.json proposal changes in the user's file) and the gotchas, ask and
 protectedPaths of the harness.json, so the plan shows whether the user's answers are in it.
 """
 
@@ -56,6 +56,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import difflib
+import fnmatch
 import json
 import re
 import sys
@@ -122,6 +123,7 @@ REQUIRED_KEYS = {
     "architectures": dict,
 }
 # Optional keys: "formatFile" {"run": "<cmd with {file}>", "extensions": [..]}, "protectedPaths" [globs].
+# Existing projects only: "ask" [permission rules], "worktreeInclude" [lines for .worktreeinclude].
 REQUIRED_ARCH_KEYS = {
     "name": str, "tree": str, "rules": list, "addFeature": str, "units": str, "unitList": list, "diagram": str,
 }
@@ -138,6 +140,11 @@ def validate(data: dict, source: Path) -> None:
         problems.append("formatFile needs 'run' (containing {file}) and an 'extensions' list")
     if not isinstance(data.get("protectedPaths", []), list):
         problems.append("protectedPaths must be a list of globs")
+    if not isinstance(data.get("worktreeInclude", []), list):
+        problems.append("worktreeInclude must be a list of .gitignore patterns")
+    ask = data.get("ask", [])
+    if not isinstance(ask, list) or not all(isinstance(r, str) and re.fullmatch(r"\w+\(.+\)", r) for r in ask):
+        problems.append("ask must be a list of permission rules such as 'Bash(git push *)'")
     for i, step in enumerate(data.get("verify") or []):
         if not (isinstance(step, dict) and step.get("name") and step.get("run")):
             problems.append(f"verify[{i}] needs 'name' and 'run'")
@@ -514,6 +521,14 @@ def merge_hooks(settings: dict, team: bool = False, extra: list[str] | None = No
         groups.append({"matcher": matcher, "hooks": [hook]} if matcher else {"hooks": [hook]})
 
 
+def merge_rules(current: list[str], new: list[str]) -> list[str]:
+    """The user's rules, then ours. A `Read(!...)` of ours is left out when it would reopen what a rule of theirs blocks."""
+    legacy = ("Read(./.env)", "Read(./.env.*)")  # ours, up to 0.7.0
+    theirs = [r for r in current if r.startswith("Read(") and ".env" in r and r not in (*new, *legacy)
+              and fnmatch.fnmatchcase(".env.example", r[5:-1].split("/")[-1])]
+    return list(dict.fromkeys(current + [r for r in new if not (theirs and r.startswith("Read(!"))]))
+
+
 def settings_json(data: dict, existing: Path | None = None, team: bool = False,
                   plugins: list[str] | None = None, harness: bool = True, hooks: list[str] | None = None,
                   roles: list[str] | None = None) -> str:
@@ -535,8 +550,12 @@ def settings_json(data: dict, existing: Path | None = None, team: bool = False,
         before = json.loads(text)
     if harness:
         permissions = settings.setdefault("permissions", {})
-        permissions["allow"] = list(dict.fromkeys(permissions.get("allow", []) + allow))
-        permissions["deny"] = list(dict.fromkeys(permissions.get("deny", []) + deny))
+        permissions["allow"] = merge_rules(permissions.get("allow", []), allow)
+        permissions["deny"] = merge_rules(permissions.get("deny", []), deny)
+        if data.get("ask"):
+            # On Windows Claude can also run a command through the PowerShell tool.
+            ask = [r for rule in data["ask"] for r in (rule, re.sub(r"^Bash\(", "PowerShell(", rule))]
+            permissions["ask"] = merge_rules(permissions.get("ask", []), ask)
         merge_hooks(settings, team, hooks, roles)
     if plugins:
         merge_plugins(settings, plugins)
@@ -670,6 +689,9 @@ def main(argv: list[str] | None = None) -> int:
     if apps and args.ci:
         put(".github/workflows/ci.yml", compose_ci(apps))
     plugins = [] if args.no_default_skills else parse_skills(args.skills)
+    if data.get("worktreeInclude") and level_index >= 1:
+        put(".worktreeinclude", "# Git-ignored files that Claude Code copies into each new worktree (.gitignore syntax).\n"
+            + "".join(f"{line}\n" for line in data["worktreeInclude"]))
     if level_index >= 1 or plugins:
         settings = settings_json(data, args.out / ".claude/settings.json", args.team, plugins,
                                  harness=level_index >= 1, hooks=hooks, roles=review)
@@ -681,7 +703,7 @@ def main(argv: list[str] | None = None) -> int:
         put(".claude/hooks/config.json", json.dumps(hook_config, indent=2) + "\n")
 
     if args.dry_run:
-        result.update(dryRun=True, gotchas=data["gotchas"], protectedPaths=data.get("protectedPaths") or [])
+        result.update(dryRun=True, gotchas=data["gotchas"], ask=data.get("ask", []), protectedPaths=data.get("protectedPaths") or [])
     json.dump(result, sys.stdout, indent=2)
     sys.stdout.write("\n")
     return 0

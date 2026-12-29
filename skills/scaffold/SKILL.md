@@ -57,7 +57,7 @@ It prints JSON: `mode`, `stack` (with the matching `blueprint` id when there is 
 `packageManager`, the project's own `commands` and ordered `verify` list (taken from
 `package.json` scripts, the Python tool config, the Makefile or GitHub Actions, never invented),
 `signals` (generated and vendored folders, `.env*` file names, migrations, CI commands, Makefile targets, formatters), an
-`architecture` guess with evidence, existing `harnessFiles`, `warnings` and `tools` versions. Treat the architecture
+`architecture` guess with evidence, existing `harnessFiles`, `protectedPaths`, `worktreeInclude`, `warnings` and `tools` versions. Treat the architecture
 guess as a hypothesis, not a fact: say in the pre-flight that it was inferred.
 
 1. **Directory state.** List the working directory (including hidden files). Classify:
@@ -101,7 +101,8 @@ harness. It skips the interview and Steps 1 to 5, and never overwrites anything.
    (add `--level <minimal|standard|full>` or `--team` only if the user asked to go beyond what the
    lock records). Show the user, in plain words: files that would be **created**, files that
    would become `*.scaffold-proposed` (and why: they exist and are not from an earlier run, or
-   `.claude/settings.json` needs new rules or hooks merged in), and files **kept** or **skipped** (a
+   `.claude/settings.json` needs new rules or hooks merged in; say that it asks before `git push` when the user's
+   settings allow that today), and files **kept** or **skipped** (a
    skipped `*.scaffold-proposed` is one they have not merged yet: it was left as it is). Also tell them every
    entry of `warnings`: projects made by 0.7.0 or older can have a `CLAUDE.md` that hides their `AGENTS.md`.
    When `.claude/rules/slash-scaffold.md` is in `created`, it replaces a `CLAUDE.md.scaffold-proposed` from an
@@ -159,8 +160,9 @@ Then show:
    use: harness level, team, skills, hooks, roles.
 2. `created`: files to create. `proposed`: files that already exist, so the new version goes next to them as
    `*.scaffold-proposed`. `unchanged`: files skipped because they already have this content.
-3. `settingsDiff` as a `diff` block: what the proposal adds to the user's `.claude/settings.json`.
-4. The interview answers as the dry run printed them (`gotchas`, `protectedPaths`). If one is missing, it is
+3. `settingsDiff` as a `diff` block: what the proposal adds to the user's `.claude/settings.json`. Point out
+   an `ask` rule for a command the user's settings already allow: `ask` wins, so Claude would start asking.
+4. The interview answers as the dry run printed them (`gotchas`, `ask`, `protectedPaths`). If one is missing, it is
    not in `harness.json`: add it and run the dry run again. When `.claude/settings.json` or
    `.claude/hooks/config.json` is in `proposed`, say that the hooks and protected paths work only after the
    user accepts those proposals.
@@ -215,7 +217,7 @@ covers item 6.
    file (it writes `<file>.scaffold-proposed` instead). Without `python3`, render the templates by
    hand following the rules in the renderer's docstring: keep `<!-- if:<tag> -->` blocks whose tag
    is active (`standard` for standard and full, `full`, `team`, and `rules` in retrofit or else `claudemd`), fill every `{{PLACEHOLDER}}`
-   from `harness.json`, and build `.claude/settings.json` from its `verify`, `allow`, `deny` and
+   from `harness.json`, and build `.claude/settings.json` from its `verify`, `allow`, `ask`, `deny` and
    `secretFiles`. What each level adds:
    - `minimal`: `CLAUDE.md` (commands, definition of done, architecture rules, conventions, gotchas). In
      retrofit mode `.claude/rules/slash-scaffold.md` instead (commands, definition of done, gotchas).
@@ -270,7 +272,9 @@ covers item 6.
    some instead of inventing commands. For an existing `.claude/settings.json`, `REVIEW.md` and the like
    the new version becomes `*.scaffold-proposed`; the settings proposal is the user's file with the new
    permission rules merged in. The instructions go in `.claude/rules/slash-scaffold.md`, which Claude Code loads
-   next to the user's own `CLAUDE.md` or `AGENTS.md`. Never create a `CLAUDE.md` here: Claude Code stops reading
+   next to the user's own `CLAUDE.md` or `AGENTS.md`. `.worktreeinclude` lists the git-ignored `.env*` files, so a
+   new worktree gets a copy. Never write `permissions.defaultMode` or touch `.claude/settings.local.json`.
+   Never create a `CLAUDE.md` here: Claude Code stops reading
    `AGENTS.md` once one exists. (A `CLAUDE.md` that an earlier `/scaffold` run generated stays the instructions
    file; the renderer detects it.) Tell the user every entry of the inspector's `warnings`; when one suggests a line for
    `.claude/rules/slash-scaffold.md`, add it to that file after rendering. Also mention existing `.cursorrules` or Copilot instructions in the report.
@@ -386,7 +390,8 @@ Keep it short and concrete:
 4. Skills, when any were enabled: say they are enabled for this project only, and that on first launch Claude
    Code will ask to install them (accept once, or run the `claude plugin install ... --scope project`
    lines from the report). Say that `skills=none` skips them.
-5. Standard or full harness: say that hook events are logged locally to `.claude/logs/hooks.jsonl` (no
+5. Standard or full harness: say that the `allow` rules and hooks in `.claude/settings.json` start working on each
+   teammate's machine once they trust the folder in Claude Code (`ask` and `deny` rules always apply). Also say that hook events are logged locally to `.claude/logs/hooks.jsonl` (no
    prompts, commands or output), that `/metrics` reads it, and that creating `.claude/hook-log.off` turns
    it off.
 6. Suggested next steps: say whether Step 7b created the repository and first commit. If it was
