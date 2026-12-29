@@ -9,9 +9,9 @@
     {
       "name": "slash-scaffold",
       "source": "./",
-      "description": "Interview-driven, verified project scaffolding: native CLI + architecture overlay + golden vertical slice + AI-native SDLC harness.",
+      "description": "Sets up an existing repository for Claude Code: rules file, permissions, guardrail hooks, verifier subagent and project skills, without overwriting a file.",
       "category": "development",
-      "tags": ["scaffold", "nextjs", "fastapi"]
+      "tags": ["scaffold", "harness", "hooks"]
     }
   ]
 }
