@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "skills/scaffold/scripts"
-BLUEPRINT = ROOT / "skills/scaffold/blueprints/fastapi"
+HARNESS_FILE = ROOT / "tests/fixtures/harness.json"
 NEW_IN_020 = [".claude/hooks/protect_paths.py", ".claude/hooks/format_on_edit.py", ".claude/hooks/config.json",
               ".claude/agents/verifier.md", "REVIEW.md", "specs/README.md", "specs/_template.md"]
 
@@ -33,8 +33,8 @@ def upgrade(project: Path, *args: str) -> dict:
 
 def make_old_project(base: Path, level: str = "standard") -> Path:
     """A project as 0.1.x left it: today's harness minus the 0.2.0 additions, hook-less settings."""
-    subprocess.run([sys.executable, str(SCRIPTS / "render_harness.py"), "--blueprint-dir", str(BLUEPRINT),
-                    "--arch", "layered", "--db", "sqlite", "--level", level, "--name", "demo", "--out", str(base)],
+    subprocess.run([sys.executable, str(SCRIPTS / "render_harness.py"), "--harness-file", str(HARNESS_FILE),
+                    "--claude-md", "CLAUDE.md", "--skills", "default", "--level", level, "--name", "demo", "--out", str(base)],
                    check=True, capture_output=True, text=True)
     for rel in NEW_IN_020:
         (base / rel).unlink(missing_ok=True)

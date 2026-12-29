@@ -21,9 +21,6 @@ produced the code. Report only; do not edit any file and do not fix anything.
 <!-- endif -->
 3. Exercise the behavior that changed and the one or two nearest neighboring flows (for example
    with `curl` against the running app, or by reading the tests that cover it).
-<!-- if:slice -->
-   The `tasks` feature is the reference flow if you need a neighbor to compare against.
-<!-- endif -->
 4. If a plan or spec for this change exists in `specs/`, compare the result with it.
 
 Report in this shape:

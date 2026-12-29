@@ -63,7 +63,7 @@ def read_lock(project: Path) -> dict:
     path = project / "scaffold.lock.json"
     if not path.exists():
         raise SystemExit("no scaffold.lock.json here: this project was not scaffolded by slash-scaffold. "
-                         "Use /scaffold in retrofit mode instead.")
+                         "Use /scaffold without `upgrade` instead.")
     try:
         lock = json.loads(path.read_text(encoding="utf-8"))
     except ValueError as exc:
@@ -137,13 +137,13 @@ def plan_render(lock: dict, project: Path, ours: set[str], tmp: Path, level: str
             data.update(devUrl=health[1], healthPath=health[2])
         arch = load_module("inspect_project").ARCH_TEXT.get(str(choices.get("architecture")))
         if arch:
-            data["architectures"]["existing"].update({**arch, "name": arch["name"].replace(" (detected)", "")})
+            data["architecture"].update({**arch, "name": arch["name"].replace(" (detected)", "")})
         format_check = next((step["run"] for step in data["verify"] if step["name"] == "format-check"), "")
         # Our own list asks for this check, so it also counts as the evidence that the project uses the formatter.
         data["formatFile"] = data["formatFile"] or load_module("inspect_project").format_file(
             project, format_check, [format_check])
         harness.write_text(json.dumps(data), encoding="utf-8")
-    cmd += ["--harness-file", str(harness), "--arch", "existing", "--db", "existing", "--no-slice"]
+    cmd += ["--harness-file", str(harness)]
     if claude_md:
         cmd += ["--claude-md", claude_md]
     tools = kept_tools(lock, project) if level != "minimal" else []

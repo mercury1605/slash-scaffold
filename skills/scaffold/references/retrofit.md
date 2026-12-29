@@ -1,7 +1,6 @@
-# Retrofit rules
+# Rules for the user's files
 
-Retrofit mode adds structure and an AI harness to a repository that already has code. The user's
-existing work is never put at risk. These rules override anything a blueprint says.
+`/scaffold` adds an AI harness to a repository that already has code. The user's existing work is never put at risk.
 
 ## Never
 
@@ -13,7 +12,7 @@ existing work is never put at risk. These rules override anything a blueprint sa
 
 ## Inspecting
 
-Run `scripts/inspect_project.py` (see SKILL.md Step 0). Everything in retrofit mode is derived from
+Run `scripts/inspect_project.py` (see SKILL.md Step 0). Everything is derived from
 what it reports: the stack, the package manager, the project's own check commands, the existing
 harness files and an architecture guess with evidence. Rules:
 
@@ -27,9 +26,6 @@ harness files and an architecture guess with evidence. Rules:
   `signals.truncated` was cut: look at the folder yourself when the rest matters.
 - If there is no test command, say so in the pre-flight and suggest adding one. Do not add tests, linters or
   CI to the project.
-- A matching blueprint is used only for its stack gotchas, and only when the framework version is
-  compatible (the inspector adds a note when it is not, for example Next.js older than 16). The
-  golden slice, reference files and `ci/` are never copied into an existing project.
 - Treat the architecture guess as a hypothesis: say in the pre-flight that it was inferred.
 
 ## How to write

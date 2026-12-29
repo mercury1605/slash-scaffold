@@ -1,34 +1,27 @@
 # `scaffold.lock.json`
 
 Written at the project root at the end of every run, including failed ones. It records what was
-generated and how it was checked, so that a later run can resume, reproduce or (in a future
-version) upgrade the scaffold (`/scaffold upgrade`). It contains no secrets and should be committed.
+generated and how it was checked, so that a later run can resume or upgrade it (`/scaffold upgrade`). It contains no secrets and should be committed.
 
 ## Example
 
 ```json
 {
   "lockVersion": 1,
-  "generator": { "name": "slash-scaffold", "version": "0.2.0" },
+  "generator": { "name": "slash-scaffold", "version": "0.8.0" },
   "claudeCode": { "minVersion": "2.1.295" },
   "generatedAt": "2026-12-02T20:45:00Z",
-  "mode": "greenfield",
+  "mode": "retrofit",
   "project": { "name": "todo-api" },
-  "blueprint": { "id": "fastapi", "version": "1", "status": "stable", "source": "blueprint" },
   "choices": {
     "stack": "fastapi",
-    "architecture": "modular-monolith",
     "team": "team",
-    "database": "sqlite",
     "packageManager": "uv",
-    "quality": "standard-ci",
-    "depth": "slice",
     "harness": "standard",
-    "extras": ["openapi", "team-kit"],
-    "skills": "default",
-    "layout": "single",
+    "skills": "none",
     "hooks": [],
-    "roles": "none"
+    "roles": "none",
+    "tools": ["github"]
   },
   "toolchain": { "python": "3.12.7", "uv": "0.5.4", "git": "2.47.0", "docker": null },
   "commands": {
@@ -44,16 +37,18 @@ version) upgrade the scaffold (`/scaffold upgrade`). It contains no secrets and 
     "ranAt": "2026-12-02T20:52:10Z",
     "results": [
       { "step": "install", "command": "uv sync", "exitCode": 0, "attempts": 1 },
-      { "step": "lint", "command": "uv run ruff check .", "exitCode": 0, "attempts": 2 },
+      { "step": "lint", "command": "uv run ruff check .", "exitCode": 0, "attempts": 1 },
       { "step": "typecheck", "command": "uv run mypy src", "exitCode": 0, "attempts": 1 },
       { "step": "test", "command": "uv run pytest -q", "exitCode": 0, "attempts": 1 }
     ],
-    "baseline": null
+    "baseline": [
+      { "step": "lint", "command": "uv run ruff check .", "exitCode": 0, "attempts": 1 }
+    ]
   },
   "files": {
-    "created": ["CLAUDE.md", "src/app/main.py", "src/app/modules/tasks/router.py"],
-    "proposed": [],
-    "hashes": { "CLAUDE.md": "9f2c…" }
+    "created": [".claude/rules/slash-scaffold.md", "docs/architecture.md"],
+    "proposed": ["REVIEW.md.scaffold-proposed"],
+    "hashes": { ".claude/rules/slash-scaffold.md": "9f2c…" }
   }
 }
 ```
@@ -66,29 +61,31 @@ version) upgrade the scaffold (`/scaffold upgrade`). It contains no secrets and 
 | `generator.version` | string | `version` from the plugin's `plugin.json`. |
 | `claudeCode.minVersion` | string | Oldest Claude Code the generated hooks and settings are documented for (see `docs/claude-code-paths.md` in the plugin repository). |
 | `generatedAt` | string | ISO 8601 UTC time the run finished. |
-| `mode` | `"greenfield"` \| `"retrofit"` | From Step 0. |
+| `mode` | `"retrofit"` | Always, since 0.8.0. |
 | `project.name` | string | kebab-case. |
-| `blueprint.id` | string | Blueprint `id`, or a slug of the stack in fallback mode. |
-| `blueprint.version` | string | Blueprint frontmatter `version`. |
-| `blueprint.status` | `"stable"` \| `"experimental"` | |
-| `blueprint.source` | `"blueprint"` \| `"fallback"` | |
-| `choices.*` | strings / array | Same keys and values as the argument keys in `interview.md` (`arch` is stored as `architecture`, `pm` as `packageManager`). |
+| `choices.*` | strings / array | Same keys and values as the argument keys in `interview.md`, plus the detected `stack` id and `packageManager`. |
 | `choices.hub` | string | Context hub only (experimental): the relative path given as `hub=`, for example `"../hub"`. |
 | `choices.roles` | `"none"` \| `"review"` | Agent roles. Missing in older locks, which means `none`. `/scaffold upgrade` keeps it. |
-| `choices.tools` | string[] | Existing projects only: `jira`, `github`. Missing in older locks, which means none. `/scaffold upgrade` keeps it. |
-| `apps` | object | Monorepo only (`choices.layout` = `monorepo`): blueprint id per folder, `{"api": "fastapi", "web": "react-spa"}`. |
+| `choices.tools` | string[] | `jira`, `github`. Missing in older locks, which means none. `/scaffold upgrade` keeps it. |
 | `toolchain` | object | Versions found in Step 0; `null` for tools not installed. |
-| `commands` | object | The exact commands written to `CLAUDE.md`; `null` when a step does not apply. |
-| `verify.status` | `"passed"` \| `"failed"` \| `"skipped"` | `skipped` only if the user cancelled after generation. |
+| `commands` | object | The exact commands written to the rules file; `null` when a step does not apply. |
+| `verify.status` | `"passed"` \| `"failed"` \| `"skipped"` | `passed`: no check fails that passed in the baseline. `skipped`: only if the user cancelled after generation. |
 | `verify.results[]` | array | One entry per verify step, in run order, with the final exit code and number of attempts. |
-| `verify.baseline` | array \| null | Retrofit only: the results of the existing checks before any change. |
+| `verify.baseline` | array \| null | The results of the existing checks before any change. |
 | `files.created` | string[] | Paths created by this run, relative to the project root. List files, not every file under generated dependency folders. |
-| `files.proposed` | string[] | Retrofit only: `*.scaffold-proposed` paths. |
+| `files.proposed` | string[] | `*.scaffold-proposed` paths. |
 | `files.hashes` | object | SHA-256 per created file when the lock was written, computed with LF line endings. A different hash later means the file changed since then: edited, or replaced by an accepted proposal. Missing in older locks. |
 
 `/scaffold upgrade` updates the file in place: `generator.version`, `claudeCode`, `choices.harness` and the file lists
 are refreshed, and an optional `upgrades` array gets one entry per upgrade
 (`{"from": "0.1.1", "to": "0.3.0", "at": "<ISO time>", "level": "standard", "created": [...], "proposed": [...]}`).
 `lockVersion` stays `1` because the change is additive.
+
+## Older lock files
+
+Up to 0.7.0, `/scaffold` could also create a project. Its lock has `"mode": "greenfield"`, a `blueprint` object
+(`id`, `version`, `status`, `source`), `choices.architecture`, `database`, `quality`, `depth`, `extras` and `layout`, and for a
+monorepo an `apps` object (`{"api": "fastapi", "web": "react-spa"}`). `/scaffold upgrade` still reads these files and leaves
+those fields as they are.
 
 Never store secrets, tokens, absolute home paths or the user's email in this file.

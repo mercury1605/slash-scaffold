@@ -22,15 +22,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RENDER = ROOT / "skills/scaffold/scripts/render_harness.py"
-BLUEPRINTS = ROOT / "skills/scaffold/blueprints"
+HARNESS_FILE = ROOT / "tests/fixtures/harness.json"
 FIXTURES = Path(__file__).resolve().parent / "fixtures/hooks"
 PYTHON = shlex.quote(Path(sys.executable).as_posix())
 SOFT_LATENCY_SECONDS = 5.0  # generous: catches a hook that hangs or does real work, not a slow CI runner
 
 
 def render(out: Path, *extra: str, level: str = "standard") -> dict:
-    cmd = [sys.executable, str(RENDER), "--blueprint-dir", str(BLUEPRINTS / "fastapi"), "--arch", "layered",
-           "--db", "sqlite", "--level", level, "--name", "demo", "--out", str(out), *extra]
+    cmd = [sys.executable, str(RENDER), "--harness-file", str(HARNESS_FILE), "--claude-md", "CLAUDE.md",
+           "--skills", "default", "--level", level, "--name", "demo", "--out", str(out), *extra]
     return json.loads(subprocess.run(cmd, capture_output=True, text=True, check=True).stdout)
 
 
@@ -179,8 +179,7 @@ class RendererHookOptionTests(unittest.TestCase):
     def test_bad_hooks_option_is_rejected(self) -> None:
         for extra, message in ((["--hooks", "nope"], "unknown hook"),
                                (["--hooks", "stop-verify", "--level", "minimal"], "standard or full")):
-            cmd = [sys.executable, str(RENDER), "--blueprint-dir", str(BLUEPRINTS / "fastapi"), "--arch", "layered",
-                   "--name", "demo", "--out", str(self.tmp / "bad"), *extra]
+            cmd = [sys.executable, str(RENDER), "--harness-file", str(HARNESS_FILE), "--name", "demo", "--out", str(self.tmp / "bad"), *extra]
             done = subprocess.run(cmd, capture_output=True, text=True)
             self.assertNotEqual(done.returncode, 0)
             self.assertIn(message, done.stderr)
@@ -249,7 +248,7 @@ class RendererHookOptionTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("stop_verify", out / ".claude/hooks/stop_verify.py")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        expected = [s["run"] for s in json.loads((BLUEPRINTS / "fastapi/harness.json").read_text())["verify"]]
+        expected = [s["run"] for s in json.loads(HARNESS_FILE.read_text(encoding="utf-8"))["verify"]]
         self.assertEqual(module.verify_commands(out), expected)
 
 
