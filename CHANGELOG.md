@@ -14,8 +14,8 @@
   A `CLAUDE.md` from an earlier run stays in use. The inspector and `/scaffold upgrade` warn when a `CLAUDE.md` or
   `CLAUDE.local.md`, here or in a parent folder, hides an `AGENTS.md`, and when git ignores `.claude/`.
 - Permissions for existing projects (#73): `.claude/settings.json` asks before `git push` and the steps named in the
-  interview, and denies edits to committed `vendor` or generated folders and to the "never touch" paths. Secret
-  `.env*` files are denied at any depth, and `.env.example` is readable again.
+  interview, and denies reading `.env*` files at any depth except `.env.example` and the like. The edit hook also
+  blocks committed `vendor` and generated folders.
 - `.worktreeinclude` (#73): lists the git-ignored `.env*` files, so new Claude Code worktrees start with them.
 - Inspector (#72): `inspect_project.py` reports `signals` (generated and vendored folders, `.env*` file names,
   migrations, CI commands, Makefile targets, formatters) within a size limit, and no longer prints a folder tree.

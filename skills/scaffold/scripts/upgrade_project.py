@@ -177,7 +177,7 @@ def merged_settings(project: Path, rendered: Path, team: bool = False, roles: li
     if "permissions" in fresh:
         perms = merged.setdefault("permissions", {})
         for key in fresh["permissions"]:  # allow, deny and, in an existing project, ask
-            perms[key] = list(dict.fromkeys(perms.get(key, []) + fresh["permissions"].get(key, [])))
+            perms[key] = render_harness.merge_rules(perms.get(key, []), fresh["permissions"][key])
     if "hooks" in fresh:
         render_harness.merge_hooks(merged, team, roles=roles)
     if "enabledPlugins" in fresh:

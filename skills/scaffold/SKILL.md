@@ -57,7 +57,7 @@ It prints JSON: `mode`, `stack` (with the matching `blueprint` id when there is 
 `packageManager`, the project's own `commands` and ordered `verify` list (taken from
 `package.json` scripts, the Python tool config, the Makefile or GitHub Actions, never invented),
 `signals` (generated and vendored folders, `.env*` file names, migrations, CI commands, Makefile targets, formatters), an
-`architecture` guess with evidence, existing `harnessFiles`, `warnings` and `tools` versions. Treat the architecture
+`architecture` guess with evidence, existing `harnessFiles`, `protectedPaths`, `worktreeInclude`, `warnings` and `tools` versions. Treat the architecture
 guess as a hypothesis, not a fact: say in the pre-flight that it was inferred.
 
 1. **Directory state.** List the working directory (including hidden files). Classify:
@@ -101,7 +101,8 @@ harness. It skips the interview and Steps 1 to 5, and never overwrites anything.
    (add `--level <minimal|standard|full>` or `--team` only if the user asked to go beyond what the
    lock records). Show the user, in plain words: files that would be **created**, files that
    would become `*.scaffold-proposed` (and why: they exist and are not from an earlier run, or
-   `.claude/settings.json` needs new rules or hooks merged in), and files **kept** or **skipped** (a
+   `.claude/settings.json` needs new rules or hooks merged in; say that it asks before `git push` when the user's
+   settings allow that today), and files **kept** or **skipped** (a
    skipped `*.scaffold-proposed` is one they have not merged yet: it was left as it is). Also tell them every
    entry of `warnings`: projects made by 0.7.0 or older can have a `CLAUDE.md` that hides their `AGENTS.md`.
    When `.claude/rules/slash-scaffold.md` is in `created`, it replaces a `CLAUDE.md.scaffold-proposed` from an
@@ -159,7 +160,8 @@ Then show:
    use: harness level, team, skills, hooks, roles.
 2. `created`: files to create. `proposed`: files that already exist, so the new version goes next to them as
    `*.scaffold-proposed`. `unchanged`: files skipped because they already have this content.
-3. `settingsDiff` as a `diff` block: what the proposal adds to the user's `.claude/settings.json`.
+3. `settingsDiff` as a `diff` block: what the proposal adds to the user's `.claude/settings.json`. Point out
+   an `ask` rule for a command the user's settings already allow: `ask` wins, so Claude would start asking.
 4. The interview answers as the dry run printed them (`gotchas`, `ask`, `protectedPaths`). If one is missing, it is
    not in `harness.json`: add it and run the dry run again. When `.claude/settings.json` or
    `.claude/hooks/config.json` is in `proposed`, say that the hooks and protected paths work only after the

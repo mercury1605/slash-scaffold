@@ -17,6 +17,8 @@ Prints one JSON object describing the folder:
                   folders), envFiles (never their content), migrations, ciCommands (GitHub Actions `run`
                   lines), makeTargets, formatters, truncated (the lists cut to keep this report small)
   architecture    {guess: modular-monolith | layered | unknown, evidence: [...]}
+  protectedPaths  globs for the committed vendored and generated folders, which the edit hook blocks
+  worktreeInclude the git-ignored .env* files (.gitignore patterns), for a new .worktreeinclude
   warnings        things to tell the user
   harnessFiles    existing AI/team files (CLAUDE.md, AGENTS.md, .claude/settings.json, ...)
   tools           versions of git, node, npm, pnpm, python3, uv, docker (null when missing)
@@ -429,7 +431,8 @@ def find_formatters(root: Path, format_check: str | None) -> list[str]:
     return found + [name for name in ("ruff", "black", "gofmt", "cargo fmt") if name in (format_check or "")]
 
 
-def find_signals(root: Path, commands: dict, targets: list[str], ci: list[tuple[str, bool]]) -> dict:
+def walk_signals(root: Path) -> tuple[list[str], list[str], list[str]]:
+    """Paths of the generated folders, `.env*` files and migration folders."""
     generated, env_files, migrations = [], [], []
     for folder, dirs, files in os.walk(root):
         here = Path(folder)
@@ -443,8 +446,13 @@ def find_signals(root: Path, commands: dict, targets: list[str], ci: list[tuple[
         deep = len(here.relative_to(root).parts) >= SIGNAL_DEPTH
         # .claude can hold worktrees: whole copies of the repository
         dirs[:] = [] if deep else [d for d in dirs if d not in skipped and d not in (IGNORED_DIRS - GENERATED_DIRS - {"env"}) | {".claude"}]
+    return sorted(generated), sorted(env_files), sorted(migrations)
+
+
+def find_signals(root: Path, commands: dict, targets: list[str], ci: list[tuple[str, bool]]) -> dict:
+    generated, env_files, migrations = walk_signals(root)
     lists = {
-        "generatedDirs": sorted(generated), "envFiles": sorted(env_files), "migrations": sorted(migrations),
+        "generatedDirs": generated, "envFiles": env_files, "migrations": migrations,
         "ciCommands": [c for c, _ in ci], "makeTargets": targets,
         "formatters": find_formatters(root, commands["format-check"]),
     }
@@ -479,13 +487,38 @@ def hidden_agents_md(root: Path) -> tuple[Path | None, list[str]]:
                        and not any(includes(path, root / name) for path in [*hiding, root / RULES_FILE])]
 
 
-def git_ignored(root: Path, paths: list[str]) -> set[str]:
-    """Which of these paths git ignores; none without git or outside a repository."""
-    if not paths or not shutil.which("git"):
-        return set()
-    done = subprocess.run(["git", "-c", "core.quotePath=false", "check-ignore", "--stdin"], cwd=root,
-                          input="\n".join(paths).encode(), capture_output=True)
-    return set(done.stdout.decode("utf-8", errors="replace").splitlines())
+def git(root: Path, *args: str) -> tuple[int, str]:
+    """(exit code, output); a code other than 0 or 1 also without git or outside a repository."""
+    if not shutil.which("git"):
+        return 127, ""
+    done = subprocess.run(["git", *args], cwd=root, capture_output=True)
+    return done.returncode, done.stdout.decode("utf-8", errors="replace").strip()
+
+
+def is_ignored(root: Path, path: str) -> bool:
+    # One call per path: with --stdin, a single file in a submodule stops the whole list.
+    return git(root, "check-ignore", "-q", "--", path)[0] == 0
+
+
+def git_facts(root: Path) -> dict:
+    """What depends on git: the committed generated folders, the ignored env files, and warnings."""
+    code, prefix = git(root, "rev-parse", "--show-prefix")
+    if code != 0:
+        broken = shutil.which("git") and any((path / ".git").exists() for path in (root, *root.parents))
+        return {"protectedPaths": [], "worktreeInclude": [], "warnings": [
+            "Git cannot read this repository, so committed generated folders and ignored .env files were not detected. "
+            "`git status` shows why."] if broken else []}
+    generated, env_files, _ = walk_signals(root)
+    committed = [path for path in generated if path.split("/")[-1] in COMMITTED_DIRS and git(root, "--literal-pathspecs", "ls-files", "--", path)[1]]
+    ignored = [path for path in env_files if not path.endswith(ENV_TEMPLATES) and is_ignored(root, path)]
+    include = ["/" + (prefix + path).replace("[", "[[]") for path in ignored]
+    warnings = []
+    if include and prefix:  # Claude Code reads .worktreeinclude only in the top folder of the repository
+        warnings.append("New Claude Code worktrees start without the ignored .env files. Suggest adding these lines to "
+                        f".worktreeinclude in the top folder of the git repository: {' '.join(include)}")
+    return {"protectedPaths": [path.replace("[", "[[]") + "/*" for path in committed],
+            # An existing .worktreeinclude is the user's own list.
+            "worktreeInclude": [] if prefix or (root / ".worktreeinclude").exists() else include, "warnings": warnings}
 
 
 def find_warnings(root: Path) -> list[str]:
@@ -495,7 +528,7 @@ def find_warnings(root: Path) -> list[str]:
     warnings = [f"{Path(os.path.relpath(hiding, root)).as_posix()} exists, so Claude Code does not read {name}. Suggest "
                 f"adding the line `@{Path(os.path.relpath(root / name, target.parent)).as_posix()}` to {rel(target, root)}."
                 for name in names]
-    if git_ignored(root, [RULES_FILE]):
+    if is_ignored(root, RULES_FILE):
         warnings.append("Git ignores .claude/, so teammates and fresh clones do not get the rules, settings and hooks "
                         "there. Suggest ignoring only .claude/settings.local.json.")
     return warnings
@@ -526,6 +559,7 @@ def inspect(root: Path) -> dict:
     targets, ci = make_targets(root), ci_commands(root)
     fill_commands(commands, stack["id"] is not None, targets, ci)
     verify = [{"name": name, "run": commands[name]} for name in VERIFY_ORDER if commands.get(name)]
+    facts = git_facts(root)
     return {
         "mode": detect_mode(root),
         "stack": {k: stack[k] for k in ("id", "name", "language", "blueprint", "frameworkVersion", "notes")},
@@ -535,7 +569,9 @@ def inspect(root: Path) -> dict:
         "signals": find_signals(root, commands, targets, ci),
         "devUrl": stack.get("devUrl", ""),
         "architecture": detect_architecture(root),
-        "warnings": find_warnings(root),
+        "protectedPaths": facts["protectedPaths"],
+        "worktreeInclude": facts["worktreeInclude"],
+        "warnings": find_warnings(root) + facts["warnings"],
         "harnessFiles": [p for p in HARNESS_CANDIDATES if (root / p).exists()],
         "tools": {
             "git": tool_version(["git", "--version"]),
@@ -611,14 +647,6 @@ def emit_harness(report: dict, root: Path, blueprints_dir: Path | None) -> dict:
         # A blueprint whose gotchas describe its own template lists the portable ones separately.
         gotchas = bp.get("retrofitGotchas", bp.get("gotchas", [])) + gotchas[:1]
 
-    signals = report["signals"]
-    env_files = [path for path in signals["envFiles"] if not path.endswith((*ENV_TEMPLATES, "…"))]
-    ignored = git_ignored(root, env_files + signals["generatedDirs"])
-    committed = [path for path in signals["generatedDirs"]
-                 if path not in ignored and path.split("/")[-1] in COMMITTED_DIRS]
-    # By file name, so a rule matches at any depth. Not `.env.*`: that would hide .env.example too.
-    secrets = dict.fromkeys([".env", ".env.local", ".env.*.local", *(path.split("/")[-1] for path in env_files)])
-
     named = [
         ("install", "Install dependencies"),
         ("dev", "Start the dev server"),
@@ -633,11 +661,11 @@ def emit_harness(report: dict, root: Path, blueprints_dir: Path | None) -> dict:
         "verify": report["verify"],
         "allow": ["Bash(git status)", "Bash(git diff *)", "Bash(git log *)"],
         "ask": ["Bash(git push *)"],
-        "deny": [f"Read({name})" for name in secrets],
+        # A bare name matches at any depth; `!` reopens the templates and has to come last.
+        "deny": ["Read(.env)", "Read(.env.*)", *(f"Read(!.env{suffix})" for suffix in ENV_TEMPLATES)],
         "secretFiles": [],
-        "protectedPaths": [path.replace("[", "[[]") + "/*" for path in committed],
-        # An existing .worktreeinclude is the user's own list.
-        "worktreeInclude": [path for path in env_files if path in ignored and not (root / ".worktreeinclude").exists()],
+        "protectedPaths": report["protectedPaths"],
+        "worktreeInclude": report["worktreeInclude"],
         "database": {"existing": "Use the project's existing database setup and configuration."},
         "schemaChange": "Follow the migration approach already used in this repository; never change a production database by hand.",
         "testing": "Follow the existing test layout and tools. Every behaviour change needs a test that fails without it.",

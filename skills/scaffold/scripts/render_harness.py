@@ -56,6 +56,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import difflib
+import fnmatch
 import json
 import re
 import sys
@@ -122,7 +123,7 @@ REQUIRED_KEYS = {
     "architectures": dict,
 }
 # Optional keys: "formatFile" {"run": "<cmd with {file}>", "extensions": [..]}, "protectedPaths" [globs].
-# Existing projects only: "ask" [permission rules], "worktreeInclude" [git-ignored files new worktrees need].
+# Existing projects only: "ask" [permission rules], "worktreeInclude" [lines for .worktreeinclude].
 REQUIRED_ARCH_KEYS = {
     "name": str, "tree": str, "rules": list, "addFeature": str, "units": str, "unitList": list, "diagram": str,
 }
@@ -140,7 +141,7 @@ def validate(data: dict, source: Path) -> None:
     if not isinstance(data.get("protectedPaths", []), list):
         problems.append("protectedPaths must be a list of globs")
     if not isinstance(data.get("worktreeInclude", []), list):
-        problems.append("worktreeInclude must be a list of paths")
+        problems.append("worktreeInclude must be a list of .gitignore patterns")
     ask = data.get("ask", [])
     if not isinstance(ask, list) or not all(isinstance(r, str) and re.fullmatch(r"\w+\(.+\)", r) for r in ask):
         problems.append("ask must be a list of permission rules such as 'Bash(git push *)'")
@@ -520,6 +521,14 @@ def merge_hooks(settings: dict, team: bool = False, extra: list[str] | None = No
         groups.append({"matcher": matcher, "hooks": [hook]} if matcher else {"hooks": [hook]})
 
 
+def merge_rules(current: list[str], new: list[str]) -> list[str]:
+    """The user's rules, then ours. A `Read(!...)` of ours is left out when it would reopen what a rule of theirs blocks."""
+    legacy = ("Read(./.env)", "Read(./.env.*)")  # ours, up to 0.7.0
+    theirs = [r for r in current if r.startswith("Read(") and ".env" in r and r not in (*new, *legacy)
+              and fnmatch.fnmatchcase(".env.example", r[5:-1].split("/")[-1])]
+    return list(dict.fromkeys(current + [r for r in new if not (theirs and r.startswith("Read(!"))]))
+
+
 def settings_json(data: dict, existing: Path | None = None, team: bool = False,
                   plugins: list[str] | None = None, harness: bool = True, hooks: list[str] | None = None,
                   roles: list[str] | None = None) -> str:
@@ -541,10 +550,12 @@ def settings_json(data: dict, existing: Path | None = None, team: bool = False,
         before = json.loads(text)
     if harness:
         permissions = settings.setdefault("permissions", {})
-        permissions["allow"] = list(dict.fromkeys(permissions.get("allow", []) + allow))
-        permissions["deny"] = list(dict.fromkeys(permissions.get("deny", []) + deny))
+        permissions["allow"] = merge_rules(permissions.get("allow", []), allow)
+        permissions["deny"] = merge_rules(permissions.get("deny", []), deny)
         if data.get("ask"):
-            permissions["ask"] = list(dict.fromkeys(permissions.get("ask", []) + data["ask"]))
+            # On Windows Claude can also run a command through the PowerShell tool.
+            ask = [r for rule in data["ask"] for r in (rule, re.sub(r"^Bash\(", "PowerShell(", rule))]
+            permissions["ask"] = merge_rules(permissions.get("ask", []), ask)
         merge_hooks(settings, team, hooks, roles)
     if plugins:
         merge_plugins(settings, plugins)
@@ -678,13 +689,9 @@ def main(argv: list[str] | None = None) -> int:
     if apps and args.ci:
         put(".github/workflows/ci.yml", compose_ci(apps))
     plugins = [] if args.no_default_skills else parse_skills(args.skills)
-    if args.arch == "existing" and level_index >= 1:
-        # The hook explains the block; the rule also works before the folder is trusted. A glob without a folder
-        # matches at any depth in both.
-        data["deny"] = data["deny"] + [f"Edit({'/' if '/' in glob else ''}{glob})" for glob in data.get("protectedPaths", [])]
-        if data.get("worktreeInclude"):
-            put(".worktreeinclude", "# Git-ignored files that Claude Code copies into each new worktree (.gitignore syntax).\n"
-                + "".join(f"/{path}\n" for path in data["worktreeInclude"]))
+    if data.get("worktreeInclude") and level_index >= 1:
+        put(".worktreeinclude", "# Git-ignored files that Claude Code copies into each new worktree (.gitignore syntax).\n"
+            + "".join(f"{line}\n" for line in data["worktreeInclude"]))
     if level_index >= 1 or plugins:
         settings = settings_json(data, args.out / ".claude/settings.json", args.team, plugins,
                                  harness=level_index >= 1, hooks=hooks, roles=review)

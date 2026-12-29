@@ -58,9 +58,10 @@ is corrected in the pre-flight ("Change something").
      "I'll describe one", then ask for it in plain text.
    The user can also type their own through "Other".
 2. **Never touch** (header `Never touch`, `multiSelect: true`): "Which files must Claude never edit?" Offer
-   concrete paths, such as a legacy folder or generated files with their own name pattern. Already blocked, so say
-   so and do not offer them: `.env` files, lockfiles, and the committed generated folders (`vendor`,
-   `src/__generated__`) that the inspector put in `protectedPaths`. One candidate: add
+   concrete paths, such as a legacy folder or generated files with their own name pattern. Say what is already
+   blocked instead of offering it: `.env` files, lockfiles, and the committed folders the inspector put in
+   `protectedPaths` (`vendor`, `src/__generated__`); name those folders and remove one from `protectedPaths` when the
+   user says it holds their own code. One candidate: add
    "Nothing else". No candidate: skip this question.
 3. **Ask first** (header `Ask first`, `multiSelect: true`): "Which steps need your approval?"
    - "Database migrations", when `signals.migrations` is not empty
@@ -70,16 +71,16 @@ is corrected in the pre-flight ("Change something").
 Put the answers in the emitted `harness.json` before rendering:
 
 - Gotchas: append them to `gotchas`.
-- Never touch: add globs to `protectedPaths`. The standard and full harness block them with the edit hook and an
-  `Edit(...)` deny rule. Write
+- Never touch: add globs to `protectedPaths`. The edit hook of the standard and full harness blocks them. Write
   a folder as `vendor/*` (it covers subfolders; `vendor`, `vendor/` and `./vendor/*` match nothing) and a literal
   `[` as `[[]`, for example `app/[[]locale]/legacy/*`. Also append the gotcha "Never edit: ...", because the
   minimal harness has no hooks and an upgrade does not keep `protectedPaths`.
 - Ask first: add permission rules to `ask`, next to `Bash(git push *)`, for the commands this project really uses:
   the package manager's add command (`Bash(npm install *)`, `Bash(uv add *)`), the migration command
   (`Bash(npx prisma migrate *)`, `Bash(alembic upgrade *)`), deploy targets from `signals.makeTargets` and
-  `signals.ciCommands` (`Bash(make deploy *)`). An `ask` rule wins over `allow`, so it must not match a `verify`
-  command. Also append one gotcha, "Ask the user before: ...", because a rule only matches the usual form of a command.
+  `signals.ciCommands` (`Bash(make deploy *)`). Write only the `Bash(...)` form: the renderer adds the PowerShell one.
+  An `ask` rule wins over `allow`, so it must not match a `verify` command. Also append one gotcha, "Ask the user
+  before: ...", because a rule only matches the usual form of a command and the minimal harness has no rules.
 
 Everything else takes the argument value or this default, is shown in the pre-flight and can be changed there:
 `harness=standard`, `team=solo`, `hooks=none`, `roles=none`, `skills=none` (plugins are third-party code, so an
