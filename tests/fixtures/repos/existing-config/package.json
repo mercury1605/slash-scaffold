@@ -1,0 +1,9 @@
+{
+  "name": "existing-config",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "node --check src/greet.js",
+    "test": "node --test"
+  }
+}

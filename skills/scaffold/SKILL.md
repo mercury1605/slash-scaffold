@@ -314,7 +314,8 @@ commands, verify results and file lists into
 script's docstring). It adds the generator, version and time, rejects inconsistent data, and never
 overwrites an existing lock file. Record every choice, the blueprint id and
 version, the toolchain versions found in Step 0, the verify commands and their results, and the
-lists of created and proposed files. Write it even if Verify failed, so the run can be resumed.
+lists of created and proposed files (without an earlier lock file, also list the renderer's `unchanged`
+files as created: an interrupted run wrote them). Write it even if Verify failed, so the run can be resumed.
 In retrofit mode, if `scaffold.lock.json` already exists, write `scaffold.lock.json.scaffold-proposed`.
 
 ## Step 7b: Initial git commit (greenfield only)

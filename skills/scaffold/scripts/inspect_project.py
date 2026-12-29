@@ -15,7 +15,7 @@ Prints one JSON object describing the folder:
   architecture    {guess: modular-monolith | layered | unknown, evidence: [...]}
   harnessFiles    existing AI/team files (CLAUDE.md, AGENTS.md, .claude/settings.json, ...)
   tools           versions of git, node, npm, pnpm, python3, uv, docker (null when missing)
-  tree            the top two levels of the project, ignoring dependency and build folders
+  tree            the top two levels of the project, without dependency and build folders and harness files
 
 With --emit-harness, also writes a harness.json (same format as blueprints/<id>/harness.json) for
 the existing project, so render_harness.py can generate a retrofit harness whose commands are the
@@ -41,6 +41,13 @@ GREENFIELD_OK = {".git", "README.md", "README", "LICENSE", "LICENSE.md", "LICENS
 IGNORED_DIRS = {
     ".git", "node_modules", ".venv", "venv", "env", "__pycache__", ".next", "dist", "build", "out",
     "target", ".mypy_cache", ".ruff_cache", ".pytest_cache", ".turbo", "coverage", ".idea", ".vscode",
+}
+HARNESS_DIR = Path(__file__).resolve().parent.parent / "harness"
+# Files /scaffold itself writes: listing them as project structure would change the next run's output.
+HARNESS_FILES = {"scaffold.lock.json"} | {
+    path.relative_to(HARNESS_DIR / part).as_posix()
+    for part in ("minimal", "standard", "full", "team", "review")
+    for path in (HARNESS_DIR / part).rglob("*") if path.is_file()
 }
 MODULAR_DIRS = {"modules", "features", "domains", "slices"}
 LAYERED_DIRS = {"controllers", "routes", "routers", "services", "repositories", "repository", "models", "handlers"}
@@ -89,12 +96,22 @@ def major(version: str | None) -> int | None:
     return int(m.group(0)) if m else None
 
 
+def is_harness(path: Path, root: Path) -> bool:
+    """A file /scaffold writes, or a folder that holds nothing else."""
+    if path == root / ".claude" or path.name.endswith(".scaffold-proposed"):
+        return True
+    if path.is_symlink() or not path.is_dir():
+        return path.relative_to(root).as_posix() in HARNESS_FILES
+    children = list(path.iterdir())
+    return bool(children) and all(is_harness(child, root) for child in children)
+
+
 def tree(root: Path, depth: int = 2, limit: int = 12) -> str:
     lines: list[str] = []
 
     def walk(directory: Path, prefix: str, level: int) -> None:
         entries = sorted(
-            (p for p in directory.iterdir() if p.name not in IGNORED_DIRS and not p.name.endswith(".scaffold-proposed")),
+            (p for p in directory.iterdir() if p.name not in IGNORED_DIRS and not is_harness(p, root)),
             key=lambda p: (not p.is_dir(), p.name.lower()),
         )
         shown = entries[:limit]
@@ -360,7 +377,8 @@ def emit_harness(report: dict, root: Path, blueprints_dir: Path | None) -> dict:
     arch_guess = report["architecture"]["guess"]
     text = ARCH_TEXT[arch_guess]
     src = root / report["architecture"]["sourceRoot"]
-    unit_dirs = sorted(p for p in src.iterdir() if p.is_dir() and p.name not in IGNORED_DIRS and not p.name.startswith("."))
+    unit_dirs = sorted(p for p in src.iterdir() if p.is_dir() and p.name not in IGNORED_DIRS and not p.name.startswith(".")
+                       and not is_harness(p, root))
     if arch_guess == "modular-monolith":
         holders = [p for p in unit_dirs if p.name.lower() in MODULAR_DIRS]
         unit_dirs = sorted(q for h in holders for q in h.iterdir() if q.is_dir()) or unit_dirs
