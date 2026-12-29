@@ -93,7 +93,8 @@ REQUIRED_KEYS = {
     "deny": list, "secretFiles": list, "database": dict, "schemaChange": str, "testing": str, "gotchas": list,
     "architectures": dict,
 }
-# Optional keys: "formatFile" {"run": "<cmd with {file}>", "extensions": [..]}, "protectedPaths" [globs].
+# Optional keys: "formatFile" {"run": "<cmd with {file}>", "extensions": [..]}, "protectedPaths" [globs],
+# "agentsImports" [AGENTS.md paths that CLAUDE.md imports].
 REQUIRED_ARCH_KEYS = {
     "name": str, "tree": str, "rules": list, "addFeature": str, "units": str, "unitList": list, "diagram": str,
 }
@@ -108,6 +109,8 @@ def validate(data: dict, source: Path) -> None:
     if any(not (isinstance(f, dict) and "{file}" in str(f.get("run", "")) and isinstance(f.get("extensions"), list))
            for f in formatters):
         problems.append("formatFile needs 'run' (containing {file}) and an 'extensions' list")
+    if not isinstance(data.get("agentsImports", []), list):
+        problems.append("agentsImports must be a list of paths")
     if not isinstance(data.get("protectedPaths", []), list):
         problems.append("protectedPaths must be a list of globs")
     for i, step in enumerate(data.get("verify") or []):
@@ -287,6 +290,7 @@ def build_values(data: dict, arch_id: str, db: str, name: str, today: str) -> di
     verify_tools = [f"Bash({s['run']})" for s in data["verify"]]
     return {
         "PROJECT_NAME": name,
+        "AGENTS_IMPORTS": "\n".join(f"@{path}" for path in data.get("agentsImports", [])),
         "STACK_NAME": data["stackName"],
         "ARCH_NAME": arch["name"],
         "DATABASE": data["database"][db],

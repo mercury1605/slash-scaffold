@@ -36,8 +36,8 @@ the PR that makes it stale.
 
 The redesign, in the order set by #69 (#71, the fixture repositories, is done):
 
-1. #72, in three PRs: the inspector signals (first, done), then #78 (a repository with only `AGENTS.md`, plus its
-   fixture), then dry-run by default, file hashes in the lock and a single interview wave for existing projects.
+1. #72, in three PRs: the inspector signals (first, done), #78 (a repository with only `AGENTS.md`, done), then
+   dry-run by default, file hashes in the lock and a single interview wave for existing projects.
 2. #73: core pack (rules file, permissions, `.worktreeinclude`, `/check`).
 3. #74: Jira and GitHub recipes.
 4. #75: delete the blueprints, only after the fixtures are green on `main`.
@@ -54,6 +54,8 @@ Known limits found with the fixtures:
   ruff. The `python` fixture excludes `.claude` until this is fixed.
 - `docs/architecture.md` and `lessons/README.md` contain the date of the run, so a retrofit run on a later day
   still proposes them.
+- An `AGENTS.md` in a subfolder is not imported: once the root has a `CLAUDE.md`, Claude Code reads it only if that
+  subfolder gets its own `CLAUDE.md` with the import (#78 covers the root and `.claude/`).
 
 ## Conventions and lessons
 

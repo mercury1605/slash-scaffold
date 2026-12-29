@@ -193,6 +193,27 @@ class InspectTests(unittest.TestCase):
                        "run: ruff check --fix ."):
             self.assertEqual(self.verify_of(ci(f"      - {unsafe}\n")), [], unsafe)
 
+    def test_agents_md_imports_and_warnings(self) -> None:
+        def inspect(**files: str) -> tuple[list, str]:
+            names = {"agents": "AGENTS.md", "dot_agents": ".claude/AGENTS.md", "claude": "CLAUDE.md",
+                     "dot_claude": ".claude/CLAUDE.md", "local": "CLAUDE.local.md"}
+            with tempfile.TemporaryDirectory() as tmp:
+                report = run("inspect_project.py", str(write(Path(tmp), {names[k]: v for k, v in files.items()})))
+            return report["agentsImports"], " ".join(report["warnings"])
+
+        self.assertEqual(inspect(claude="x"), ([], ""))
+        self.assertEqual(inspect(agents="x"), (["AGENTS.md"], ""))
+        self.assertEqual(inspect(agents="x", dot_agents="y"), (["AGENTS.md", ".claude/AGENTS.md"], ""))
+        self.assertEqual(inspect(agents="x", claude="# Rules\n@AGENTS.md\n"), (["AGENTS.md"], ""))
+        self.assertEqual(inspect(agents="x", dot_claude="@../AGENTS.md\n"), ([], ""))
+        for own in ({"claude": "see `@AGENTS.md`"}, {"dot_claude": "x"}):  # a code span is not an import
+            imports, warning = inspect(agents="x", **own)
+            self.assertEqual(imports, [])
+            self.assertIn("does not read AGENTS.md", warning)
+        imports, warning = inspect(agents="x", local="mine")
+        self.assertEqual(imports, ["AGENTS.md"])
+        self.assertIn("CLAUDE.local.md", warning)
+
     def test_inspection_is_read_only(self) -> None:
         write(self.dir, {"package.json": json.dumps(NEXT_PKG), "src/a.ts": ""})
         before = snapshot(self.dir)

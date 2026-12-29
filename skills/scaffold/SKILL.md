@@ -235,8 +235,10 @@ list to show progress if it is available.
    `make check` target). If the inspector found no checks, the harness says so honestly; offer the
    "Quality gates" scope instead of inventing commands. Existing `CLAUDE.md`, `AGENTS.md`,
    `.claude/settings.json` and the like become `*.scaffold-proposed`; the settings proposal is the
-   user's file with the new permission rules merged in. Mention an existing `AGENTS.md`,
-   `.cursorrules` or Copilot instructions in the report and offer to reconcile them with `CLAUDE.md`.
+   user's file with the new permission rules merged in. When the project has an
+   `AGENTS.md` and no `CLAUDE.md`, the generated `CLAUDE.md` imports it with `@AGENTS.md`, because Claude
+   Code stops reading `AGENTS.md` once a `CLAUDE.md` exists. Tell the user every entry of the inspector's
+   `warnings`, and mention existing `.cursorrules` or Copilot instructions in the report.
 
    **Fallback** (no blueprint): write a `harness.json` for the stack following the keys in
    `docs/blueprint-spec.md` section 6 (one architecture entry, with the same shape as a blueprint),

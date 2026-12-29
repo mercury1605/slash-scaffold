@@ -4,6 +4,8 @@
 [slash-scaffold](https://github.com/mercury1605/slash-scaffold); choices are recorded in
 `scaffold.lock.json`.
 
+{{AGENTS_IMPORTS}}
+
 {{DEV_LINE}}
 {{EXTRA_URLS}}
 - Database: {{DATABASE}}

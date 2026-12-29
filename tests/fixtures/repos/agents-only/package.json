@@ -1,0 +1,9 @@
+{
+  "name": "agents-only",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "node --check src/greet.js",
+    "test": "node --test"
+  }
+}

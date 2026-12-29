@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Existing `AGENTS.md` (#78): when a project has no `CLAUDE.md`, the generated one imports `@AGENTS.md`, because
+  Claude Code stops reading `AGENTS.md` once a `CLAUDE.md` exists. The inspector warns when an existing
+  `CLAUDE.md` or `CLAUDE.local.md` already hides it.
 - Inspector (#72): `inspect_project.py` reports `signals` (generated and vendored folders, `.env*` file names,
   migrations, CI commands, Makefile targets, formatters) within a size limit, and no longer prints a folder tree.
   Checks missing from the project's own config are taken from the Makefile, then from GitHub Actions.
