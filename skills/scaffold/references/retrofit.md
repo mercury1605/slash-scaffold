@@ -21,6 +21,9 @@ harness files and an architecture guess with evidence. Rules:
 - The `verify` list contains only commands that already exist in the project (a `lint` script, a
   configured `ruff`, a `make test` target, a check that GitHub Actions runs, ...) or that the toolchain
   itself provides (`go test ./...`, `cargo test`). Never invent a check the project does not have.
+- A CI command counts only when it is a known checker with plain paths and harmless flags, and the only
+  candidate. When a check is missing, look for it in `signals.ciCommands` and `signals.makeTargets` and ask the
+  user before adding it: those lists can also hold deploy commands.
 - `signals` holds paths, names and CI command lines. Never open the `.env*` files it lists. A list named in
   `signals.truncated` was cut: look at the folder yourself when the rest matters.
 - If there is no test command, say so in the pre-flight and offer the "Quality gates" scope. Do not
