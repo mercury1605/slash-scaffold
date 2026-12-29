@@ -52,6 +52,10 @@ on, an `Edit` rule would also stop commands such as `go mod vendor`.) `render_ha
 when the file exists. The proposal is the complete merged file, so the user can review it with a plain
 `diff` and accept it by renaming it.
 
+`.mcp.json` (only with `tools=jira`) is merged the same way. A server that already points at the Atlassian address is
+used under the name it has. When git ignores the file, no proposal is written, because it would copy tokens into a file
+that git does not ignore: the user adds `mcpAdds` by hand.
+
 ## Before generating: baseline
 
 Run the project's existing checks once after the user applies the plan and before the renderer writes

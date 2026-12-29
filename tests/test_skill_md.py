@@ -76,8 +76,8 @@ class BlueprintDocTests(unittest.TestCase):
 
 class HarnessSkillTests(unittest.TestCase):
     def test_generated_project_skills_have_matching_names_and_descriptions(self) -> None:
-        skills = sorted((SKILL_DIR / "harness").glob("*/.claude/skills/*/SKILL.md"))
-        self.assertGreaterEqual(len(skills), 4)
+        skills = sorted((SKILL_DIR / "harness").glob("**/.claude/skills/*/SKILL.md"))
+        self.assertGreaterEqual(len(skills), 5)
         for path in skills:
             with self.subTest(skill=path.parent.name):
                 meta = frontmatter(path)

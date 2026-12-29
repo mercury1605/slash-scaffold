@@ -133,3 +133,16 @@ The hooks need Claude Code 2.1.295 or later.
 Module ownership, branch naming and the pull request flow are in `docs/team.md`. Before changing
 code in a {{UNIT_SINGULAR}} you do not own, check the table there and mention the owner in the PR.
 <!-- endif -->
+<!-- if:github -->
+
+## GitHub
+
+Use the `gh` command for issues, pull requests and CI runs. Creating, changing or merging something asks the user first.
+<!-- endif -->
+<!-- if:jira -->
+
+## Jira
+
+`/ticket PROJ-123` reads a ticket and drafts a spec from it. Tickets are in the `{{JIRA_SERVER}}` MCP server: each
+person approves it once and signs in with `/mcp`. Change a ticket only when the user asks for it.
+<!-- endif -->

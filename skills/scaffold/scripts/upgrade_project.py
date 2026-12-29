@@ -41,6 +41,7 @@ import datetime as dt
 import importlib.util
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -70,6 +71,21 @@ def read_lock(project: Path) -> dict:
     if lock.get("lockVersion") != 1 or not isinstance(lock.get("choices"), dict):
         raise SystemExit("scaffold.lock.json has an unknown format (expected lockVersion 1 with choices)")
     return lock
+
+
+def kept_tools(lock: dict, project: Path) -> list[str]:
+    """The recorded team tools, without Jira when the user took its server out of .mcp.json."""
+    tools = lock["choices"].get("tools") or []  # locks written before tools existed mean none
+    tools = [str(tool) for tool in (tools if isinstance(tools, list) else str(tools).split(",")) if tool not in (None, "none")]
+    if "jira" in tools:
+        render_harness = load_module("render_harness")
+        recipe = json.loads((render_harness.TOOLS_DIR / "jira/recipe.json").read_text(encoding="utf-8"))
+        config = render_harness.read_object(project / ".mcp.json", ("mcpServers",))
+        files = lock.get("files") or {}
+        offered = ".mcp.json" in files.get("created", []) or MCP_PROPOSAL in files.get("proposed", [])
+        if offered and not (project / MCP_PROPOSAL).exists() and not render_harness.servers_of(config, recipe["mcp"]["server"]["url"]):
+            tools.remove("jira")
+    return tools
 
 
 def plan_render(lock: dict, project: Path, tmp: Path, level: str | None, team: bool) -> dict:
@@ -106,6 +122,11 @@ def plan_render(lock: dict, project: Path, tmp: Path, level: str | None, team: b
         claude_md = load_module("render_harness").generated_claude_md(project)
         if claude_md:
             cmd += ["--claude-md", claude_md]
+        tools = kept_tools(lock, project) if level != "minimal" else []
+        if tools:
+            cmd += ["--tools", ",".join(tools)]
+        if "jira" in tools and (project / ".mcp.json").is_file():  # so the server is merged with the user's own
+            shutil.copyfile(project / ".mcp.json", out / ".mcp.json")
     if team:
         cmd.append("--team")
     # Keep the recorded roles; locks written before roles existed mean `none`. Minimal has no roles.
@@ -122,6 +143,8 @@ def plan_render(lock: dict, project: Path, tmp: Path, level: str | None, team: b
 
 # Code we ship and fix between releases, opt-in hooks included: a newer copy is offered, never applied.
 GENERATED_CODE = ".claude/hooks/"
+MCP_PROPOSAL = ".mcp.json.scaffold-proposed"
+TICKET = ".claude/skills/ticket/SKILL.md"
 OLD_VERIFY = ".claude/skills/verify/SKILL.md"
 CHECK = ".claude/skills/check/SKILL.md"
 
@@ -204,6 +227,9 @@ def upgrade(project: Path, level: str | None, team: bool, dry_run: bool, today: 
             rel = src.relative_to(out).as_posix()
             target = project / rel
             content = src.read_text(encoding="utf-8")
+            if rel == MCP_PROPOSAL:
+                propose(project / ".mcp.json", ".mcp.json", content, result, dry_run)
+                continue
             if rel == ".claude/settings.json" and target.exists():
                 merged = merged_settings(project, src, params["team"], params["roles"])
                 pending = target.with_name(target.name + ".scaffold-proposed")
@@ -227,6 +253,8 @@ def upgrade(project: Path, level: str | None, team: bool, dry_run: bool, today: 
                     target.write_text(content, encoding="utf-8")
             elif moved and "CLAUDE.md" in read_loose(target) and "CLAUDE.md" not in content:
                 propose(target, rel, content, result, dry_run)  # it sends Claude to a file without our instructions
+            elif rel == TICKET and re.findall(r"mcp__\S+__getJiraIssue", content)[0] not in read_loose(target):
+                propose(target, rel, content, result, dry_run)  # the user renamed the server
             elif (rel in ours and not is_generated_code(rel)) or read_loose(target) == content:
                 result["kept"].append(rel)
             else:

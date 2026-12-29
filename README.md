@@ -27,6 +27,9 @@ skill. It asks you a few multiple-choice questions, then:
    - *Reviewer* (`roles=review`, Standard or Full, off by default): a read-only `reviewer` subagent
      that checks the diff against the spec (correctness, missing tests, risks) with evidence for
      every finding and a `pass` or `needs-changes` verdict, at most 2 rounds.
+   - *Team tools* (`tools=jira,github`, existing projects, Standard or Full): Claude reads issues and pull requests
+     with `gh`, and Jira tickets through the Atlassian MCP server (`/ticket PROJ-123` drafts a spec). The known
+     commands and tools that change something ask first. The Jira part is not tested against a real Jira site yet.
    - *Team kit* (any level): module ownership table and CODEOWNERS, branch protection and PR rules, PR and issue templates; with the standard or full harness also a hook that blocks deploy/migration commands, `/postmortem` and `lessons/`.
 5. **Verifies everything**: install, lint, type check, build and tests must pass before
    `/scaffold` says it is done. If something still fails, it tells you exactly what.

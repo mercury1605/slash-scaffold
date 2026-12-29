@@ -9,7 +9,8 @@ run.json (stdin) holds what /scaffold learned during the run; every key is optio
    "blueprint": {"id": "fastapi", "version": "1", "status": "stable", "source": "blueprint"},
    "choices": {"stack": "...", "architecture": "...", "team": "...", "database": "...",
                "packageManager": "...", "quality": "...", "depth": "...", "harness": "...", "extras": [], "skills": "...",
-               "layout": "single|monorepo", "hooks": ["stop-verify", "guard-harness"], "roles": "none|review"},
+               "layout": "single|monorepo", "hooks": ["stop-verify", "guard-harness"], "roles": "none|review",
+               "tools": ["jira", "github"]},  (tools: existing projects only)
    "apps": {"api": "fastapi", "web": "react-spa"},  (monorepo only)
    "toolchain": {"python": "3.13.1"}, "commands": {"dev": "..."},
    "verify": {"status": "passed|failed|skipped",
@@ -32,7 +33,7 @@ import json
 import sys
 from pathlib import Path
 
-CHOICE_KEYS = ["stack", "architecture", "team", "database", "packageManager", "quality", "depth", "harness", "extras", "skills", "layout", "hooks", "roles"]
+CHOICE_KEYS = ["stack", "architecture", "team", "database", "packageManager", "quality", "depth", "harness", "extras", "skills", "layout", "hooks", "roles", "tools"]
 VERIFY_STATUS = {"passed", "failed", "skipped"}
 # Oldest Claude Code the generated hooks and settings are documented for (docs/claude-code-paths.md).
 MIN_CLAUDE_CODE = "2.1.295"

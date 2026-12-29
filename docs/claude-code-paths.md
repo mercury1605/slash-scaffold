@@ -23,6 +23,7 @@ Generated projects are documented for **Claude Code 2.1.295 or later**. The vers
 | `CLAUDE.md` | Project memory, loaded every session. New projects only. |
 | `.claude/rules/slash-scaffold.md` | The same role in an existing project. Rules files load next to `CLAUDE.md` or `AGENTS.md`; adding a `CLAUDE.md` would make Claude Code stop reading `AGENTS.md`. |
 | `.claude/settings.json` | Permissions, hooks, project-scope plugins. |
+| `.mcp.json` | The Atlassian MCP server, only with `tools=jira`. Each person approves it and signs in through `/mcp`. |
 | `.worktreeinclude` | Git-ignored files that Claude Code copies into new worktrees. Existing projects only. |
 | `.claude/hooks/*.py`, `.claude/hooks/config.json` | Hook scripts and their settings. |
 | `.claude/agents/*.md` | Subagents (`verifier`). |

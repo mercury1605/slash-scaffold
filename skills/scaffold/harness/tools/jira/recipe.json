@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "checked": "2026-12-29",
+  "source": "https://support.atlassian.com/atlassian-rovo-mcp-server/docs/supported-tools/",
+  "tested": "Not tested against a real Jira site: only the file format, the rules and the documented tool names.",
+  "mcp": { "name": "atlassian", "server": { "type": "http", "url": "https://mcp.atlassian.com/v2/mcp" } },
+  "allow": [],
+  "ask": [
+    "mcp__{server}__executeWrite",
+    "mcp__{server}__executeDestructive",
+    "mcp__{server}__add*",
+    "mcp__{server}__convert*",
+    "mcp__{server}__create*",
+    "mcp__{server}__delete*",
+    "mcp__{server}__edit*",
+    "mcp__{server}__manage*",
+    "mcp__{server}__transition*",
+    "mcp__{server}__update*",
+    "mcp__{server}__upload*",
+    "mcp__{server}__watch*"
+  ]
+}

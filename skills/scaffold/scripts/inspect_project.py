@@ -19,6 +19,7 @@ Prints one JSON object describing the folder:
   architecture    {guess: modular-monolith | layered | unknown, evidence: [...]}
   protectedPaths  globs for the committed vendored and generated folders, which the edit hook blocks
   worktreeInclude the git-ignored .env* files (.gitignore patterns), for a new .worktreeinclude
+  github          true when a git remote is on github.com
   warnings        things to tell the user
   harnessFiles    existing AI/team files (CLAUDE.md, AGENTS.md, .claude/settings.json, ...)
   tools           versions of git, node, npm, pnpm, python3, uv, docker (null when missing)
@@ -599,6 +600,7 @@ def inspect(root: Path) -> dict:
         "architecture": detect_architecture(root),
         "protectedPaths": facts["protectedPaths"],
         "worktreeInclude": facts["worktreeInclude"],
+        "github": bool(re.search(r"[@/.]github\.com[:/]", git(root, "remote", "-v")[1])),
         "warnings": find_warnings(root) + facts["warnings"],
         "harnessFiles": [p for p in HARNESS_CANDIDATES if (root / p).exists()],
         "tools": {
@@ -695,6 +697,7 @@ def emit_harness(report: dict, root: Path, blueprints_dir: Path | None) -> dict:
         "formatFile": format_file(root, commands["format-check"] or "", report["signals"]["ciCommands"]),
         "protectedPaths": report["protectedPaths"],
         "worktreeInclude": report["worktreeInclude"],
+        "mcpIgnored": is_ignored(root, ".mcp.json"),
         "database": {"existing": "Use the project's existing database setup and configuration."},
         "schemaChange": "Follow the migration approach already used in this repository; never change a production database by hand.",
         "testing": "Follow the existing test layout and tools. Every behaviour change needs a test that fails without it.",

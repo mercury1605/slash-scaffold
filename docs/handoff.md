@@ -35,12 +35,11 @@ the PR that makes it stale.
 ## Plan, in recommended order
 
 The redesign, in the order set by #69 (done: #71 fixture repositories, #72 inspector signals and dry run,
-#73 core pack: rules file, permissions, `.worktreeinclude`, `/check`, safety hooks that block when they fail):
+#73 core pack: rules file, permissions, `.worktreeinclude`, `/check`, safety hooks that block when they fail, #74 Jira and GitHub recipes):
 
-1. #74: Jira and GitHub recipes.
-2. #75: delete the blueprints, only after the fixtures are green on `main`.
-3. #76: doctor, remove, docs watch (replaces #61).
-4. #77: opt-in agents pack (replaces the role list of #42, narrows #66).
+1. #75: delete the blueprints, only after the fixtures are green on `main`.
+2. #76: doctor, remove, docs watch (replaces #61).
+3. #77: opt-in agents pack (replaces the role list of #42, narrows #66).
 
 Around it: #53 and #59 are re-scoped to the new direction, #54 comes after #73, #55 after #75. #34 (its
 draft PR #36 is closed) and #48 are deferred. The authentication add-on and a fifth blueprint fall away with
@@ -50,6 +49,8 @@ Known limits found with the fixtures:
 
 - #79: ruff's default settings reject the generated hook scripts, so `/check` can fail in a Python project that uses
   ruff. The `python` fixture excludes `.claude` until this is fixed.
+- The Jira recipe (`harness/tools/jira/`) was never tried against a real Jira site. Its tool names come from Atlassian's
+  docs of 2026-12-29 (`tests/fixtures/atlassian-tools.json`); check them again when the recipe changes.
 - `docs/architecture.md` and `lessons/README.md` contain the date of the run, so a retrofit run on a later day
   still proposes them.
 

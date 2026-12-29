@@ -21,7 +21,7 @@ with --claude-md), so the same text is never loaded twice.
 
 Templates use {{PLACEHOLDER}} values and block conditionals on their own lines:
   <!-- if:standard --> ... <!-- endif -->   (tags: standard, full, team, review, slice, noslice, stopverify,
-                                            guardharness, claudemd or rules; may nest)
+                                            guardharness, claudemd or rules, jira, github; may nest)
 The `slice` tag is active unless --no-slice is given (then `noslice` is) (retrofit without the example slice), because
 some text points at the generated `tasks` golden slice.
 
@@ -42,6 +42,11 @@ guard-harness blocks edits to .claude/settings*.json, hooks, agents, hook state 
 until a person creates .claude/harness-edit.on (git-ignored through .claude/.gitignore).
 Without --hooks no hook file is added.
 
+Team tools (existing projects, standard and full only): --tools jira,github adds the recipes of ../harness/tools/.
+Both add permission rules (reading is allowed or follows the user's mode, changing something asks first). jira also
+adds the Atlassian MCP server to .mcp.json and the /ticket skill. mcpAdds lists what .mcp.json needs. When the file exists
+that is a proposal, or nothing at all when git ignores the file: the user then adds it by hand.
+
 Retrofit safety: a file that already exists is never overwritten; the rendered version is written
 next to it as <file>.scaffold-proposed. For .claude/settings.json the proposal is the existing file
 with the new permission rules merged in. A file that already has the rendered content is left alone.
@@ -61,6 +66,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 HARNESS_DIR = Path(__file__).resolve().parent.parent / "harness"
 LEVELS = ("minimal", "standard", "full")
@@ -123,7 +129,7 @@ REQUIRED_KEYS = {
     "architectures": dict,
 }
 # Optional keys: "formatFile" {"run": "<cmd with {file}>", "extensions": [..]}, "protectedPaths" [globs].
-# Existing projects only: "ask" [permission rules], "worktreeInclude" [lines for .worktreeinclude].
+# Existing projects only: "ask" [permission rules], "worktreeInclude" [lines for .worktreeinclude], "mcpIgnored" bool.
 REQUIRED_ARCH_KEYS = {
     "name": str, "tree": str, "rules": list, "addFeature": str, "units": str, "unitList": list, "diagram": str,
 }
@@ -413,12 +419,12 @@ HOOK_TIMEOUTS = {
 BLOCK_ON_FAILURE = (".claude/hooks/protect_paths.py", ".claude/hooks/block_deploy.py", ".claude/hooks/guard_harness.py", REVIEW_GUARD)
 
 
-def parse_hooks(value: str) -> list[str]:
-    """Comma list of OPTIONAL_HOOKS names; `none` or empty -> []."""
+def parse_names(value: str, known: list[str] | dict, kind: str) -> list[str]:
+    """Comma list of known names; `none` or empty -> []."""
     names = [n.strip().lower() for n in value.split(",") if n.strip() and n.strip().lower() != "none"]
-    unknown = [n for n in names if n not in OPTIONAL_HOOKS]
+    unknown = [n for n in names if n not in known]
     if unknown:
-        raise SystemExit(f"unknown hook {unknown[0]!r}; choose from: {', '.join(OPTIONAL_HOOKS)}, or none")
+        raise SystemExit(f"unknown {kind} {unknown[0]!r}; choose from: {', '.join(known)}, or none")
     return list(dict.fromkeys(names))
 
 
@@ -451,6 +457,68 @@ def hook_command(script: str, fallback: str = "") -> str:
         f'if [ -n "$PY" ]; then "$PY" "$CLAUDE_PROJECT_DIR/{script}"; '
         f'else {fallback}; fi'
     )
+
+
+# The team's tools (--tools): one folder each in ../harness/tools/, with a recipe.json (permission rules, MCP server,
+# the date it was checked) and the files to copy.
+TOOLS_DIR = HARNESS_DIR / "tools"
+TOOLS = sorted(p.parent.name for p in TOOLS_DIR.glob("*/recipe.json"))
+
+
+def read_object(path: Path, sections: tuple[str, ...]) -> dict:
+    """A JSON config file of the user, or {} when there is none. These sections must be objects when present."""
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise SystemExit(f"{path}: not valid JSON ({exc}); fix it first") from exc
+    if not isinstance(data, dict) or any(not isinstance(data.get(key, {}), dict) for key in sections):
+        raise SystemExit(f"{path}: expected a JSON object, with objects for {', '.join(sections)}; fix it first")
+    return data
+
+
+def servers_of(config: dict, url: str) -> list[str]:
+    """Names of the MCP servers that reach the site of this url, also through a proxy command or a variable's default."""
+    site = re.compile(rf"//{re.escape(urlsplit(url).netloc)}(?![\w.-])", re.I)
+    return [name for name, server in config.get("mcpServers", {}).items() if site.search(json.dumps(server))]
+
+
+def load_tools(tools: list[str], out: Path) -> tuple[dict, dict[str, str], dict, str | None]:
+    """For these tools: the permission rules, the template values, what .mcp.json needs, and its new content (None when
+    no tool has a server)."""
+    rules: dict = {"allow": [], "ask": []}
+    values: dict[str, str] = {}
+    adds: dict = {}
+    path = out / ".mcp.json"
+    recipes = {tool: json.loads((TOOLS_DIR / tool / "recipe.json").read_text(encoding="utf-8")) for tool in tools}
+    wants_server = any("mcp" in recipe for recipe in recipes.values())
+    config = read_object(path, ("mcpServers",)) if wants_server else {}
+    for tool, recipe in recipes.items():
+        names = [""]
+        if "mcp" in recipe:
+            servers = config.setdefault("mcpServers", {})
+            wanted = recipe["mcp"]["server"]
+            names = servers_of(config, wanted["url"])
+            for name in names:
+                if isinstance(servers[name], dict) and "url" in servers[name] and "type" not in servers[name]:
+                    adds[name] = {"type": wanted["type"]}  # Claude Code skips a server with a url and no type
+            if not names:
+                base = recipe["mcp"]["name"]
+                names = [next(n for n in (base, *(f"{base}-{i}" for i in range(2, len(servers) + 3))) if n not in servers)]
+                adds[names[0]] = wanted
+            for name, fields in adds.items():
+                servers[name] = {**servers.get(name, {}), **fields}
+            # Claude Code replaces other characters with `_` in tool names.
+            names = [re.sub(r"[^A-Za-z0-9_-]", "_", name) for name in names]
+            values[f"{tool.upper()}_SERVER"] = names[0]
+        for key in rules:
+            rules[key] += [rule.replace("{server}", name) for name in names for rule in recipe[key]]
+    if not wants_server:
+        return rules, values, adds, None
+    if not adds:
+        return rules, values, adds, path.read_text(encoding="utf-8")  # keep the user's formatting
+    return rules, values, adds, json.dumps(config, indent=2, ensure_ascii=False) + "\n"
 
 
 # Default project-scope plugins. Declared in .claude/settings.json (never in the user's global
@@ -562,14 +630,8 @@ def settings_json(data: dict, existing: Path | None = None, team: bool = False,
     before = text = None
     settings: dict = {"$schema": "https://json.schemastore.org/claude-code-settings.json"}
     if existing is not None and existing.exists():
-        try:
-            text = existing.read_text(encoding="utf-8")
-            settings = json.loads(text)
-        except ValueError as exc:
-            raise SystemExit(f"{existing}: not valid JSON ({exc}); fix it before merging permissions") from exc
-        sections = ("permissions", "hooks", "extraKnownMarketplaces", "enabledPlugins")
-        if not isinstance(settings, dict) or any(not isinstance(settings.get(key, {}), dict) for key in sections):
-            raise SystemExit(f"{existing}: expected a JSON object, with objects for {', '.join(sections)}; fix it first")
+        settings = read_object(existing, ("permissions", "hooks", "extraKnownMarketplaces", "enabledPlugins"))
+        text = existing.read_text(encoding="utf-8")
         before = json.loads(text)
     if harness:
         permissions = settings.setdefault("permissions", {})
@@ -639,6 +701,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-default-skills", action="store_true", help="same as --skills none")
     parser.add_argument("--hooks", default="none",
                         help="opt-in hooks (standard and full): none, or a comma list of " + ", ".join(OPTIONAL_HOOKS))
+    parser.add_argument("--tools", default="none",
+                        help="existing project (standard and full): none, or a comma list of " + ", ".join(TOOLS))
     parser.add_argument("--no-slice", action="store_true", help="the project has no generated tasks golden slice")
     parser.add_argument("--claude-md", choices=("CLAUDE.md", ".claude/CLAUDE.md"),
                         help=f"existing project: keep the instructions in this file instead of {RULES_FILE}")
@@ -665,7 +729,10 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"database {args.db!r} not in {sorted(data['database'])}")
 
     level_index = LEVELS.index(args.level)
-    hooks = parse_hooks(args.hooks)
+    hooks = parse_names(args.hooks, OPTIONAL_HOOKS, "hook")
+    tools = parse_names(args.tools, TOOLS, "tool")
+    if tools and (level_index == 0 or args.arch != "existing"):
+        parser.error("--tools needs an existing project (--arch existing) and the standard or full harness")
     if hooks and level_index == 0:
         parser.error("--hooks needs the standard or full harness")
     if args.roles == "review" and level_index == 0:
@@ -673,10 +740,13 @@ def main(argv: list[str] | None = None) -> int:
     review = ["review"] if args.roles == "review" else []
     tags = set(LEVELS[1 : level_index + 1]) | ({"team"} if args.team else set()) | ({"noslice"} if args.no_slice else {"slice"})
     tags |= {name.replace("-", "") for name in hooks}  # stopverify, guardharness
-    tags |= set(review) | ({"formatter"} if data.get("formatFile") else set())
+    tags |= set(review) | set(tools) | ({"formatter"} if data.get("formatFile") else set())
     parts = list(LEVELS[: level_index + 1]) + (["team"] if args.team else []) + review
+    parts += [f"tools/{tool}" for tool in tools]
     values = build_values(data, args.arch, args.db, args.name, args.today)
     claude_md = "CLAUDE.md" if args.arch != "existing" else args.claude_md or generated_claude_md(args.out)
+    tool_rules, tool_values, mcp_adds, mcp_json = load_tools(tools, args.out) if tools else ({}, {}, {}, None)
+    values.update(tool_values)
     tags.add("claudemd" if claude_md else "rules")
     if claude_md:
         values.update(INSTRUCTIONS_FILE=claude_md, ARCH_RULES_FILE=claude_md, SCHEMA_HEADING="Database changes")
@@ -692,6 +762,8 @@ def main(argv: list[str] | None = None) -> int:
         root = HARNESS_DIR / part
         for src in sorted(p for p in root.rglob("*") if p.is_file()):
             rel = src.relative_to(root).as_posix()
+            if rel == "recipe.json":
+                continue
             if rel == "CLAUDE.md":
                 rel = values["INSTRUCTIONS_FILE"]
             if part == "team" and level_index == 0 and rel.startswith(".claude/"):
@@ -718,7 +790,13 @@ def main(argv: list[str] | None = None) -> int:
         put(".worktreeinclude", "# Git-ignored files that Claude Code copies into each new worktree (.gitignore syntax).\n"
             + "".join(f"{line}\n" for line in data["worktreeInclude"]))
     if level_index >= 1 or plugins:
-        settings = settings_json(data, args.out / ".claude/settings.json", args.team, plugins,
+        if mcp_adds:
+            result["mcpAdds"] = mcp_adds
+        # A git-ignored .mcp.json can hold tokens, and git would not ignore a copy of it.
+        if mcp_json and not (data.get("mcpIgnored") and (args.out / ".mcp.json").exists()):
+            put(".mcp.json", mcp_json)
+        with_tools = {**data, **{key: data.get(key, []) + rules for key, rules in tool_rules.items()}}
+        settings = settings_json(with_tools, args.out / ".claude/settings.json", args.team, plugins,
                                  harness=level_index >= 1, hooks=hooks, roles=review)
         put(".claude/settings.json", settings)
         if args.dry_run and ".claude/settings.json.scaffold-proposed" in result["proposed"]:
@@ -728,7 +806,7 @@ def main(argv: list[str] | None = None) -> int:
         put(".claude/hooks/config.json", json.dumps(hook_config, indent=2) + "\n")
 
     if args.dry_run:
-        result.update(dryRun=True, gotchas=data["gotchas"], ask=data.get("ask", []), protectedPaths=data.get("protectedPaths") or [])
+        result.update(dryRun=True, tools=tools, gotchas=data["gotchas"], ask=data.get("ask", []), protectedPaths=data.get("protectedPaths") or [])
     json.dump(result, sys.stdout, indent=2)
     sys.stdout.write("\n")
     return 0
