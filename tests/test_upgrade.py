@@ -141,6 +141,11 @@ class UpgradeTests(unittest.TestCase):
         self.assertIn(".claude/hooks/stop_verify.py.scaffold-proposed", result["proposed"])
         self.assertEqual(upgrade(self.project)["proposed"], [])
 
+    def test_upgrade_warns_when_claude_md_hides_agents_md(self) -> None:
+        self.assertEqual(upgrade(self.project, "--dry-run")["warnings"], [])
+        (self.project / "AGENTS.md").write_text("team rules\n", encoding="utf-8")
+        self.assertIn("does not read AGENTS.md", " ".join(upgrade(self.project, "--dry-run")["warnings"]))
+
     def test_dry_run_changes_nothing(self) -> None:
         before = snapshot(self.project)
         result = upgrade(self.project, "--dry-run")

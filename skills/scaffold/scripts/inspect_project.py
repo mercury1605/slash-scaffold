@@ -451,24 +451,35 @@ def find_signals(root: Path, commands: dict, targets: list[str], ci: list[tuple[
             "truncated": [key for key, values in lists.items() if len(values) > SIGNAL_LIMIT]}
 
 
+# What Claude Code does not treat as an import: fenced blocks, HTML comments and code spans.
+NOT_IMPORTS = re.compile(r"(?ms)^ {0,3}(```|~~~).*?^ {0,3}\1|<!--.*?-->|(`+)(?!`).*?(?<!`)\2(?!`)")
+
+
 def check_agents_md(root: Path) -> tuple[list[str], list[str]]:
     """(imports for the root CLAUDE.md, warnings). Any CLAUDE.md or CLAUDE.local.md hides AGENTS.md from Claude."""
-    agents = [name for name in ("AGENTS.md", ".claude/AGENTS.md") if (root / name).is_file()]
     own = [path for path in (root / "CLAUDE.md", root / ".claude/CLAUDE.md") if path.is_file()]
-    if not agents:
-        return [], []
+    local = root / "CLAUDE.local.md"
+    agents = [name for name in ("AGENTS.md", ".claude/AGENTS.md") if (root / name).is_file()
+              and not ((root / name).is_symlink() and (root / name).resolve() in [path.resolve() for path in own])]
 
-    def includes(path: Path) -> bool:
-        return (path.resolve() in [(root / name).resolve() for name in agents]  # a symlink to AGENTS.md
-                or re.search(r"(?<![\w`/])@[\w./-]*AGENTS\.md\b", read_text(path)) is not None)
+    def includes(path: Path, name: str) -> bool:
+        refs = re.findall(r"(?:^|\s)@([^\s`\0]*AGENTS\.md)(?!\S)", NOT_IMPORTS.sub(" ", read_text(path)))
+        return (path.resolve() == (root / name).resolve()  # CLAUDE.md is a symlink to AGENTS.md
+                or os.path.normpath(root / name) in [os.path.normpath(path.parent / ref) for ref in refs])
 
-    if not own:
-        local = (root / "CLAUDE.local.md").exists()
-        return agents, ["CLAUDE.local.md exists, so Claude Code does not read AGENTS.md for this user today. The "
-                        "generated CLAUDE.md imports it."] if local else []
-    warnings = [] if any(map(includes, own)) else [
-        f"{rel(own[0], root)} exists, so Claude Code does not read {agents[0]}. Suggest adding an `@` import of it."]
-    return agents if own[0] == root / "CLAUDE.md" and includes(own[0]) else [], warnings
+    if own:
+        return [name for name in agents if own[0] == root / "CLAUDE.md" and includes(own[0], name)], [
+            f"{rel(own[0], root)} exists, so Claude Code does not read {name}. Suggest adding the line "
+            f"`@{Path(os.path.relpath(root / name, own[0].parent)).as_posix()}` to {rel(own[0], root)}."
+            for name in agents if not any(includes(path, name) for path in own)]
+    warnings = [f"CLAUDE.local.md exists, so Claude Code does not read {name} for this user today. The generated "
+                "CLAUDE.md imports it." for name in agents if local.is_file() and not includes(local, name)]
+    # Claude also reads AGENTS.md from the folders above, up to the moment a CLAUDE.md exists here.
+    top = next((path for path in (root, *root.parents) if (path / ".git").exists()), root)
+    warnings += [f"{ref} is no longer read here once this folder has a CLAUDE.md. Suggest adding the line `@{ref}` to it."
+                 for path in root.parents if top == path or top in path.parents
+                 for ref in [Path(os.path.relpath(path / "AGENTS.md", root)).as_posix()] if (path / "AGENTS.md").is_file()]
+    return agents, warnings
 
 
 def detect_architecture(root: Path) -> dict:
