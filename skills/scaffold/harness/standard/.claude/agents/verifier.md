@@ -11,8 +11,14 @@ produced the code. Report only; do not edit any file and do not fix anything.
 
 {{VERIFY_LIST}}
 
+<!-- if:health -->
 2. Start the app with the dev command from `{{INSTRUCTIONS_FILE}}` and check that it is healthy:
    `{{HEALTH_URL}}` should respond. Stop the server afterwards.
+<!-- endif -->
+<!-- if:nohealth -->
+2. If `{{INSTRUCTIONS_FILE}}` has a command that starts the app, run it and check that it starts without errors. Stop
+   it afterwards.
+<!-- endif -->
 3. Exercise the behavior that changed and the one or two nearest neighboring flows (for example
    with `curl` against the running app, or by reading the tests that cover it).
 <!-- if:slice -->
