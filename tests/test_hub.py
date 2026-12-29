@@ -185,9 +185,14 @@ class HubTests(unittest.TestCase):
         rules = api / ".claude/rules/slash-scaffold.md"
         rules.parent.mkdir(parents=True)
         rules.write_text("# rules\n", encoding="utf-8")
+        (api / "CLAUDE.md").unlink()
+        (api / "AGENTS.md").write_text("team rules\n", encoding="utf-8")
         done = self.register(api, "api", "--claude-md", rules)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("@../../../hub/knowledge/services/orders-api.md", rules.read_text(encoding="utf-8").split())
+        self.register(api, "api", "--claude-md", rules)
+        # The hub's CLAUDE.md in the parent folder hides AGENTS.md: imported once, also after a second register.
+        self.assertEqual(rules.read_text(encoding="utf-8").split().count("@../../AGENTS.md"), 1)
         self.assertEqual(self.check().returncode, 0, self.check().stdout)
         rules.write_text("@../../../hub/gone.md\n", encoding="utf-8")
         self.assertIn("points to ../../../hub/gone.md", self.check().stdout)

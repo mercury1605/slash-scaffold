@@ -449,24 +449,45 @@ def find_signals(root: Path, commands: dict, targets: list[str], ci: list[tuple[
             "truncated": [key for key, values in lists.items() if len(values) > SIGNAL_LIMIT]}
 
 
+RULES_FILE = ".claude/rules/slash-scaffold.md"  # same as in render_harness.py
+
 # What Claude Code does not treat as an import: fenced blocks, HTML comments and code spans.
 NOT_IMPORTS = re.compile(r"(?ms)^ {0,3}(```|~~~).*?^ {0,3}\1|<!--.*?-->|(`+)(?!`).*?(?<!`)\2(?!`)")
 
 
-def check_agents_md(root: Path) -> list[str]:
-    """Warnings: Claude Code does not read AGENTS.md while a CLAUDE.md or CLAUDE.local.md exists."""
-    own = [path for path in (root / "CLAUDE.md", root / ".claude/CLAUDE.md") if path.is_file()]
-    own = own or [path for path in [root / "CLAUDE.local.md"] if path.is_file()]
+def hidden_agents_md(root: Path) -> tuple[Path | None, list[str]]:
+    """(file, names): the CLAUDE.md that makes Claude Code skip this project's AGENTS.md files, and those it skips."""
+    def claude_files(folder: Path) -> list[Path]:
+        paths = [folder / "CLAUDE.md", folder / ".claude/CLAUDE.md"]
+        # The user's own ~/.claude/CLAUDE.md hides nothing; CLAUDE.local.md matters when there is no other.
+        found = [path for path in paths if path.is_file() and path != Path.home() / ".claude/CLAUDE.md"]
+        return found or [path for path in [folder / "CLAUDE.local.md"] if path.is_file()]
+
+    hiding = claude_files(root) or [path for folder in root.parents for path in claude_files(folder)]
+    if not hiding:
+        return None, []
 
     def includes(path: Path, agents: Path) -> bool:
         refs = re.findall(r"(?:^|\s)@([^\s`\0]*AGENTS\.md)(?!\S)", NOT_IMPORTS.sub(" ", read_text(path)))
         return (path.resolve() == agents.resolve()  # one is a symlink to the other
                 or os.path.normpath(agents) in [os.path.normpath(path.parent / ref) for ref in refs])
 
-    return [f"{rel(own[0], root)} exists, so Claude Code does not read {name}. Suggest adding the line "
-            f"`@{Path(os.path.relpath(root / name, own[0].parent)).as_posix()}` to {rel(own[0], root)}."
-            for name in ("AGENTS.md", ".claude/AGENTS.md")
-            if own and (root / name).is_file() and not any(includes(path, root / name) for path in own)]
+    return hiding[0], [name for name in ("AGENTS.md", ".claude/AGENTS.md") if (root / name).is_file()
+                       and not any(includes(path, root / name) for path in [*hiding, root / RULES_FILE])]
+
+
+def find_warnings(root: Path) -> list[str]:
+    hiding, names = hidden_agents_md(root)
+    # A CLAUDE.md above the project belongs to something bigger: the import goes in our own rules file.
+    target = hiding if hiding and root in hiding.parents else root / RULES_FILE
+    warnings = [f"{Path(os.path.relpath(hiding, root)).as_posix()} exists, so Claude Code does not read {name}. Suggest "
+                f"adding the line `@{Path(os.path.relpath(root / name, target.parent)).as_posix()}` to {rel(target, root)}."
+                for name in names]
+    if shutil.which("git") and subprocess.run(["git", "check-ignore", "-q", RULES_FILE], cwd=root,
+                                              capture_output=True).returncode == 0:
+        warnings.append("Git ignores .claude/, so teammates and fresh clones do not get the rules, settings and hooks "
+                        "there. Suggest ignoring only .claude/settings.local.json.")
+    return warnings
 
 
 def detect_architecture(root: Path) -> dict:
@@ -503,7 +524,7 @@ def inspect(root: Path) -> dict:
         "signals": find_signals(root, commands, targets, ci),
         "devUrl": stack.get("devUrl", ""),
         "architecture": detect_architecture(root),
-        "warnings": check_agents_md(root),
+        "warnings": find_warnings(root),
         "harnessFiles": [p for p in HARNESS_CANDIDATES if (root / p).exists()],
         "tools": {
             "git": tool_version(["git", "--version"]),

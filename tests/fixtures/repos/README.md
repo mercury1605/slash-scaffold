@@ -10,7 +10,7 @@ dependencies (`node-ts` needs Node 22.18 or later, which runs TypeScript directl
 | `node-ts` | TypeScript project without any agent files |
 | `python` | Python project without any agent files |
 | `existing-config` | the project's own `CLAUDE.md`, `AGENTS.md` and `.claude/settings.json` |
-| `agents-only` | `AGENTS.md` without a `CLAUDE.md`: the generated `CLAUDE.md` must import it |
+| `agents-only` | `AGENTS.md` without a `CLAUDE.md`: no `CLAUDE.md` may be added, because it would hide `AGENTS.md` |
 | `local-settings` | a personal `.claude/settings.local.json`, which must never be touched; code in `server/`, not `src/` |
 
 `settings.local.json` is often in a global gitignore: add a new one with `git add -f`.

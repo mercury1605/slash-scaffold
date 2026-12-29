@@ -105,7 +105,7 @@ harness. It skips the interview and Steps 1 to 5, and never overwrites anything.
    skipped `*.scaffold-proposed` is one they have not merged yet: it was left as it is). Also tell them every
    entry of `warnings`: projects made by 0.7.0 or older can have a `CLAUDE.md` that hides their `AGENTS.md`.
    When `.claude/rules/slash-scaffold.md` is in `created`, it replaces a `CLAUDE.md.scaffold-proposed` from an
-   earlier run: say that this proposal can be deleted. A `CLAUDE.md` that an earlier run generated stays in use.
+   earlier run: say that this proposal can be deleted. Files that still point at `CLAUDE.md` get a proposal too. A `CLAUDE.md` that an earlier run generated stays in use.
    Ask "Apply this upgrade?" with AskUserQuestion: "Apply (Recommended)", "Cancel".
 2. **Apply.** Run the same command without `--dry-run`. It creates only missing files, writes
    conflicts as `<file>.scaffold-proposed`, and updates `scaffold.lock.json` (generator version,
@@ -272,7 +272,8 @@ covers item 6.
    permission rules merged in. The instructions go in `.claude/rules/slash-scaffold.md`, which Claude Code loads
    next to the user's own `CLAUDE.md` or `AGENTS.md`. Never create a `CLAUDE.md` here: Claude Code stops reading
    `AGENTS.md` once one exists. (A `CLAUDE.md` that an earlier `/scaffold` run generated stays the instructions
-   file; the renderer detects it.) Tell the user every entry of the inspector's `warnings`, and mention existing `.cursorrules` or Copilot instructions in the report.
+   file; the renderer detects it.) Tell the user every entry of the inspector's `warnings`; when one suggests a line for
+   `.claude/rules/slash-scaffold.md`, add it to that file after rendering. Also mention existing `.cursorrules` or Copilot instructions in the report.
 
    **Fallback** (no blueprint): write a `harness.json` for the stack following the keys in
    `docs/blueprint-spec.md` section 6 (one architecture entry, with the same shape as a blueprint),

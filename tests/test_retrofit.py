@@ -6,6 +6,7 @@ Run: python3 -m unittest discover -s tests -v   (standard library only, no netwo
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -323,7 +324,33 @@ class InspectTests(unittest.TestCase):
                     (Path(tmp) / link).symlink_to(target)
                 except OSError:
                     self.skipTest("this machine cannot create symlinks")
-                self.assertEqual(inspect_project.check_agents_md(Path(tmp)), [], link)
+                self.assertEqual(inspect_project.hidden_agents_md(Path(tmp).resolve())[1], [], link)
+
+    def test_claude_md_in_a_parent_folder_hides_agents_md(self) -> None:
+        write(self.dir, {"mono/CLAUDE.md": "x", "mono/apps/web/AGENTS.md": "x", "mono/apps/web/package.json": "{}"})
+        web = self.dir / "mono/apps/web"
+        warnings = run("inspect_project.py", str(web))["warnings"]
+        self.assertEqual(len(warnings), 1)
+        self.assertIn(f"`@../../AGENTS.md` to {RULES}", warnings[0])
+        self.assertIn("../../CLAUDE.md exists", warnings[0])
+        write(web, {RULES: "@../../AGENTS.md\n"})
+        self.assertEqual(run("inspect_project.py", str(web))["warnings"], [])
+        (web / RULES).unlink()
+        write(self.dir, {"mono/CLAUDE.md": "@apps/web/AGENTS.md"})
+        self.assertEqual(run("inspect_project.py", str(web))["warnings"], [])
+
+    def test_the_users_home_claude_md_hides_nothing(self) -> None:
+        write(self.dir, {".claude/CLAUDE.md": "x", "shop/AGENTS.md": "x"})
+        with mock.patch.object(Path, "home", return_value=self.dir):
+            hiding, _ = inspect_project.hidden_agents_md(self.dir / "shop")
+        self.assertNotEqual(hiding, self.dir / ".claude/CLAUDE.md")  # this machine can have others above
+
+    @unittest.skipUnless(shutil.which("git"), "needs git")
+    def test_an_ignored_claude_folder_gets_a_warning(self) -> None:
+        subprocess.run(["git", "init", "-q", str(self.dir)], check=True)
+        for ignored, count in ((".claude/settings.local.json\n", 0), (".claude/\n", 1)):
+            write(self.dir, {".gitignore": ignored, "package.json": "{}"})
+            self.assertEqual(len(run("inspect_project.py", str(self.dir))["warnings"]), count, ignored)
 
     def test_warnings_are_added_up(self) -> None:
         write(self.dir, {"AGENTS.md": "x", "CLAUDE.md": "x"})
@@ -390,6 +417,7 @@ class RetrofitRenderTests(unittest.TestCase):
         self.assertIn("`npm test`", claude_md)
         self.assertNotIn("golden slice", claude_md)
         self.assertNotIn("Problem Details", claude_md)
+        self.assertIn("Never commit `.env` files", claude_md)
         self.assertNotIn("{{", claude_md)
         self.assertNotIn("<!--", claude_md)
         for heading in ("## Architecture", "## Conventions"):  # inferred: only in docs/architecture.md
@@ -402,6 +430,9 @@ class RetrofitRenderTests(unittest.TestCase):
         self.assertIn("inferred from the existing code", architecture)
         skill = (self.dir / ".claude/skills/plan-feature/SKILL.md").read_text()
         self.assertNotIn("`tasks` feature", skill)
+        self.assertIn('"Data" in `docs/architecture.md`', skill)
+        self.assertIn("dependency rules in `docs/architecture.md`", skill)
+        self.assertIn("## Data", architecture)
 
     def test_project_without_checks_gets_honest_definition_of_done(self) -> None:
         self.retrofit({"notes.txt": "hello"})
@@ -465,11 +496,21 @@ class RetrofitRenderTests(unittest.TestCase):
         self.assertNotEqual(proposal.read_text(), "stale")
 
     def test_a_claude_md_from_an_earlier_run_stays_the_instructions_file(self) -> None:
-        self.retrofit({"package.json": json.dumps(NEXT_PKG)}, "--claude-md")  # as 0.7.0 left it
+        self.retrofit({"package.json": json.dumps(NEXT_PKG)}, "--claude-md", "CLAUDE.md")  # as 0.7.0 left it
         self.assertFalse((self.dir / RULES).exists())
         self.assertIn("## Architecture", (self.dir / "CLAUDE.md").read_text(encoding="utf-8"))
+        claude_md = self.dir / "CLAUDE.md"
+        generated = claude_md.read_text(encoding="utf-8")
+        for edited in (generated, generated.replace("Set up with\n", "Set up with "), generated.replace("Set up with", "By")):
+            claude_md.write_text(edited, encoding="utf-8")
+            self.assertNotIn(RULES, json.loads(self.render("--level", "full", "--dry-run").stdout)["created"])
+        claude_md.rename(self.dir / ".claude/CLAUDE.md")
         plan = json.loads(self.render("--level", "full", "--dry-run").stdout)
-        self.assertNotIn(RULES, plan["created"])
+        self.assertEqual({RULES, "CLAUDE.md"} & set(plan["created"]), set())
+        (self.dir / ".claude/CLAUDE.md").unlink()
+        write(self.dir, {"CLAUDE.md": "rewritten", "scaffold.lock.json": '{"files": {"created": ["CLAUDE.md"]}}'})
+        self.assertNotIn(RULES, json.loads(self.render("--level", "full", "--dry-run").stdout)["created"])
+        (self.dir / "scaffold.lock.json").unlink()
         (self.dir / "CLAUDE.md").write_text("Built with [slash-scaffold](https://example.com).\n", encoding="utf-8")
         self.assertIn(RULES, json.loads(self.render("--level", "full", "--dry-run").stdout)["created"])
 
@@ -478,8 +519,8 @@ class RetrofitRenderTests(unittest.TestCase):
         run("inspect_project.py", str(self.dir), "--emit-harness", str(self.harness))
         self.assertEqual(self.render("--level", "minimal", "--team").returncode, 0)
         template = (self.dir / ".github/pull_request_template.md").read_text(encoding="utf-8")
-        self.assertIn(RULES, template)
-        self.assertNotIn("docs/architecture.md", template)
+        self.assertIn(f"All checks in `{RULES}`", template)
+        self.assertNotIn("architecture rules", template)
 
 
 class ValidationTests(unittest.TestCase):

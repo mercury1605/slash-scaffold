@@ -239,6 +239,21 @@ class UpgradeTests(unittest.TestCase):
                 if new_file:
                     self.assertNotIn("CLAUDE.md.scaffold-proposed", result["proposed"])
 
+    def test_files_that_point_at_the_old_claude_md_get_a_proposal(self) -> None:
+        path = self.project / "scaffold.lock.json"
+        lock = json.loads(path.read_text(encoding="utf-8"))
+        path.write_text(json.dumps({**lock, "mode": "retrofit"}), encoding="utf-8")
+        plan_feature = ".claude/skills/plan-feature/SKILL.md"
+        self.assertNotIn(plan_feature + ".scaffold-proposed", upgrade(self.project, "--dry-run")["proposed"])
+        (self.project / "CLAUDE.md").unlink()
+        self.assertIn(plan_feature + ".scaffold-proposed", upgrade(self.project)["proposed"])
+        self.assertIn("slash-scaffold.md", (self.project / (plan_feature + ".scaffold-proposed")).read_text(encoding="utf-8"))
+        # Moved for good: a CLAUDE.md the user writes later is their own.
+        (self.project / "CLAUDE.md").write_text("the team's own\n", encoding="utf-8")
+        upgrade(self.project, "--level", "full")
+        intent = (self.project / ".claude/skills/capture-intent/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("Read `.claude/rules/slash-scaffold.md`", intent)
+
     def test_retrofit_lock_renders_without_the_slice(self) -> None:
         (self.project / "pyproject.toml").write_text(
             '[project]\nname = "demo"\ndependencies = ["fastapi"]\n[tool.ruff]\n[tool.pytest.ini_options]\n',

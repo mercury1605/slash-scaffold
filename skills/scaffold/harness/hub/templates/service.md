@@ -17,4 +17,4 @@ Services it calls, and services that call it (keep `calls` in `workspace.json` i
 
 ## Commands
 
-See the service's own `CLAUDE.md`.
+See the service's own `CLAUDE.md` or `.claude/rules/slash-scaffold.md`.

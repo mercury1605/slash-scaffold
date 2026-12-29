@@ -69,7 +69,8 @@ Additional rules:
   word the user gives. `<file>` is the instructions file this run created: `CLAUDE.md` in greenfield,
   `.claude/rules/slash-scaffold.md` in retrofit, or its `.scaffold-proposed` copy when the run wrote that
   instead. Leave `--claude-md` out if the run created none of them. It appends one import line whose path starts at
-  that file, for example `@../hub/knowledge/services/<name>.md` in `CLAUDE.md`. The `url` in
+  that file, for example `@../hub/knowledge/services/<name>.md` in `CLAUDE.md`. When the service has an `AGENTS.md`, it adds an
+  import for that too, because the parent `CLAUDE.md` makes Claude Code skip it. The `url` in
   `workspace.json` comes from the service's `origin` remote, so it stays empty when the folder has none yet
   (usual in greenfield, where `git init` comes later) or the remote is a local path: tell the user to fill
   it in by hand.

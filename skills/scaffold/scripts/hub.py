@@ -14,7 +14,8 @@ init copies ../harness/hub/** into --out (never overwriting: an existing file ge
 <file>.scaffold-proposed sibling), then runs the hub's scripts/setup.py --no-git to write the parent
 CLAUDE.md. register adds the service (named after its folder) to workspace.json, writes
 knowledge/services/<name>.md from the hub's template if it is missing, appends one import line to the
---claude-md file (only pass a file this run created), and regenerates the parent CLAUDE.md. It only adds:
+--claude-md file (only pass a file this run created), and regenerates the parent CLAUDE.md. That file makes
+Claude Code skip the service's AGENTS.md, so --claude-md also gets an import for it. register only adds:
 an existing entry or file is never changed. Without --url, the url is the service's `origin` remote
 when others could clone it (not a local path). Passwords and http(s) userinfo are never written. Both print one JSON object with what they wrote.
 """
@@ -29,6 +30,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from inspect_project import hidden_agents_md
 from render_harness import write, write_lf
 
 HUB_TEMPLATES = Path(__file__).resolve().parent.parent / "harness" / "hub"
@@ -144,6 +146,10 @@ def register(hub: Path, role: str, url: str, branch: str, service_dir: Path, cla
             write_lf(claude_md, text.rstrip("\n") + f"\n\n{note}{line}\n")
             result["updated"].append(claude_md.name)
     run_setup(hub)
+    hiding, names = hidden_agents_md(service_dir)
+    if claude_md and names and service_dir not in hiding.parents:
+        lines = [f"@{Path(os.path.relpath(service_dir / n, claude_md.resolve().parent)).as_posix()}\n" for n in names]
+        write_lf(claude_md, claude_md.read_text(encoding="utf-8").rstrip("\n") + "\n\n" + "".join(lines))
     return result
 
 

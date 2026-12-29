@@ -12,7 +12,7 @@
   `.claude/rules/slash-scaffold.md`, without a folder tree or architecture description, and no `CLAUDE.md` any
   more. Claude Code loads the rules file next to `AGENTS.md`, which it stops reading once a `CLAUDE.md` exists.
   A `CLAUDE.md` from an earlier run stays in use. The inspector and `/scaffold upgrade` warn when a `CLAUDE.md` or
-  `CLAUDE.local.md` hides an `AGENTS.md`.
+  `CLAUDE.local.md`, here or in a parent folder, hides an `AGENTS.md`, and when git ignores `.claude/`.
 - Inspector (#72): `inspect_project.py` reports `signals` (generated and vendored folders, `.env*` file names,
   migrations, CI commands, Makefile targets, formatters) within a size limit, and no longer prints a folder tree.
   Checks missing from the project's own config are taken from the Makefile, then from GitHub Actions (only known

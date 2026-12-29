@@ -16,8 +16,8 @@ Inputs:
 
 An existing project (--arch existing) gets the instructions in .claude/rules/slash-scaffold.md, without the
 architecture part, and no CLAUDE.md: Claude Code stops reading AGENTS.md once a CLAUDE.md exists, while rules
-files load next to it. A project whose CLAUDE.md came from slash-scaffold keeps it (detected in --out, or
---claude-md), so the same text is never loaded twice.
+files load next to it. A project whose CLAUDE.md came from slash-scaffold keeps it (detected in --out, or named
+with --claude-md), so the same text is never loaded twice.
 
 Templates use {{PLACEHOLDER}} values and block conditionals on their own lines:
   <!-- if:standard --> ... <!-- endif -->   (tags: standard, full, team, review, slice, noslice, stopverify,
@@ -69,9 +69,23 @@ ENDIF_RE = re.compile(r"^\s*<!-- endif -->\s*$")
 PLACEHOLDER_RE = re.compile(r"\{\{([A-Z_]+)\}\}")
 
 
-def is_generated_claude_md(path: Path) -> bool:
-    """Every CLAUDE.md we generated starts with this sentence, also one the user accepted from a proposal."""
-    return path.is_file() and "Set up with\n[slash-scaffold](" in path.read_text(encoding="utf-8", errors="replace")
+# In every CLAUDE.md we generated; two sentences, because the user may have edited one of them.
+GENERATED_RE = re.compile(r"Set up with\s+\[slash-scaffold\]\(|Never make a check pass by deleting or skipping tests")
+
+
+def generated_claude_md(project: Path) -> str | None:
+    """The CLAUDE.md an earlier run left in use here, or None. A project with our rules file has moved on."""
+    if (project / RULES_FILE).exists():
+        return None
+    try:
+        created = json.loads((project / "scaffold.lock.json").read_text(encoding="utf-8"))["files"]["created"]
+    except (OSError, ValueError, KeyError, TypeError):  # no lock, or not one of ours
+        created = []
+    for name in ("CLAUDE.md", ".claude/CLAUDE.md"):
+        path = project / name
+        if path.is_file() and (name in created or GENERATED_RE.search(path.read_text(encoding="utf-8", errors="replace"))):
+            return name
+    return None
 
 
 def bullets(items: list[str]) -> str:
@@ -301,9 +315,6 @@ def build_values(data: dict, arch_id: str, db: str, name: str, today: str) -> di
     verify_tools = [f"Bash({s['run']})" for s in data["verify"]]
     return {
         "PROJECT_NAME": name,
-        "INSTRUCTIONS_FILE": "CLAUDE.md",
-        "ARCH_RULES_FILE": "CLAUDE.md",
-        "SCHEMA_HEADING": "Database changes",
         "STACK_NAME": data["stackName"],
         "ARCH_NAME": arch["name"],
         "DATABASE": data["database"][db],
@@ -587,8 +598,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--hooks", default="none",
                         help="opt-in hooks (standard and full): none, or a comma list of " + ", ".join(OPTIONAL_HOOKS))
     parser.add_argument("--no-slice", action="store_true", help="the project has no generated tasks golden slice")
-    parser.add_argument("--claude-md", action="store_true",
-                        help=f"existing project: keep the instructions in CLAUDE.md instead of {RULES_FILE}")
+    parser.add_argument("--claude-md", choices=("CLAUDE.md", ".claude/CLAUDE.md"),
+                        help=f"existing project: keep the instructions in this file instead of {RULES_FILE}")
     parser.add_argument("--name", required=True)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--dry-run", action="store_true", help="print the plan, change nothing")
@@ -623,12 +634,12 @@ def main(argv: list[str] | None = None) -> int:
     tags |= set(review)
     parts = list(LEVELS[: level_index + 1]) + (["team"] if args.team else []) + review
     values = build_values(data, args.arch, args.db, args.name, args.today)
-    rules = args.arch == "existing" and not args.claude_md and not is_generated_claude_md(args.out / "CLAUDE.md")
-    tags.add("rules" if rules else "claudemd")
-    if rules:  # the inferred architecture is only in docs/architecture.md, which the minimal level does not have
-        values["INSTRUCTIONS_FILE"] = RULES_FILE
-        values["ARCH_RULES_FILE"] = "docs/architecture.md" if level_index else RULES_FILE
-        values["SCHEMA_HEADING"] = "Data"
+    claude_md = "CLAUDE.md" if args.arch != "existing" else args.claude_md or generated_claude_md(args.out)
+    tags.add("claudemd" if claude_md else "rules")
+    if claude_md:
+        values.update(INSTRUCTIONS_FILE=claude_md, ARCH_RULES_FILE=claude_md, SCHEMA_HEADING="Database changes")
+    else:
+        values.update(INSTRUCTIONS_FILE=RULES_FILE, ARCH_RULES_FILE="docs/architecture.md", SCHEMA_HEADING="Data")
 
     result: dict = {"created": [], "proposed": []}
 
