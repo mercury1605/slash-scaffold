@@ -41,6 +41,7 @@ import datetime as dt
 import importlib.util
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -106,6 +107,11 @@ def plan_render(lock: dict, project: Path, tmp: Path, level: str | None, team: b
         claude_md = load_module("render_harness").generated_claude_md(project)
         if claude_md:
             cmd += ["--claude-md", claude_md]
+        tools = choices.get("tools") or "none"  # locks written before tools existed mean `none`
+        if level != "minimal" and tools != "none":
+            cmd += ["--tools", ",".join(tools) if isinstance(tools, list) else str(tools)]
+            if (project / ".mcp.json").is_file():  # so the server is merged with the user's own
+                shutil.copyfile(project / ".mcp.json", out / ".mcp.json")
     if team:
         cmd.append("--team")
     # Keep the recorded roles; locks written before roles existed mean `none`. Minimal has no roles.
@@ -204,6 +210,10 @@ def upgrade(project: Path, level: str | None, team: bool, dry_run: bool, today: 
             rel = src.relative_to(out).as_posix()
             target = project / rel
             content = src.read_text(encoding="utf-8")
+            if rel == ".mcp.json.scaffold-proposed":
+                if ".mcp.json" not in ours:  # ours without the server: the user took it out
+                    propose(project / ".mcp.json", ".mcp.json", content, result, dry_run)
+                continue
             if rel == ".claude/settings.json" and target.exists():
                 merged = merged_settings(project, src, params["team"], params["roles"])
                 pending = target.with_name(target.name + ".scaffold-proposed")

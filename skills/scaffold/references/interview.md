@@ -31,6 +31,7 @@ pre-flight table instead.
 | `skills` | `default` (default for a new project), `none` (default for an existing one), or a comma list of `code-review`, `commit-commands`, `context7`, `skill-creator`, `ui-ux-pro-max`, `impeccable` | Skills (project-scope plugins). `none` skips them all |
 | `hooks` | `none` (default), or a comma list of `stop-verify`, `guard-harness` | Extra hooks (standard and full harness only) |
 | `roles` | `none` (default), `review` | Agent roles: `review` adds the read-only `reviewer` subagent (harness `standard` or `full` only) |
+| `tools` | `none` (default), or a comma list of `jira`, `github` | Team tools (existing project, harness `standard` or `full` only) |
 | `git` | `true` (default), `false` | Not asked. `false` skips `git init` and the first commit |
 
 Example: `/slash-scaffold:scaffold todo app stack=fastapi arch=layered db=sqlite harness=standard --yes`.
@@ -49,7 +50,7 @@ exists, only the second step is needed. Never add `hub=` without the user asking
 ## Retrofit: the only wave
 
 For an existing project, ask only what the inspector cannot find out. State what was detected in one line
-("Detected: Next.js 15 with pnpm, no tests configured."), then ask these three in one call. A wrong detection
+("Detected: Next.js 15 with pnpm, no tests configured."), then ask these four in one call. A wrong detection
 is corrected in the pre-flight ("Change something").
 
 1. **Gotchas** (header `Gotchas`): "What do Claude or new teammates keep getting wrong here?"
@@ -67,6 +68,14 @@ is corrected in the pre-flight ("Change something").
    - "Database migrations", when `signals.migrations` is not empty
    - "New dependencies"
    - "Deploy or release commands"
+4. **Team tools** (header `Team tools`, `multiSelect: true`): "Which tools should Claude use for tickets and pull
+   requests?" Skip it when `tools` is given or the harness is `minimal`.
+   - "GitHub", first and "(Recommended)" when the inspector says `github: true`: uses the `gh` command. Reading issues,
+     pull requests and CI runs needs no approval, changing them asks first.
+   - "Jira": adds the Atlassian MCP server to `.mcp.json` and `/ticket PROJ-123`, which reads a ticket and drafts a
+     spec. Say in the description that it was not tested against a real Jira site. Leave the option out when `.mcp.json`
+     already has another Jira server, and say so.
+   - "None"
 
 Put the answers in the emitted `harness.json` before rendering:
 
@@ -81,6 +90,8 @@ Put the answers in the emitted `harness.json` before rendering:
   `signals.ciCommands` (`Bash(make deploy *)`). Write only the `Bash(...)` form: the renderer adds the PowerShell one.
   An `ask` rule wins over `allow`, so it must not match a `verify` command. Also append one gotcha, "Ask the user
   before: ...", because a rule only matches the usual form of a command and the minimal harness has no rules.
+
+- Team tools: pass them as `--tools jira,github` (`none` when nothing is selected or with "None").
 
 Everything else takes the argument value or this default, is shown in the pre-flight and can be changed there:
 `harness=standard`, `team=solo`, `hooks=none`, `roles=none`, `skills=none` (plugins are third-party code, so an
