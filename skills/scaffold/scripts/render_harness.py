@@ -44,14 +44,15 @@ Without --hooks no hook file is added.
 
 Team tools (existing projects, standard and full only): --tools jira,github adds the recipes of ../harness/tools/.
 Both add permission rules (reading is allowed or follows the user's mode, changing something asks first). jira also
-adds the Atlassian MCP server to .mcp.json (a proposal when the file exists) and the /ticket skill.
+adds the Atlassian MCP server to .mcp.json and the /ticket skill. mcpAdds lists what .mcp.json needs. When the file exists
+that is a proposal, or nothing at all when git ignores the file: the user then adds it by hand.
 
 Retrofit safety: a file that already exists is never overwritten; the rendered version is written
 next to it as <file>.scaffold-proposed. For .claude/settings.json the proposal is the existing file
 with the new permission rules merged in. A file that already has the rendered content is left alone.
 The script prints one JSON object listing created and proposed paths, for scaffold.lock.json, plus
 unchanged paths when there are any. --dry-run prints the same lists without writing anything, plus
-settingsDiff and mcpDiff (what the settings.json and .mcp.json proposals change in the user's files) and the gotchas, ask and
+settingsDiff (what the settings.json proposal changes in the user's file) and the gotchas, ask and
 protectedPaths of the harness.json, so the plan shows whether the user's answers are in it.
 """
 
@@ -128,7 +129,7 @@ REQUIRED_KEYS = {
     "architectures": dict,
 }
 # Optional keys: "formatFile" {"run": "<cmd with {file}>", "extensions": [..]}, "protectedPaths" [globs].
-# Existing projects only: "ask" [permission rules], "worktreeInclude" [lines for .worktreeinclude].
+# Existing projects only: "ask" [permission rules], "worktreeInclude" [lines for .worktreeinclude], "mcpIgnored" bool.
 REQUIRED_ARCH_KEYS = {
     "name": str, "tree": str, "rules": list, "addFeature": str, "units": str, "unitList": list, "diagram": str,
 }
@@ -477,43 +478,47 @@ def read_object(path: Path, sections: tuple[str, ...]) -> dict:
     return data
 
 
-def add_server(config: dict, wanted: dict) -> str:
-    """Add the MCP server unless one for the same site is there already. Returns the name it has."""
-    servers = config.setdefault("mcpServers", {})
-
-    def host(server: object) -> str | None:
-        return urlsplit(str(server.get("url", ""))).hostname if isinstance(server, dict) else None
-
-    for name, server in servers.items():
-        if host(server) == host(wanted["server"]):
-            return name
-    name = wanted["name"] if wanted["name"] not in servers else f"{wanted['name']}-2"
-    servers[name] = wanted["server"]
-    return name
+def servers_of(config: dict, url: str) -> list[str]:
+    """Names of the MCP servers that reach the site of this url, also through a proxy command or a variable's default."""
+    site = re.compile(rf"//{re.escape(urlsplit(url).netloc)}(?![\w.-])", re.I)
+    return [name for name, server in config.get("mcpServers", {}).items() if site.search(json.dumps(server))]
 
 
-def load_tools(tools: list[str], out: Path) -> tuple[dict, dict[str, str], str | None]:
-    """The permission rules of these tools, the template values they need, and the new .mcp.json (None: no server)."""
+def load_tools(tools: list[str], out: Path) -> tuple[dict, dict[str, str], dict, str | None]:
+    """For these tools: the permission rules, the template values, what .mcp.json needs, and its new content (None when
+    no tool has a server)."""
     rules: dict = {"allow": [], "ask": []}
     values: dict[str, str] = {}
+    adds: dict = {}
     path = out / ".mcp.json"
     recipes = {tool: json.loads((TOOLS_DIR / tool / "recipe.json").read_text(encoding="utf-8")) for tool in tools}
     wants_server = any("mcp" in recipe for recipe in recipes.values())
     config = read_object(path, ("mcpServers",)) if wants_server else {}
-    before = json.dumps(config)
     for tool, recipe in recipes.items():
-        server = ""
+        names = [""]
         if "mcp" in recipe:
+            servers = config.setdefault("mcpServers", {})
+            wanted = recipe["mcp"]["server"]
+            names = servers_of(config, wanted["url"])
+            for name in names:
+                if isinstance(servers[name], dict) and "url" in servers[name] and "type" not in servers[name]:
+                    adds[name] = {"type": wanted["type"]}  # Claude Code skips a server with a url and no type
+            if not names:
+                base = recipe["mcp"]["name"]
+                names = [next(n for n in (base, *(f"{base}-{i}" for i in range(2, len(servers) + 3))) if n not in servers)]
+                adds[names[0]] = wanted
+            for name, fields in adds.items():
+                servers[name] = {**servers.get(name, {}), **fields}
             # Claude Code replaces other characters with `_` in tool names.
-            server = re.sub(r"[^A-Za-z0-9_-]", "_", add_server(config, recipe["mcp"]))
-            values[f"{tool.upper()}_SERVER"] = server
+            names = [re.sub(r"[^A-Za-z0-9_-]", "_", name) for name in names]
+            values[f"{tool.upper()}_SERVER"] = names[0]
         for key in rules:
-            rules[key] += [rule.replace("{server}", server) for rule in recipe[key]]
+            rules[key] += [rule.replace("{server}", name) for name in names for rule in recipe[key]]
     if not wants_server:
-        return rules, values, None
-    if json.dumps(config) == before:
-        return rules, values, path.read_text(encoding="utf-8")  # nothing to add: keep the user's formatting
-    return rules, values, json.dumps(config, indent=2, ensure_ascii=False) + "\n"
+        return rules, values, adds, None
+    if not adds:
+        return rules, values, adds, path.read_text(encoding="utf-8")  # keep the user's formatting
+    return rules, values, adds, json.dumps(config, indent=2, ensure_ascii=False) + "\n"
 
 
 # Default project-scope plugins. Declared in .claude/settings.json (never in the user's global
@@ -740,7 +745,7 @@ def main(argv: list[str] | None = None) -> int:
     parts += [f"tools/{tool}" for tool in tools]
     values = build_values(data, args.arch, args.db, args.name, args.today)
     claude_md = "CLAUDE.md" if args.arch != "existing" else args.claude_md or generated_claude_md(args.out)
-    tool_rules, tool_values, mcp_json = load_tools(tools, args.out) if tools else ({}, {}, None)
+    tool_rules, tool_values, mcp_adds, mcp_json = load_tools(tools, args.out) if tools else ({}, {}, {}, None)
     values.update(tool_values)
     tags.add("claudemd" if claude_md else "rules")
     if claude_md:
@@ -785,10 +790,11 @@ def main(argv: list[str] | None = None) -> int:
         put(".worktreeinclude", "# Git-ignored files that Claude Code copies into each new worktree (.gitignore syntax).\n"
             + "".join(f"{line}\n" for line in data["worktreeInclude"]))
     if level_index >= 1 or plugins:
-        if mcp_json:
+        if mcp_adds:
+            result["mcpAdds"] = mcp_adds
+        # A git-ignored .mcp.json can hold tokens, and git would not ignore a copy of it.
+        if mcp_json and not (data.get("mcpIgnored") and (args.out / ".mcp.json").exists()):
             put(".mcp.json", mcp_json)
-            if args.dry_run and ".mcp.json.scaffold-proposed" in result["proposed"]:
-                result["mcpDiff"] = settings_diff(args.out / ".mcp.json", mcp_json)
         with_tools = {**data, **{key: data.get(key, []) + rules for key, rules in tool_rules.items()}}
         settings = settings_json(with_tools, args.out / ".claude/settings.json", args.team, plugins,
                                  harness=level_index >= 1, hooks=hooks, roles=review)

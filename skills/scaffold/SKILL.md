@@ -163,7 +163,7 @@ Then show:
    `*.scaffold-proposed`. `unchanged`: files skipped because they already have this content.
 3. `settingsDiff` as a `diff` block: what the proposal adds to the user's `.claude/settings.json`. Point out
    an `ask` rule for a command the user's settings already allow: `ask` wins, so Claude would start asking.
-   Show `mcpDiff` the same way: what the proposal adds to the user's `.mcp.json`.
+   Also show `mcpAdds`, what `.mcp.json` needs. Never print the user's own `.mcp.json`: it can hold tokens.
 4. The interview answers as the dry run printed them (`gotchas`, `ask`, `protectedPaths`). If one is missing, it is
    not in `harness.json`: add it and run the dry run again. When `.claude/settings.json` or
    `.claude/hooks/config.json` is in `proposed`, say that the hooks and protected paths work only after the
@@ -280,9 +280,10 @@ covers item 6.
    `.claude/rules/slash-scaffold.md`, add it to that file after rendering. Also mention existing `.cursorrules` or Copilot instructions in the report.
 
    **Team tools** (`tools=jira,github`, standard or full; pass `--tools`): `github` adds permission rules for `gh`.
-   `jira` adds the Atlassian MCP server to `.mcp.json`, `ask` rules for every tool that changes something, and the
+   `jira` adds the Atlassian MCP server to `.mcp.json`, `ask` rules for the tools that change something, and the
    `/ticket` skill. When `.mcp.json` exists, the merged version is a proposal, and `/ticket` works only after the user
-   accepts it. Never put a token or password in `.mcp.json`. Record the list as `choices.tools` in the lock file.
+   accepts it. When git ignores the existing file there is no proposal: give the user `mcpAdds` to add by hand. Never
+   put a token or password in `.mcp.json`. Record the list as `choices.tools` in the lock file.
 
    **Fallback** (no blueprint): write a `harness.json` for the stack following the keys in
    `docs/blueprint-spec.md` section 6 (one architecture entry, with the same shape as a blueprint),
@@ -398,7 +399,7 @@ Keep it short and concrete:
 5. Standard or full harness: say that the `allow` rules and hooks in `.claude/settings.json` start working on each
    teammate's machine once they trust the folder in Claude Code (`ask` and `deny` rules always apply), and that the safety
    hooks block the call when they crash or time out.
-6. Jira, when chosen: each person approves the `atlassian` server when Claude Code asks, runs `/mcp` once to sign in,
+6. Jira, when chosen: each person approves the Atlassian server when Claude Code asks, runs `/mcp` once to sign in,
    and can then use `/ticket PROJ-123`. Say that this was not tested against a real Jira site.
 7. Suggested next steps: say whether Step 7b created the repository and first commit. If it was
    skipped because there is no repository and `git=false` or no git identity, suggest `git init`

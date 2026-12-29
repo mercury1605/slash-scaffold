@@ -5,6 +5,7 @@ from __future__ import annotations
 import fnmatch
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -78,10 +79,11 @@ class ToolTests(unittest.TestCase):
         self.assertNotRegex(text, r"Jira|gh |mcp__")
 
     def test_existing_mcp_json_is_merged_into_a_proposal(self) -> None:
-        mine = {"mcpServers": {"đb": {"command": "db-server"}}, "note": "mine"}
+        mine = {"mcpServers": {"đb": {"command": "db-server", "env": {"TOKEN": "s3cret"}}}, "note": "mine"}
         (self.dir / ".mcp.json").write_text(json.dumps(mine), encoding="utf-8")
         plan = self.render("--tools", "jira", "--dry-run")
-        self.assertIn("+    \"atlassian\": {", plan["mcpDiff"])
+        self.assertEqual(plan["mcpAdds"], {"atlassian": ROVO})
+        self.assertNotIn("s3cret", json.dumps(plan))
         self.assertFalse((self.dir / PROPOSED).exists())
         self.render("--tools", "jira")
         self.assertEqual(self.read(".mcp.json"), mine)
@@ -94,10 +96,53 @@ class ToolTests(unittest.TestCase):
         self.assertIn("mcp__my_jira__create*", self.read(".claude/settings.json")["permissions"]["ask"])
         self.assertIn("mcp__my_jira__getJiraIssue", (self.dir / ".claude/skills/ticket/SKILL.md").read_text(encoding="utf-8"))
 
-    def test_another_server_called_atlassian_is_left_alone(self) -> None:
-        (self.dir / ".mcp.json").write_text('{"mcpServers": {"atlassian": {"command": "docker"}}}', encoding="utf-8")
+    def test_other_ways_to_reach_atlassian_are_recognised(self) -> None:
+        for server in ({"command": "npx", "args": ["-y", "mcp-remote", "https://mcp.atlassian.com/v2/mcp"]},
+                       {"type": "http", "url": "${ATLASSIAN_MCP_URL:-https://MCP.atlassian.com/v2/mcp}"}):
+            servers = {"odd": {"type": "http", "url": "http://[::1/mcp"}, "work": server, "home": ROVO}
+            (self.dir / ".mcp.json").write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
+            self.assertNotIn("mcpAdds", self.render("--tools", "jira", "--dry-run"))
         self.render("--tools", "jira")
-        self.assertEqual(self.read(PROPOSED)["mcpServers"], {"atlassian": {"command": "docker"}, "atlassian-2": ROVO})
+        ask = self.read(".claude/settings.json")["permissions"]["ask"]
+        self.assertLessEqual({"mcp__work__create*", "mcp__home__create*"}, set(ask))
+
+    def test_a_server_without_a_type_gets_one(self) -> None:
+        (self.dir / ".mcp.json").write_text(json.dumps({"mcpServers": {"jira": {"url": ROVO["url"]}}}), encoding="utf-8")
+        self.assertEqual(self.render("--tools", "jira")["mcpAdds"], {"jira": {"type": "http"}})
+        self.assertEqual(self.read(PROPOSED), {"mcpServers": {"jira": ROVO}})
+
+    def test_other_servers_called_atlassian_are_left_alone(self) -> None:
+        mine = {"atlassian": {"command": "docker"}, "atlassian-2": {"command": "mine"},
+                "other": {"type": "http", "url": "https://mcp.atlassian.com.example.org/mcp"}}
+        (self.dir / ".mcp.json").write_text(json.dumps({"mcpServers": mine}), encoding="utf-8")
+        self.render("--tools", "jira")
+        self.assertEqual(self.read(PROPOSED)["mcpServers"], {**mine, "atlassian-3": ROVO})
+
+    @unittest.skipUnless(shutil.which("git"), "needs git")
+    def test_a_git_ignored_mcp_json_is_never_copied(self) -> None:
+        subprocess.run(["git", "init", "-q"], cwd=self.dir, check=True)
+        (self.dir / ".gitignore").write_text(".mcp.json\n", encoding="utf-8")
+        (self.dir / ".mcp.json").write_text('{"mcpServers": {"x": {"headers": {"Authorization": "Bearer s3cret"}}}}', encoding="utf-8")
+        result = self.render("--tools", "jira")
+        self.assertEqual(result["mcpAdds"], {"atlassian": ROVO})
+        self.assertNotIn("s3cret", json.dumps(result))
+        self.lock(result, ["jira"])
+        self.script("upgrade_project.py", str(self.dir))
+        copies = [path.name for path in self.dir.rglob("*") if path.is_file() and b"s3cret" in path.read_bytes()]
+        self.assertEqual(copies, [".mcp.json"])
+
+    def test_gh_commands_that_write_or_print_the_environment_ask(self) -> None:
+        recipe = json.loads((TOOLS / "github/recipe.json").read_text(encoding="utf-8"))
+
+        def matches(key: str, command: str) -> bool:
+            return any(fnmatch.fnmatchcase(f"Bash({command} )", rule) for rule in recipe[key])
+
+        for command in ("gh pr new", "gh pr merge 5", "gh issue new -t x", "gh release new v1", "gh secret set A", "gh repo archive",
+                        "gh pr list --json number --jq env.GH_TOKEN", "gh pr view 5 --json title -q $ENV.GH_TOKEN", "gh api user"):
+            self.assertTrue(matches("ask", command), command)
+        for command in ("gh pr list --search create", "gh issue view 5 --comments", "gh run view 5 --log-failed", "gh pr diff 5"):
+            self.assertTrue(matches("allow", command), command)
+            self.assertFalse(matches("ask", command), command)
 
     def test_bad_input_stops_before_writing(self) -> None:
         self.assertIn("unknown tool 'trello'", self.render("--tools", "trello", code=1)["error"])
@@ -117,8 +162,15 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(self.read("scaffold.lock.json")["choices"]["tools"], ["jira"])
         same = self.script("upgrade_project.py", str(self.dir))
         self.assertEqual((same["created"], same["proposed"]), ([], []))
-        (self.dir / ".mcp.json").write_text('{"mcpServers": {}}', encoding="utf-8")
-        self.assertEqual(self.script("upgrade_project.py", str(self.dir))["proposed"], [])
+        # Renamed: the skill and the rules follow. Replaced by another server or removed: nothing is offered again.
+        (self.dir / ".mcp.json").write_text(json.dumps({"mcpServers": {"tickets": ROVO}}), encoding="utf-8")
+        self.assertEqual(self.script("upgrade_project.py", str(self.dir), "--dry-run")["proposed"],
+                         [".claude/settings.json.scaffold-proposed", ".claude/skills/ticket/SKILL.md.scaffold-proposed"])
+        for servers in ({"atlassian": {"command": "docker"}}, {}):
+            (self.dir / ".mcp.json").write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
+            self.assertEqual(self.script("upgrade_project.py", str(self.dir))["proposed"], [])
+        (self.dir / ".mcp.json").write_text("{", encoding="utf-8")
+        self.assertIn(str(self.dir / ".mcp.json"), self.script("upgrade_project.py", str(self.dir), code=1)["error"])
 
     def test_upgrade_merges_the_server_into_the_users_file(self) -> None:
         (self.dir / ".mcp.json").write_text('{"mcpServers": {"db": {"command": "db"}}}', encoding="utf-8")
@@ -127,6 +179,8 @@ class ToolTests(unittest.TestCase):
         self.assertIn(PROPOSED, result["proposed"])
         self.assertEqual(set(self.read(PROPOSED)["mcpServers"]), {"db", "atlassian"})
         self.assertIn(PROPOSED, self.script("upgrade_project.py", str(self.dir))["kept"])
+        (self.dir / PROPOSED).unlink()  # not merged and deleted: the user does not want it
+        self.assertNotIn(PROPOSED, self.script("upgrade_project.py", str(self.dir))["proposed"])
 
 
 if __name__ == "__main__":

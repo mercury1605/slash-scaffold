@@ -53,7 +53,8 @@ when the file exists. The proposal is the complete merged file, so the user can 
 `diff` and accept it by renaming it.
 
 `.mcp.json` (only with `tools=jira`) is merged the same way. A server that already points at the Atlassian address is
-used under the name it has.
+used under the name it has. When git ignores the file, no proposal is written, because it would copy tokens into a file
+that git does not ignore: the user adds `mcpAdds` by hand.
 
 ## Before generating: baseline
 

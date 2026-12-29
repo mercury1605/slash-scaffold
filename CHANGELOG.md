@@ -25,7 +25,7 @@
   and gofmt when the project checks the format of all its files without extra flags, and left out otherwise (#73).
 - Team tools for existing projects (#74): a new interview question, or `tools=jira,github`. `github` lets Claude read
   issues, pull requests and CI runs with `gh` and asks before changing them. `jira` adds the Atlassian MCP server to
-  `.mcp.json`, asks before any tool that changes something, and adds `/ticket PROJ-123`, which reads a ticket and
+  `.mcp.json`, asks before the tools that change something, and adds `/ticket PROJ-123`, which reads a ticket and
   drafts a spec. The Jira part is not tested against a real Jira site. `/scaffold upgrade` keeps the choice.
 - Fix: a `.claude/hooks/config.json` with the wrong structure no longer crashes `protect_paths` and `block_deploy`.
 - `.worktreeinclude` (#73): lists the git-ignored `.env*` files, so new Claude Code worktrees start with them.
