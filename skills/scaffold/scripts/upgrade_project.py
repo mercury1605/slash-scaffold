@@ -20,6 +20,9 @@ into a temporary folder, and then, per file:
                                                    hooks would be added; the proposal is your file
                                                    with them merged in
 
+A CLAUDE.md that an earlier run generated stays the instructions file; otherwise an existing project gets
+.claude/rules/slash-scaffold.md.
+
 The roles recorded in the lock (`choices.roles`, e.g. `review`) are rendered again, so an upgrade keeps them.
 
 Nothing that existed before is overwritten, moved or deleted. On a real run the lock file is updated
@@ -99,6 +102,10 @@ def plan_render(lock: dict, project: Path, tmp: Path, level: str | None, team: b
         subprocess.run([sys.executable, str(HERE / "inspect_project.py"), str(project), "--emit-harness", str(harness)],
                        check=True, capture_output=True, text=True)
         cmd += ["--harness-file", str(harness), "--arch", "existing", "--db", "existing", "--no-slice"]
+        claude_md = project / "CLAUDE.md"
+        created = "CLAUDE.md" in (lock.get("files") or {}).get("created", [])
+        if claude_md.is_file() and (created or load_module("render_harness").is_generated_claude_md(claude_md)):
+            cmd.append("--claude-md")
     if team:
         cmd.append("--team")
     # Keep the recorded roles; locks written before roles existed mean `none`. Minimal has no roles.
@@ -233,7 +240,7 @@ def upgrade(project: Path, level: str | None, team: bool, dry_run: bool, today: 
     to_version = load_module("write_lock").plugin_version()
     result.update({"fromVersion": from_version, "toVersion": to_version, "level": params["level"],
                    "team": params["team"], "roles": params["roles"], "dryRun": dry_run,
-                   "warnings": load_module("inspect_project").check_agents_md(project.resolve())[1]})
+                   "warnings": load_module("inspect_project").check_agents_md(project.resolve())})
     if not dry_run:
         update_lock(project, lock, result, today)
     return result

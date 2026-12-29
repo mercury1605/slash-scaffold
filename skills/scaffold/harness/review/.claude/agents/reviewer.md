@@ -12,7 +12,7 @@ produced the code. You only read: do not edit any file, do not run the app or th
 `git merge-base`); a hook in `.claude/settings.json` blocks everything else while you run.
 
 1. Find the spec for this change in `specs/` (the delegation prompt should name it). Read it, then
-   `CLAUDE.md` and `REVIEW.md`.
+   `{{INSTRUCTIONS_FILE}}` and `REVIEW.md`.
 2. Read its **Review log**. If it already records 2 review rounds, do not review again: report
    "Stop: 2 review rounds done, ask the user how to proceed" and list the open findings.
 3. Read the diff (`git diff`, plus `git diff --staged` and `git log` for committed work) and the
@@ -21,9 +21,9 @@ produced the code. You only read: do not edit any file, do not run the app or th
    - **Correctness:** the change does what the spec's Goal and Design say; edge cases and error
      handling.
    - **Missing tests:** every item under the spec's Tests, and every behavior change, has a test.
-   - **Risks:** security, data loss, broken architecture rules from `CLAUDE.md`, anything the spec
+   - **Risks:** security, data loss, broken architecture rules from `{{ARCH_RULES_FILE}}`, anything the spec
      lists under Risks.
-   Skip style, naming and formatting: the checks in `CLAUDE.md` enforce them.
+   Skip style, naming and formatting: the checks in `{{INSTRUCTIONS_FILE}}` enforce them.
 5. Every finding needs evidence: `file:line`, or the command you ran and the output that shows the
    problem. Drop any finding you cannot back with evidence.
 

@@ -14,9 +14,14 @@ Inputs:
   <blueprint-dir>/harness.json   stack facts (commands, verify steps, architecture, gotchas)
   ../harness/<part>/**           templates; parts: minimal, standard, full, team, review
 
+An existing project (--arch existing) gets the instructions in .claude/rules/slash-scaffold.md, without the
+architecture part, and no CLAUDE.md: Claude Code stops reading AGENTS.md once a CLAUDE.md exists, while rules
+files load next to it. A project whose CLAUDE.md came from slash-scaffold keeps it (detected in --out, or
+--claude-md), so the same text is never loaded twice.
+
 Templates use {{PLACEHOLDER}} values and block conditionals on their own lines:
   <!-- if:standard --> ... <!-- endif -->   (tags: standard, full, team, review, slice, noslice, stopverify,
-                                            guardharness; may nest)
+                                            guardharness, claudemd or rules; may nest)
 The `slice` tag is active unless --no-slice is given (then `noslice` is) (retrofit without the example slice), because
 some text points at the generated `tasks` golden slice.
 
@@ -58,9 +63,15 @@ from pathlib import Path
 
 HARNESS_DIR = Path(__file__).resolve().parent.parent / "harness"
 LEVELS = ("minimal", "standard", "full")
+RULES_FILE = ".claude/rules/slash-scaffold.md"
 IF_RE = re.compile(r"^\s*<!-- if:(\w+) -->\s*$")
 ENDIF_RE = re.compile(r"^\s*<!-- endif -->\s*$")
 PLACEHOLDER_RE = re.compile(r"\{\{([A-Z_]+)\}\}")
+
+
+def is_generated_claude_md(path: Path) -> bool:
+    """Every CLAUDE.md we generated starts with this sentence, also one the user accepted from a proposal."""
+    return path.is_file() and "Set up with\n[slash-scaffold](" in path.read_text(encoding="utf-8", errors="replace")
 
 
 def bullets(items: list[str]) -> str:
@@ -96,8 +107,7 @@ REQUIRED_KEYS = {
     "deny": list, "secretFiles": list, "database": dict, "schemaChange": str, "testing": str, "gotchas": list,
     "architectures": dict,
 }
-# Optional keys: "formatFile" {"run": "<cmd with {file}>", "extensions": [..]}, "protectedPaths" [globs],
-# "agentsImports" [AGENTS.md paths that CLAUDE.md imports].
+# Optional keys: "formatFile" {"run": "<cmd with {file}>", "extensions": [..]}, "protectedPaths" [globs].
 REQUIRED_ARCH_KEYS = {
     "name": str, "tree": str, "rules": list, "addFeature": str, "units": str, "unitList": list, "diagram": str,
 }
@@ -112,8 +122,6 @@ def validate(data: dict, source: Path) -> None:
     if any(not (isinstance(f, dict) and "{file}" in str(f.get("run", "")) and isinstance(f.get("extensions"), list))
            for f in formatters):
         problems.append("formatFile needs 'run' (containing {file}) and an 'extensions' list")
-    if not isinstance(data.get("agentsImports", []), list):
-        problems.append("agentsImports must be a list of paths")
     if not isinstance(data.get("protectedPaths", []), list):
         problems.append("protectedPaths must be a list of globs")
     for i, step in enumerate(data.get("verify") or []):
@@ -293,7 +301,9 @@ def build_values(data: dict, arch_id: str, db: str, name: str, today: str) -> di
     verify_tools = [f"Bash({s['run']})" for s in data["verify"]]
     return {
         "PROJECT_NAME": name,
-        "AGENTS_IMPORTS": "\n".join(f"@{path}" for path in data.get("agentsImports", [])),
+        "INSTRUCTIONS_FILE": "CLAUDE.md",
+        "ARCH_RULES_FILE": "CLAUDE.md",
+        "SCHEMA_HEADING": "Database changes",
         "STACK_NAME": data["stackName"],
         "ARCH_NAME": arch["name"],
         "DATABASE": data["database"][db],
@@ -577,6 +587,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--hooks", default="none",
                         help="opt-in hooks (standard and full): none, or a comma list of " + ", ".join(OPTIONAL_HOOKS))
     parser.add_argument("--no-slice", action="store_true", help="the project has no generated tasks golden slice")
+    parser.add_argument("--claude-md", action="store_true",
+                        help=f"existing project: keep the instructions in CLAUDE.md instead of {RULES_FILE}")
     parser.add_argument("--name", required=True)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--dry-run", action="store_true", help="print the plan, change nothing")
@@ -611,6 +623,12 @@ def main(argv: list[str] | None = None) -> int:
     tags |= set(review)
     parts = list(LEVELS[: level_index + 1]) + (["team"] if args.team else []) + review
     values = build_values(data, args.arch, args.db, args.name, args.today)
+    rules = args.arch == "existing" and not args.claude_md and not is_generated_claude_md(args.out / "CLAUDE.md")
+    tags.add("rules" if rules else "claudemd")
+    if rules:  # the inferred architecture is only in docs/architecture.md, which the minimal level does not have
+        values["INSTRUCTIONS_FILE"] = RULES_FILE
+        values["ARCH_RULES_FILE"] = "docs/architecture.md" if level_index else RULES_FILE
+        values["SCHEMA_HEADING"] = "Data"
 
     result: dict = {"created": [], "proposed": []}
 
@@ -621,6 +639,8 @@ def main(argv: list[str] | None = None) -> int:
         root = HARNESS_DIR / part
         for src in sorted(p for p in root.rglob("*") if p.is_file()):
             rel = src.relative_to(root).as_posix()
+            if rel == "CLAUDE.md":
+                rel = values["INSTRUCTIONS_FILE"]
             if part == "team" and level_index == 0 and rel.startswith(".claude/"):
                 continue  # hooks and skills need the standard harness (settings.json registers them)
             text = src.read_text(encoding="utf-8")

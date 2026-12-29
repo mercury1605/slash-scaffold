@@ -57,7 +57,7 @@ It prints JSON: `mode`, `stack` (with the matching `blueprint` id when there is 
 `packageManager`, the project's own `commands` and ordered `verify` list (taken from
 `package.json` scripts, the Python tool config, the Makefile or GitHub Actions, never invented),
 `signals` (generated and vendored folders, `.env*` file names, migrations, CI commands, Makefile targets, formatters), an
-`architecture` guess with evidence, existing `harnessFiles`, `agentsImports`, `warnings` and `tools` versions. Treat the architecture
+`architecture` guess with evidence, existing `harnessFiles`, `warnings` and `tools` versions. Treat the architecture
 guess as a hypothesis, not a fact: say in the pre-flight that it was inferred.
 
 1. **Directory state.** List the working directory (including hidden files). Classify:
@@ -103,8 +103,9 @@ harness. It skips the interview and Steps 1 to 5, and never overwrites anything.
    would become `*.scaffold-proposed` (and why: they exist and are not from an earlier run, or
    `.claude/settings.json` needs new rules or hooks merged in), and files **kept** or **skipped** (a
    skipped `*.scaffold-proposed` is one they have not merged yet: it was left as it is). Also tell them every
-   entry of `warnings`: projects made by 0.7.0 or older can have a `CLAUDE.md` that hides their `AGENTS.md`, and
-   an old `CLAUDE.md.scaffold-proposed` does not import it either.
+   entry of `warnings`: projects made by 0.7.0 or older can have a `CLAUDE.md` that hides their `AGENTS.md`.
+   When `.claude/rules/slash-scaffold.md` is in `created`, it replaces a `CLAUDE.md.scaffold-proposed` from an
+   earlier run: say that this proposal can be deleted. A `CLAUDE.md` that an earlier run generated stays in use.
    Ask "Apply this upgrade?" with AskUserQuestion: "Apply (Recommended)", "Cancel".
 2. **Apply.** Run the same command without `--dry-run`. It creates only missing files, writes
    conflicts as `<file>.scaffold-proposed`, and updates `scaffold.lock.json` (generator version,
@@ -112,7 +113,7 @@ harness. It skips the interview and Steps 1 to 5, and never overwrites anything.
    touched, even if the user edited them (a generated hook or metrics script that differs gets a
    proposal), and files the user deleted stay deleted.
 3. **Verify.** Run the project's own check commands from the `commands`/`verify` entries in the
-   lock (or the generated `CLAUDE.md`), following Step 6's rules. The upgrade must not add new
+   lock (or the generated `CLAUDE.md` or rules file), following Step 6's rules. The upgrade must not add new
    failures; if a check was already failing, report it as pre-existing. Do not edit existing files.
 4. **Report** like Step 8: what was created (one line each on why: hooks, `verifier`,
    `REVIEW.md`, `specs/`, ...), every `*.scaffold-proposed` file with
@@ -213,10 +214,11 @@ covers item 6.
    It prints the created and proposed files for the lock file, and never overwrites an existing
    file (it writes `<file>.scaffold-proposed` instead). Without `python3`, render the templates by
    hand following the rules in the renderer's docstring: keep `<!-- if:<tag> -->` blocks whose tag
-   is active (`standard` for standard and full, `full`, `team`), fill every `{{PLACEHOLDER}}`
+   is active (`standard` for standard and full, `full`, `team`, and `rules` in retrofit or else `claudemd`), fill every `{{PLACEHOLDER}}`
    from `harness.json`, and build `.claude/settings.json` from its `verify`, `allow`, `deny` and
    `secretFiles`. What each level adds:
-   - `minimal`: `CLAUDE.md` (commands, definition of done, architecture rules, conventions, gotchas).
+   - `minimal`: `CLAUDE.md` (commands, definition of done, architecture rules, conventions, gotchas). In
+     retrofit mode `.claude/rules/slash-scaffold.md` instead (commands, definition of done, gotchas).
    - **Skills** (every level, unless `skills=none`; the user picks groups in Wave 3, default is all; in retrofit the default is `none`):
      `.claude/settings.json` also enables up to six plugins at project scope: `code-review`, `commit-commands` (`/commit`), `context7`,
      `skill-creator` (all from the official marketplace), `ui-ux-pro-max` and `impeccable`
@@ -265,12 +267,12 @@ covers item 6.
    The emitted `harness.json` uses the project's real check commands. Review it before rendering,
    and edit it when the project needs something the inspector could not know (for example a
    `make check` target). If the inspector found no checks, the harness says so honestly; suggest adding
-   some instead of inventing commands. Existing `CLAUDE.md`,
-   `.claude/settings.json` and the like become `*.scaffold-proposed`; the settings proposal is the
-   user's file with the new permission rules merged in. When the project has an
-   `AGENTS.md` and no `CLAUDE.md`, the generated `CLAUDE.md` imports it with `@AGENTS.md`, because Claude
-   Code stops reading `AGENTS.md` once a `CLAUDE.md` exists. Tell the user every entry of the inspector's
-   `warnings`, and mention existing `.cursorrules` or Copilot instructions in the report.
+   some instead of inventing commands. For an existing `.claude/settings.json`, `REVIEW.md` and the like
+   the new version becomes `*.scaffold-proposed`; the settings proposal is the user's file with the new
+   permission rules merged in. The instructions go in `.claude/rules/slash-scaffold.md`, which Claude Code loads
+   next to the user's own `CLAUDE.md` or `AGENTS.md`. Never create a `CLAUDE.md` here: Claude Code stops reading
+   `AGENTS.md` once one exists. (A `CLAUDE.md` that an earlier `/scaffold` run generated stays the instructions
+   file; the renderer detects it.) Tell the user every entry of the inspector's `warnings`, and mention existing `.cursorrules` or Copilot instructions in the report.
 
    **Fallback** (no blueprint): write a `harness.json` for the stack following the keys in
    `docs/blueprint-spec.md` section 6 (one architecture entry, with the same shape as a blueprint),
@@ -379,7 +381,7 @@ Keep it short and concrete:
 2. How to run it: the dev server command and the URL of `/health`.
 3. What was created, grouped by purpose (app, slice, harness, team kit). In retrofit mode, list
    every `*.scaffold-proposed` file and how to review it (for example
-   `diff CLAUDE.md CLAUDE.md.scaffold-proposed`).
+   `diff REVIEW.md REVIEW.md.scaffold-proposed`).
 4. Skills, when any were enabled: say they are enabled for this project only, and that on first launch Claude
    Code will ask to install them (accept once, or run the `claude plugin install ... --scope project`
    lines from the report). Say that `skills=none` skips them.

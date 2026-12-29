@@ -131,14 +131,14 @@ and adds the AI harness and team kit around them. It **never overwrites, moves o
 files** and never adds an example slice, tests or CI. Default plugins are left out unless you pass
 `skills=default` or a list.
 
-- Your `CLAUDE.md`, `.claude/settings.json` and friends are kept. If one already exists, the new
+- Commands, the definition of done and gotchas go in `.claude/rules/slash-scaffold.md`. Claude Code loads it next
+  to your own `CLAUDE.md` or `AGENTS.md`, so neither is changed or replaced.
+- Your `.claude/settings.json`, `REVIEW.md` and friends are kept. If one already exists, the new
   version is written next to it as `<file>.scaffold-proposed`; for settings, the proposal is your
   file with the new permission rules merged in. Review with `diff`, accept by renaming.
-- If the project has an `AGENTS.md` but no `CLAUDE.md`, the generated `CLAUDE.md` imports it, so Claude Code
-  keeps reading it.
 - Your existing checks are run once before anything is written (a baseline), so a failure that was
   already there is never blamed on the scaffold.
-- If the project has no lint or test command yet, the generated `CLAUDE.md` says so instead of
+- If the project has no lint or test command yet, the generated rules file says so instead of
   inventing one.
 
 ### Other stacks (fallback)

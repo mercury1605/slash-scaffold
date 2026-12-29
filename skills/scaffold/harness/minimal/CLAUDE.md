@@ -1,14 +1,20 @@
 # {{PROJECT_NAME}}
 
+<!-- if:rules -->
+Commands and checks for this project, added by [slash-scaffold](https://github.com/mercury1605/slash-scaffold).
+Edit this file freely. Where it disagrees with the project's own `CLAUDE.md` or `AGENTS.md`, follow those.
+
+{{DEV_LINE}}
+<!-- endif -->
+<!-- if:claudemd -->
 {{STACK_NAME}}. Architecture: **{{ARCH_NAME}}**. Set up with
 [slash-scaffold](https://github.com/mercury1605/slash-scaffold); choices are recorded in
 `scaffold.lock.json`.
 
-{{AGENTS_IMPORTS}}
-
 {{DEV_LINE}}
 {{EXTRA_URLS}}
 - Database: {{DATABASE}}
+<!-- endif -->
 
 ## Commands
 
@@ -28,6 +34,7 @@ Never make a check pass by deleting or skipping tests, adding `skip`/`only`, add
 type-ignore comments, or loosening compiler, linter or test settings. Fix the code instead. If a
 check cannot pass, stop and explain why.
 
+<!-- if:claudemd -->
 ## Architecture
 
 ```
@@ -65,9 +72,14 @@ See `docs/architecture.md` for the reasoning, request flow and decision log.
   `.env.example`. Never commit `.env` files or secrets, and never read them unless asked.
 - Keep changes small and focused; do not reformat or refactor unrelated code.
 
+<!-- endif -->
+
 ## Things Claude gets wrong
 
 {{GOTCHAS}}
+<!-- if:rules -->
+- Never commit `.env` files or secrets, and never read them unless asked.
+<!-- endif -->
 <!-- if:standard -->
 - When Claude makes the same mistake twice, add a one-line correction here so the next session
   does not repeat it. Keep this file under a page: delete lines that went stale.

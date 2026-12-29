@@ -216,6 +216,29 @@ class UpgradeTests(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("scaffold.lock.json", done.stderr)
 
+    def test_existing_project_keeps_one_instructions_file(self) -> None:
+        claude_md = self.project / "CLAUDE.md"
+        path = self.project / "scaffold.lock.json"
+        lock = json.loads(path.read_text(encoding="utf-8"))
+        lock["mode"] = "retrofit"
+        generated = claude_md.read_text(encoding="utf-8")
+        others = [rel for rel in lock["files"]["created"] if rel != "CLAUDE.md"]
+        for created, text, new_file in ((["CLAUDE.md"], "edited later\n", False),  # ours, whatever it says now
+                                        ([], generated, False),  # an accepted proposal
+                                        ([], "the team's own\n", True),
+                                        (["CLAUDE.md"], None, True)):  # deleted by the user: they move over
+            with self.subTest(created=created, text=(text or "")[:20]):
+                lock["files"]["created"] = others + created
+                path.write_text(json.dumps(lock), encoding="utf-8")
+                claude_md.unlink(missing_ok=True)
+                if text is not None:
+                    claude_md.write_text(text, encoding="utf-8")
+                result = upgrade(self.project, "--dry-run")
+                self.assertEqual(".claude/rules/slash-scaffold.md" in result["created"], new_file)
+                self.assertNotIn("CLAUDE.md", result["created"])
+                if new_file:
+                    self.assertNotIn("CLAUDE.md.scaffold-proposed", result["proposed"])
+
     def test_retrofit_lock_renders_without_the_slice(self) -> None:
         (self.project / "pyproject.toml").write_text(
             '[project]\nname = "demo"\ndependencies = ["fastapi"]\n[tool.ruff]\n[tool.pytest.ini_options]\n',

@@ -120,7 +120,7 @@ def check(data: dict) -> int:
         current = git("-C", str(dest), "symbolic-ref", "--short", "HEAD").stdout.strip()
         if current != branch:
             problems.append(f"{name}: on branch {current or '(detached)'}, workspace.json expects {branch}")
-        claude_files.append(dest / "CLAUDE.md")
+        claude_files += [dest / "CLAUDE.md", dest / ".claude/rules/slash-scaffold.md"]
     for path in claude_files:
         if not path.exists():
             continue
