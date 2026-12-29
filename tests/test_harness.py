@@ -256,29 +256,6 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(done.returncode, 2, done.stderr)
         self.assertIn("--db", done.stderr)
 
-    def test_git_metrics_script(self) -> None:
-        if not shutil.which("git"):
-            self.skipTest("git not installed")
-        render(self.out)
-        script = self.out / ".claude/scripts/git_metrics.py"
-        run = lambda *a: subprocess.run(a, cwd=self.out, capture_output=True, text=True, check=True)  # noqa: E731
-        empty = run(sys.executable, str(script))
-        self.assertIn("No git metrics", empty.stdout)
-        run("git", "init", "-q", "-b", "main")
-        run("git", "config", "user.name", "Test"); run("git", "config", "user.email", "t@example.com")  # noqa: E702
-        (self.out / "app.py").write_text("x = 1\n", encoding="utf-8")
-        (self.out / "test_app.py").write_text("assert True\n", encoding="utf-8")
-        run("git", "add", "app.py", "test_app.py")
-        run("git", "commit", "-q", "-m", "feat: add app", "-m", "Co-Authored-By: Claude <noreply@anthropic.com>")
-        (self.out / "app.py").write_text("x = 2\n", encoding="utf-8")
-        run("git", "commit", "-q", "-am", "quick change")
-        metrics = json.loads(run(sys.executable, str(script), "--json").stdout)
-        self.assertEqual(metrics["commits"], 2)
-        self.assertEqual(metrics["commits_touching_tests_pct"], 50.0)
-        self.assertEqual(metrics["claude_coauthored_pct"], 50.0)
-        self.assertEqual(metrics["conventional_subjects_pct"], 50.0)
-        self.assertIn("Commits: 2", run(sys.executable, str(script)).stdout)
-
     def test_blueprints_have_healthy_hints_and_valid_optional_keys(self) -> None:
         for blueprint in ("fastapi", "nextjs-fullstack", "nestjs-api"):
             data = json.loads((BLUEPRINTS / blueprint / "harness.json").read_text(encoding="utf-8"))

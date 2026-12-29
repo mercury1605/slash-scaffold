@@ -2,7 +2,7 @@
 """PreToolUse hook: keep Claude from editing its own harness (settings, hooks, agents, hook state).
 
 Blocked: .claude/settings*.json, .claude/hooks/**, .claude/agents/**, .claude/state/**, what the
-Stop verify gate runs (.claude/skills/verify/SKILL.md, .claude/verify-on-stop.on) and the unlock
+Stop verify gate runs (.claude/skills/check/SKILL.md, .claude/verify-on-stop.on) and the unlock
 file .claude/harness-edit.on itself. A person unlocks edits by creating .claude/harness-edit.on
 (git-ignored) and deletes it when done.
 
@@ -27,23 +27,14 @@ GUARDED = [
     ".claude/hooks/*",
     ".claude/agents/*",
     ".claude/state/*",
-    ".claude/skills/verify/skill.md",
+    ".claude/skills/check/skill.md",
     ".claude/verify-on-stop.on",
     ".claude/harness-edit.on",
 ]
 UNLOCK = ".claude/harness-edit.on"
 
 
-def log_block(hook: str, code: str) -> None:
-    with contextlib.suppress(BaseException):  # logging must never change the decision, not even by exiting
-        sys.dont_write_bytecode = True  # no __pycache__ in .claude/hooks
-        import log_event
-
-        log_event.append(event="Block", hook=hook, reason=code)
-
-
-def block(message: str, code: str = "unreadable-input") -> None:
-    log_block("guard_harness", code)
+def block(message: str) -> None:
     sys.stderr.write(message + "\n")
     sys.exit(2)
 
@@ -100,8 +91,7 @@ def main() -> None:
     block(
         f"Blocked: {rel} is part of the Claude Code harness (settings, hooks, agents, hook state). "
         f"Tell the user what you want to change and why; they can allow harness edits by creating "
-        f"{UNLOCK} and deleting it afterwards.",
-        "harness-file",
+        f"{UNLOCK} and deleting it afterwards."
     )
 
 

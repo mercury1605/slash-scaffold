@@ -104,14 +104,15 @@ harness. It skips the interview and Steps 1 to 5, and never overwrites anything.
    `.claude/settings.json` needs new rules or hooks merged in; say that it asks before `git push` when the user's
    settings allow that today), and files **kept** or **skipped** (a
    skipped `*.scaffold-proposed` is one they have not merged yet: it was left as it is). Also tell them every
-   entry of `warnings`: projects made by 0.7.0 or older can have a `CLAUDE.md` that hides their `AGENTS.md`.
+   entry of `warnings`: projects made by 0.7.0 or older can have a `CLAUDE.md` that hides their `AGENTS.md`, and a `/verify` skill
+   that `/check` replaces (never delete it yourself).
    When `.claude/rules/slash-scaffold.md` is in `created`, it replaces a `CLAUDE.md.scaffold-proposed` from an
    earlier run: say that this proposal can be deleted. Files that still point at `CLAUDE.md` get a proposal too. A `CLAUDE.md` that an earlier run generated stays in use.
    Ask "Apply this upgrade?" with AskUserQuestion: "Apply (Recommended)", "Cancel".
 2. **Apply.** Run the same command without `--dry-run`. It creates only missing files, writes
    conflicts as `<file>.scaffold-proposed`, and updates `scaffold.lock.json` (generator version,
    new files, an `upgrades` history entry). Files the lock says an earlier run created are never
-   touched, even if the user edited them (a generated hook or metrics script that differs gets a
+   touched, even if the user edited them (a generated hook that differs gets a
    proposal), and files the user deleted stay deleted.
 3. **Verify.** Run the project's own check commands from the `commands`/`verify` entries in the
    lock (or the generated `CLAUDE.md` or rules file), following Step 6's rules. The upgrade must not add new
@@ -232,19 +233,17 @@ covers item 6.
    - `standard`: plus `docs/architecture.md`, `REVIEW.md`, `specs/` (workflow and template),
      `.claude/settings.json` (pre-approves exactly the verify and other safe commands, denies
      reading `.env` files, registers the hooks), `.claude/hooks/` (block edits to `.env` files and
-     lockfiles, format the edited file, and `log_event.py`: a local, git-ignored log of hook events in
-     `.claude/logs/hooks.jsonl`, with tool names and file paths but no prompts, commands or output), the
-     `verifier` subagent, and three project skills:
-     `/plan-feature` (plan before coding, saved as a spec), `/verify` (run the checks) and `/metrics`
-     (`.claude/scripts/git_metrics.py`, read-only metrics from git and the hook log). There is
+     lockfiles, and format the edited file when the project has a formatter), the
+     `verifier` subagent, and two project skills:
+     `/plan-feature` (plan before coding, saved as a spec) and `/check` (run the checks). There is
      no `/plan` skill because Claude Code already has a built-in `/plan`.
    - `full`: plus `intent/` (workflow and template) and `/capture-intent`; `/plan-feature` then
      reads the accepted intent and the spec records which intent it came from.
    - **Extra hooks** (standard and full, off unless the user picked them in Wave 3 or passed
-     `hooks=`): `--hooks stop-verify` adds `.claude/hooks/stop_verify.py` (runs the `/verify` checks
+     `hooks=`): `--hooks stop-verify` adds `.claude/hooks/stop_verify.py` (runs the `/check` commands
      when Claude ends a turn that changed files; on while `.claude/verify-on-stop.on` exists) and
      `--hooks guard-harness` adds `.claude/hooks/guard_harness.py` (blocks Edit and Write on
-     `.claude/settings*.json`, hooks, agents, hook state and the `/verify` skill until the user
+     `.claude/settings*.json`, hooks, agents, hook state and the `/check` skill until the user
      creates `.claude/harness-edit.on`, which `.claude/.gitignore` keeps out of commits; not shell
      commands, so it is a speed bump, not a boundary). Record the list as `choices.hooks` in the
      lock file.
@@ -319,7 +318,7 @@ database is SQLite and Docker is not offered. Load both blueprint files. This re
    In Step 7 add `"apps": {"api": "<api-id>", "web": "react-spa"}` and `choices.layout: "monorepo"`.
 
 Every generated file must be consistent with the others: the commands in `CLAUDE.md`, in
-`.claude/skills/verify/SKILL.md`, in CI and in `scaffold.lock.json` all come from the `verify` list
+`.claude/skills/check/SKILL.md`, in CI and in `scaffold.lock.json` all come from the `verify` list
 in the blueprint's `harness.json`, which matches blueprint section 7.
 
 ## Step 6: Verify (mandatory)
@@ -391,9 +390,8 @@ Keep it short and concrete:
    Code will ask to install them (accept once, or run the `claude plugin install ... --scope project`
    lines from the report). Say that `skills=none` skips them.
 5. Standard or full harness: say that the `allow` rules and hooks in `.claude/settings.json` start working on each
-   teammate's machine once they trust the folder in Claude Code (`ask` and `deny` rules always apply). Also say that hook events are logged locally to `.claude/logs/hooks.jsonl` (no
-   prompts, commands or output), that `/metrics` reads it, and that creating `.claude/hook-log.off` turns
-   it off.
+   teammate's machine once they trust the folder in Claude Code (`ask` and `deny` rules always apply), and that the safety
+   hooks block the call when they crash or time out.
 6. Suggested next steps: say whether Step 7b created the repository and first commit. If it was
    skipped because there is no repository and `git=false` or no git identity, suggest `git init`
    and a first commit. Never commit in retrofit mode. Then try `/plan-feature` on a first feature if the harness includes it.

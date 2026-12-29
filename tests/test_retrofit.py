@@ -540,6 +540,27 @@ class RetrofitRenderTests(unittest.TestCase):
             self.assertEqual("Read(!.env.example)" in merged, reopened, current)
             self.assertEqual(render_harness.merge_rules(merged, ours), merged)
 
+    def test_format_hook_only_where_the_project_checks_its_format(self) -> None:
+        prettier = {"scripts": {"format:check": "prettier --check ."}, "devDependencies": {"prettier": "3"}}
+        js = "npx --no-install prettier --write {file}"
+        for name, files, run_command in (
+                ("prettier", {"package.json": json.dumps(prettier)}, js),
+                ("prettier without a check", {"package.json": json.dumps({"devDependencies": {"prettier": "3"}})}, None),
+                ("prettier not installed", {"package.json": json.dumps({**prettier, "devDependencies": {}}), ".prettierrc": ""}, None),
+                ("two formatters", {"package.json": json.dumps(prettier), "biome.json": "{}"}, None),
+                ("ruff", {"pyproject.toml": "[project]\nname = 'x'\n[tool.ruff]\n", "uv.lock": ""},
+                 "uv run ruff format --force-exclude {file}"),
+                ("go", {"go.mod": "module x\n"}, "gofmt -w {file}")):
+            with self.subTest(name):
+                project = self.dir / name
+                write(project, files)
+                data, _ = self.emit(project)
+                self.assertEqual((data["formatFile"] or {}).get("run"), run_command)
+                created = json.loads(self.render("--out", str(project)).stdout)["created"]
+                self.assertEqual(".claude/hooks/format_on_edit.py" in created, run_command is not None)
+                hooks = json.loads((project / ".claude/settings.json").read_text(encoding="utf-8"))["hooks"]
+                self.assertEqual("PostToolUse" in hooks, run_command is not None)
+
     def test_broken_ask_rules_are_rejected(self) -> None:
         write(self.dir, {"package.json": json.dumps(NEXT_PKG)})
         run("inspect_project.py", str(self.dir), "--emit-harness", str(self.harness))

@@ -42,7 +42,7 @@ jobs:
       - run: python -m unittest tests.test_hub -v
 
   windows:
-    # The generated hooks and git metrics must work on Windows (hook commands run in Git Bash there).
+    # The generated hooks must work on Windows (hook commands run in Git Bash there).
     runs-on: windows-latest
     defaults:
       run:

@@ -48,7 +48,7 @@ every endpoint fails the same way.
 
 {{TESTING}}
 
-The fixed check sequence (also run by `/verify` and CI):
+The fixed check sequence (also run by `/check` and CI):
 
 {{VERIFY_LIST}}
 

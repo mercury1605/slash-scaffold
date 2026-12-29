@@ -48,4 +48,4 @@ Do not edit any source file in this step. The output is a plan for the user to r
    user knows who to involve.
 <!-- endif -->
 
-Finish by asking whether to proceed. Implement only after the user agrees, then run `/verify`.
+Finish by asking whether to proceed. Implement only after the user agrees, then run `/check`.

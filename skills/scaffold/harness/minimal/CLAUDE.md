@@ -27,7 +27,7 @@ A change is done only when all of these pass, in this order:
 {{VERIFY_LIST_HEALTHY}}
 
 <!-- if:standard -->
-Run them with `/verify`, and paste the output when you report the task done.
+Run them with `/check`, and paste the output when you report the task done.
 
 <!-- endif -->
 Never make a check pass by deleting or skipping tests, adding `skip`/`only`, adding lint-disable or
@@ -95,7 +95,7 @@ See `docs/architecture.md` for the reasoning, request flow and decision log.
 <!-- endif -->
 2. **Implement** following the plan and the existing patterns. If the code departs from the plan,
    update the plan or spec in the same commit.
-3. **Verify** with `/verify` before calling anything done. For anything bigger than a small fix,
+3. **Verify** with `/check` before calling anything done. For anything bigger than a small fix,
    also ask the `verifier` subagent (`.claude/agents/verifier.md`) for a fresh-context check.
 <!-- if:review -->
 4. **Review.** When the change has a spec and the verifier passed, ask the `reviewer` subagent
@@ -106,17 +106,20 @@ See `docs/architecture.md` for the reasoning, request flow and decision log.
 
 ## Guardrails
 
-Hooks in `.claude/hooks/` run on every edit: they block changes to `.env` files and lockfiles and
-format the edited file. If an edit is blocked, follow the message instead of working around it.
+Hooks in `.claude/hooks/` block edits to `.env` files, lockfiles and the paths in `config.json` there.
+<!-- if:formatter -->
+Another hook formats the file you just edited.
+<!-- endif -->
+If an edit is blocked, follow the message instead of working around it.
 For a bug fix, create `.claude/guard-tests.on` to also block edits to test files (write the failing
 test first, commit it, then fix the code); delete the file when the fix is done.
 <!-- if:stopverify -->
-While `.claude/verify-on-stop.on` exists, the `/verify` checks also run when you end a turn that
+While `.claude/verify-on-stop.on` exists, the `/check` commands also run when you end a turn that
 changed files, and a failure sends you back to fix it. Delete the file to turn this off.
 <!-- endif -->
 <!-- if:guardharness -->
 Edits to `.claude/settings*.json`, `.claude/hooks/`, `.claude/agents/`, `.claude/state/`,
-`.claude/skills/verify/SKILL.md` and `.claude/verify-on-stop.on` are blocked unless the user creates
+`.claude/skills/check/SKILL.md` and `.claude/verify-on-stop.on` are blocked unless the user creates
 `.claude/harness-edit.on` (git-ignored); ask them instead of working around it. The guard covers the
 Edit and Write tools only, so it is a speed bump, not a security boundary: never change these files
 from the shell either.

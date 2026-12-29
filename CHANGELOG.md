@@ -16,6 +16,13 @@
 - Permissions for existing projects (#73): `.claude/settings.json` asks before `git push` and the steps named in the
   interview, and denies reading `.env*` files at any depth except `.env.example` and the like. The edit hook also
   blocks committed `vendor` and generated folders.
+- **Renamed:** the generated `/verify` skill is now `/check` (#73), because it hid the `/verify` that comes with Claude
+  Code. `/scaffold upgrade` adds `/check`, leaves the old skill and lists the files that still mention it.
+- **Removed:** the `/metrics` skill and `git_metrics.py` are no longer generated (#73). Existing copies keep working.
+- Safety hooks block the call when they crash or time out (`onFailure: "block"`, #73). Without Python they still only
+  warn. `/scaffold upgrade` proposes this for hooks from earlier versions.
+- Fix (retrofit): the format hook never ran in an existing project. It is now set up for Prettier, Biome, Ruff, Black
+  and gofmt when the project's own checks include a format check, and left out otherwise (#73).
 - `.worktreeinclude` (#73): lists the git-ignored `.env*` files, so new Claude Code worktrees start with them.
 - Inspector (#72): `inspect_project.py` reports `signals` (generated and vendored folders, `.env*` file names,
   migrations, CI commands, Makefile targets, formatters) within a size limit, and no longer prints a folder tree.
@@ -30,10 +37,7 @@
   are no longer listed as project structure, modules or code owners.
 - Tests (#71): small fixture repositories in `tests/fixtures/repos/`, inspected and rendered twice by
   `tests/test_fixtures.py`. The new `fixtures.yml` workflow also runs their own checks on Linux and Windows.
-- Observability (#47): the standard and full harness add `log_event.py`, which writes tool calls, subagent
-  stops, failed turns, session ends, blocks and Stop-verify results to `.claude/logs/hooks.jsonl` (local,
-  git-ignored; no prompts, commands or output; rotated at 5 MB). `/metrics` now summarises it.
-- `/scaffold upgrade` now writes `<file>.scaffold-proposed` for a generated hook or metrics script that
+- `/scaffold upgrade` now writes `<file>.scaffold-proposed` for a generated hook that
   differs from the current one, so fixes reach existing projects without overwriting anything.
 - Context hub: `register` fills `url` in `workspace.json` from the service's `origin` remote when it has one
   (usually a retrofit; local paths are skipped, passwords and http(s) userinfo are never written), and `/scaffold` now fills the new service page (and the hub overview, from

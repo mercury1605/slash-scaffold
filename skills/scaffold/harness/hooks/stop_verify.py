@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Stop hook (opt-in): run the /verify checks before Claude ends a turn that changed files.
+"""Stop hook (opt-in): run the /check commands before Claude ends a turn that changed files.
 
 On only while .claude/verify-on-stop.on exists; delete that file to turn it off.
-The commands are the ones /verify runs: the `Bash(...)` entries under `allowed-tools` in
-.claude/skills/verify/SKILL.md, in order, stopping at the first failure.
+The commands are the ones /check runs: the `Bash(...)` entries under `allowed-tools` in
+.claude/skills/check/SKILL.md, in order, stopping at the first failure.
 
 - Skipped when no file changed since the last run (a hash of `git status`, the staged and unstaged
   diffs and the contents of untracked files, kept in .claude/state/verify.stamp), or, before the
@@ -34,14 +34,14 @@ import time
 from pathlib import Path
 
 FLAG = ".claude/verify-on-stop.on"
-SKILL = ".claude/skills/verify/SKILL.md"
+SKILL = ".claude/skills/check/SKILL.md"
 STAMP = ".claude/state/verify.stamp"
 TAIL_LINES = 40
 CLEAN_TREE = hashlib.sha256().hexdigest()  # no output from either git command
 
 
 def verify_commands(project: Path) -> list[str]:
-    """`Bash(<cmd>)` entries of the /verify skill's allowed-tools, so both run the same checks."""
+    """`Bash(<cmd>)` entries of the /check skill's allowed-tools, so both run the same checks."""
     try:
         text = (project / SKILL).read_text(encoding="utf-8")
     except OSError:
@@ -162,14 +162,6 @@ def run_checks(project: Path, commands: list[str], deadline: float) -> tuple[str
     return None
 
 
-def log_verify(result: str) -> None:
-    with contextlib.suppress(BaseException):  # a foreign log_event.py must not decide for us
-        sys.dont_write_bytecode = True  # no __pycache__ in .claude/hooks
-        import log_event
-
-        log_event.append(event="Verify", hook="stop_verify", result=result)
-
-
 def main() -> None:
     with contextlib.suppress(AttributeError, OSError):
         sys.stdin.reconfigure(encoding="utf-8")  # Windows defaults to a legacy code page
@@ -199,7 +191,6 @@ def main() -> None:
         failed = run_checks(project, commands, deadline)
     except (TimeoutError, OSError):
         return  # too slow or a tool is missing: skip rather than block
-    log_verify("pass" if failed is None else "fail")
     if failed is None:
         write_stamp(project, tree, None)
         return

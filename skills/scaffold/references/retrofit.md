@@ -62,6 +62,8 @@ anything, and record each result as the baseline. After generating, run the same
 - A check that passed in the baseline and now fails is a regression you caused. Fix your own new
   files; if the fix would require changing an existing file, put the change in a
   `.scaffold-proposed` file and report that Verify depends on the user accepting it.
+- If the format check fails in the baseline, remove `formatFile` from `harness.json` and tell the user: the format hook
+  would otherwise reformat whole files on small edits.
 
 ## Final report additions
 

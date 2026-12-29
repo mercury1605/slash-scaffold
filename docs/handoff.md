@@ -9,7 +9,7 @@ the PR that makes it stale.
 - **Direction changed on 2026-12-24 (#69):** `/scaffold` will configure existing repositories for agent work
   instead of generating projects. Blueprints and the greenfield flow go away in 0.8.0. Everything below about
   blueprints describes what is still on `main`.
-- **Since 0.7.0 (unreleased):** hub `url` and service page filling (#58, #64), `log_event` (#47), fixture
+- **Since 0.7.0 (unreleased):** hub `url` and service page filling (#58, #64), fixture
   repositories (#71), the token audit script (#52, still open: the first feature after a scaffold is not measured).
 - **Version:** 0.7.0 in `.claude-plugin/plugin.json`, published. The maintainer creates the GitHub releases and
   tags.
@@ -25,7 +25,7 @@ the PR that makes it stale.
   Next waves: `session_context`, `precompact_notes`, `guard_bash` (absorbs `block_deploy`),
   `no_test_tampering`, and `Bash`/`NotebookEdit` coverage for both `protect_paths` and `guard_harness`
   (today a speed bump: `touch .claude/harness-edit.on` from Bash unlocks it) (wave 2); `role_guard` and
-  subagent hooks with #42 (wave 3, building on the `agent_type` guard that #41 shipped); approval gates and `approve.py` (wave 4). The metrics log (wave 5) is done (#47).
+  subagent hooks with #42 (wave 3, building on the `agent_type` guard that #41 shipped); approval gates and `approve.py` (wave 4). The metrics log (wave 5, #47) was removed again in #73.
   The live-session checks listed in #44 (real payload field names, matcher and `if`, the Stop block cap,
   Windows latency) are still open.
 - **Tests:** offline (`python3 -m unittest discover -s tests -v`), no API key needed. The weekly
@@ -34,16 +34,13 @@ the PR that makes it stale.
 
 ## Plan, in recommended order
 
-The redesign, in the order set by #69 (done: #71 fixture repositories, #72 inspector signals and dry run):
+The redesign, in the order set by #69 (done: #71 fixture repositories, #72 inspector signals and dry run,
+#73 core pack: rules file, permissions, `.worktreeinclude`, `/check`, safety hooks that block when they fail):
 
-1. #73: core pack, in three pull requests. Done: the rules file (existing projects get
-   `.claude/rules/slash-scaffold.md` and no `CLAUDE.md`, #78), permissions (`ask`, `deny` from `signals`) and
-   `.worktreeinclude`. Next: `/check` instead of `/verify` (an upgrade adds `/check` and leaves `/verify`),
-   `onFailure: "block"` on safety hooks, and `log_event` and `/metrics` out of the defaults.
-2. #74: Jira and GitHub recipes.
-3. #75: delete the blueprints, only after the fixtures are green on `main`.
-4. #76: doctor, remove, docs watch (replaces #61).
-5. #77: opt-in agents pack (replaces the role list of #42, narrows #66).
+1. #74: Jira and GitHub recipes.
+2. #75: delete the blueprints, only after the fixtures are green on `main`.
+3. #76: doctor, remove, docs watch (replaces #61).
+4. #77: opt-in agents pack (replaces the role list of #42, narrows #66).
 
 Around it: #53 and #59 are re-scoped to the new direction, #54 comes after #73, #55 after #75. #34 (its
 draft PR #36 is closed) and #48 are deferred. The authentication add-on and a fifth blueprint fall away with
@@ -51,7 +48,7 @@ the blueprints.
 
 Known limits found with the fixtures:
 
-- #79: ruff's default settings reject the generated hook scripts, so `/verify` can fail in a Python project that uses
+- #79: ruff's default settings reject the generated hook scripts, so `/check` can fail in a Python project that uses
   ruff. The `python` fixture excludes `.claude` until this is fixed.
 - `docs/architecture.md` and `lessons/README.md` contain the date of the run, so a retrofit run on a later day
   still proposes them.

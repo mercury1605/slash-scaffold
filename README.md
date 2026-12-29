@@ -15,11 +15,10 @@ skill. It asks you a few multiple-choice questions, then:
      gotchas.
    - *Standard*: plus `docs/architecture.md`, a `.claude/settings.json` that pre-approves only
      the safe check commands, guardrail hooks (no edits to `.env` files or lockfiles, the edited
-     file is formatted), a `verifier` subagent that checks the work with a fresh context, a
-     `REVIEW.md` review policy, `specs/`, and three project skills: `/plan-feature` (plan before
-     coding, saved as a spec), `/verify` (run every check) and `/metrics` (commit rhythm, size,
-     test coverage of changes and Claude co-authoring from git, plus blocks and red verify runs from a local hook log). Hooks work on Windows too.
-     Two more hooks are opt-in (`hooks=stop-verify,guard-harness`): run `/verify` when Claude ends a
+     file is formatted when the project has a formatter), a `verifier` subagent that checks the work with a fresh context, a
+     `REVIEW.md` review policy, `specs/`, and two project skills: `/plan-feature` (plan before
+     coding, saved as a spec) and `/check` (run every check). Hooks work on Windows too.
+     Two more hooks are opt-in (`hooks=stop-verify,guard-harness`): run `/check` when Claude ends a
      turn that changed files, and block Claude from editing its own settings, hooks, agents and
      verify checks. The harness guard covers the Edit and Write tools only: a speed bump, not a
      security boundary, until a later Bash guard.
@@ -189,7 +188,7 @@ repeatable way to work with Claude Code:
 2. `/plan-feature`: Claude plans before coding and saves the plan as a spec in `specs/`.
 3. Implement, copying the `tasks` slice. Guardrail hooks block edits to `.env` files and
    lockfiles and format each edited file.
-4. `/verify`: runs every check from `CLAUDE.md`; the `verifier` subagent re-checks with a fresh
+4. `/check`: runs every check from `CLAUDE.md`; the `verifier` subagent re-checks with a fresh
    context and reports differences from the spec. With `roles=review`, the `reviewer` subagent then
    reviews the diff against the spec and logs each round in it.
 5. Open a PR; `REVIEW.md` and the PR template say what a reviewer should look for.
@@ -227,7 +226,7 @@ outside the folder; decline it and the hub is not loaded. Details: [`skills/scaf
 | `claude plugin validate --strict` | manifests and skill are valid | every push and PR |
 | Blueprint matrix (20 combinations) | every stack × architecture × database builds, passes lint, type check, tests and a health smoke test, including the harness | PRs that touch blueprints, and nightly |
 | Harness and retrofit unit tests | 24 harness variants render cleanly; retrofit never overwrites; settings merge; lock file validates (Python 3.9 and 3.13) | every push and PR |
-| Windows check | generated hooks and git metrics run on `windows-latest` (unit tests plus a harness check) | every push and PR |
+| Windows check | generated hooks run on `windows-latest` (unit tests plus a harness check) | every push and PR |
 | Real-Claude end-to-end | the actual `/scaffold` skill, run headless with `claude -p`, produces a project whose checks pass when re-run independently, and a retrofit leaves the user's files untouched | weekly and on demand; skipped until the repository has an `ANTHROPIC_API_KEY` secret |
 
 ## How it works

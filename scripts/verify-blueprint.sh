@@ -51,7 +51,7 @@ substitute() { # substitute placeholders in text files
 step() { echo; echo "=== $1: $2"; local t0=$SECONDS; bash -c "$2" </dev/null; echo "--- $1 passed in $((SECONDS - t0))s"; }
 
 # Render the AI harness exactly as /scaffold does, check its structure, then run the verify
-# commands it lists, so CLAUDE.md, /verify and settings.json are tested together with the code.
+# commands it lists, so CLAUDE.md, /check and settings.json are tested together with the code.
 harness_and_verify() {
   if [ "${APP_ONLY:-0}" = 1 ]; then verify_steps "$BP/harness.json"; return; fi
   local team_flag=""; [ "${TEAM:-1}" = 1 ] && team_flag="--team"

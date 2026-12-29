@@ -36,7 +36,7 @@ impeccable (or only those named in --skills, a comma list) as project-scope plug
 user's global settings.
 
 Opt-in hooks (standard and full only): --hooks stop-verify,guard-harness copies the scripts from
-../harness/hooks/ and registers them. stop-verify runs the /verify checks when Claude ends a turn that
+../harness/hooks/ and registers them. stop-verify runs the /check commands when Claude ends a turn that
 changed files (and writes .claude/verify-on-stop.on, its on-switch, meant to be committed);
 guard-harness blocks edits to .claude/settings*.json, hooks, agents, hook state and the verify gate
 until a person creates .claude/harness-edit.on (git-ignored through .claude/.gitignore).
@@ -315,7 +315,7 @@ def build_values(data: dict, arch_id: str, db: str, name: str, today: str) -> di
         dev_line = ""
     verify_list = numbered_commands(data["verify"]) or (
         "_No checks are configured yet. Add lint and test commands to the project, then list them here,"
-        " in `.claude/skills/verify/SKILL.md` and in `.claude/settings.json`._"
+        " in `.claude/skills/check/SKILL.md` and in `.claude/settings.json`._"
     )
     units = arch["units"]  # "modules" or "layers"
     unit = units[:-1]
@@ -386,13 +386,11 @@ def render(text: str, values: dict[str, str], tags: set[str], source: Path) -> s
     return re.sub(r"\n{3,}", "\n\n", text).rstrip("\n") + "\n"
 
 
-LOG_HOOK = ".claude/hooks/log_event.py"
+FORMAT_HOOK = ".claude/hooks/format_on_edit.py"
 HOOKS = [
     ("PreToolUse", "Edit|Write|MultiEdit", ".claude/hooks/protect_paths.py"),
-    ("PostToolUse", "Edit|Write|MultiEdit", ".claude/hooks/format_on_edit.py"),
-    *((event, "", LOG_HOOK) for event in ("PostToolUse", "SubagentStop", "StopFailure", "SessionEnd")),
+    ("PostToolUse", "Edit|Write|MultiEdit", FORMAT_HOOK),  # only with a "formatFile"
 ]
-
 
 TEAM_HOOKS = [("PreToolUse", "Bash", ".claude/hooks/block_deploy.py")]
 ROLE_HOOKS = {"review": ("PreToolUse", "Bash", REVIEW_GUARD)}
@@ -410,8 +408,9 @@ HOOK_TIMEOUTS = {
     ".claude/hooks/guard_harness.py": 30,
     REVIEW_GUARD: 30,
     ".claude/hooks/stop_verify.py": 300,
-    LOG_HOOK: 30,
 }
+# Safety hooks: a crash or a timeout blocks the call instead of letting it through (Stop hooks ignore this field).
+BLOCK_ON_FAILURE = (".claude/hooks/protect_paths.py", ".claude/hooks/block_deploy.py", ".claude/hooks/guard_harness.py", REVIEW_GUARD)
 
 
 def parse_hooks(value: str) -> list[str]:
@@ -423,7 +422,7 @@ def parse_hooks(value: str) -> list[str]:
     return list(dict.fromkeys(names))
 
 
-# What a hook does when no Python runs. Default: skip with a warning (exit 1 is not a block).
+# What a safety hook does when no Python runs. Default: skip with a warning, so a teammate without Python can still work.
 NO_PYTHON = {
     # The reviewer guard fails closed for the reviewer only: plain sh finds its agent_type in the input,
     # so the main session keeps working on a machine without Python.
@@ -432,15 +431,21 @@ NO_PYTHON = {
 }
 
 
-def hook_command(script: str) -> str:
+SKIPPED = 'echo "slash-scaffold hook skipped: Python 3 not found" >&2; exit 1'  # not a block, except with onFailure
+
+
+def hook_command(script: str, fallback: str = "") -> str:
     """Run a hook script with whichever Python launcher works.
 
     Claude Code runs hook commands through a POSIX shell on every OS (Git Bash on Windows), where
     `python3` is often missing or a Microsoft Store stub. Try python3, python, then py, using the
-    first one that really runs. When none does, the hook is skipped with a warning (exit 1 is not
-    a block) instead of breaking the session, unless NO_PYTHON says otherwise for that script.
+    first one that really runs. When none does, the hook is skipped with a warning instead of
+    breaking the session, unless NO_PYTHON says otherwise for that script.
     """
-    fallback = NO_PYTHON.get(script, 'echo "slash-scaffold hook skipped: Python 3 not found" >&2; exit 1')
+    if not fallback and script in BLOCK_ON_FAILURE:  # exit 1 would block here, so warn with exit 0
+        warning = json.dumps({"systemMessage": f"Python 3 not found, so {script} did not run"})
+        fallback = NO_PYTHON.get(script, f"echo '{warning}'; exit 0")
+    fallback = fallback or SKIPPED
     return (
         'PY=$(for p in python3 python py; do "$p" -c "" >/dev/null 2>&1 && echo "$p" && break; done); '
         f'if [ -n "$PY" ]; then "$PY" "$CLAUDE_PROJECT_DIR/{script}"; '
@@ -499,25 +504,43 @@ def merge_plugins(settings: dict, plugins: list[str] | None = None) -> None:
         enabled.setdefault(plugin, True)
 
 
+def hook_entry(script: str) -> dict:
+    hook = {"type": "command", "command": hook_command(script)}
+    if script in HOOK_TIMEOUTS:
+        hook["timeout"] = HOOK_TIMEOUTS[script]
+    if script in BLOCK_ON_FAILURE:
+        hook["onFailure"] = "block"
+    return hook
+
+
+def refresh_hooks(events: dict) -> None:
+    """Bring the hooks an earlier version registered up to date. Only commands we wrote are recognised."""
+    known = {}
+    for _, _, script in [*HOOKS, *TEAM_HOOKS, *OPTIONAL_HOOKS.values(), *ROLE_HOOKS.values()]:
+        entry = hook_entry(script)
+        # 0.2.0 wrote a plain python3 command; 0.3.0 to 0.7.0 ended every command with SKIPPED.
+        for command in (f'python3 "$CLAUDE_PROJECT_DIR/{script}"', hook_command(script, SKIPPED), entry["command"]):
+            known[command] = entry
+    for hook in (h for groups in events.values() for g in groups for h in g.get("hooks", [])):
+        if hook.get("command") in known:
+            entry = known[hook["command"]]
+            hook["command"] = entry["command"]
+            for key, value in entry.items():
+                hook.setdefault(key, value)
+
+
 def merge_hooks(settings: dict, team: bool = False, extra: list[str] | None = None,
-                roles: list[str] | None = None) -> None:
+                roles: list[str] | None = None, formatter: bool = True) -> None:
     """Add our hooks; a hook command that is already registered is not added twice."""
     events = settings.setdefault("hooks", {})
-    chosen = HOOKS + (TEAM_HOOKS if team else []) + [OPTIONAL_HOOKS[n] for n in extra or []]
+    refresh_hooks(events)
+    chosen = [h for h in HOOKS if formatter or h[2] != FORMAT_HOOK]
+    chosen += (TEAM_HOOKS if team else []) + [OPTIONAL_HOOKS[n] for n in extra or []]
     for event, matcher, script in chosen + [ROLE_HOOKS[r] for r in roles or [] if r in ROLE_HOOKS]:
-        command = hook_command(script)
+        hook = hook_entry(script)
         groups = events.setdefault(event, [])
-        registered = [h for g in groups for h in g.get("hooks", []) if h.get("command") == command]
-        if registered:
-            if script in HOOK_TIMEOUTS:  # projects made before safety hooks had a timeout
-                for hook in registered:
-                    hook.setdefault("timeout", HOOK_TIMEOUTS[script])
+        if any(h.get("command") == hook["command"] for g in groups for h in g.get("hooks", [])):
             continue
-        hook = {"type": "command", "command": command}
-        if script in HOOK_TIMEOUTS:
-            hook["timeout"] = HOOK_TIMEOUTS[script]
-        if script == LOG_HOOK and event == "PostToolUse":
-            hook["async"] = True  # runs after every tool call: never make Claude wait for it
         groups.append({"matcher": matcher, "hooks": [hook]} if matcher else {"hooks": [hook]})
 
 
@@ -556,7 +579,7 @@ def settings_json(data: dict, existing: Path | None = None, team: bool = False,
             # On Windows Claude can also run a command through the PowerShell tool.
             ask = [r for rule in data["ask"] for r in (rule, re.sub(r"^Bash\(", "PowerShell(", rule))]
             permissions["ask"] = merge_rules(permissions.get("ask", []), ask)
-        merge_hooks(settings, team, hooks, roles)
+        merge_hooks(settings, team, hooks, roles, bool(data.get("formatFile")))
     if plugins:
         merge_plugins(settings, plugins)
     if settings == before:
@@ -650,7 +673,7 @@ def main(argv: list[str] | None = None) -> int:
     review = ["review"] if args.roles == "review" else []
     tags = set(LEVELS[1 : level_index + 1]) | ({"team"} if args.team else set()) | ({"noslice"} if args.no_slice else {"slice"})
     tags |= {name.replace("-", "") for name in hooks}  # stopverify, guardharness
-    tags |= set(review)
+    tags |= set(review) | ({"formatter"} if data.get("formatFile") else set())
     parts = list(LEVELS[: level_index + 1]) + (["team"] if args.team else []) + review
     values = build_values(data, args.arch, args.db, args.name, args.today)
     claude_md = "CLAUDE.md" if args.arch != "existing" else args.claude_md or generated_claude_md(args.out)
@@ -673,6 +696,8 @@ def main(argv: list[str] | None = None) -> int:
                 rel = values["INSTRUCTIONS_FILE"]
             if part == "team" and level_index == 0 and rel.startswith(".claude/"):
                 continue  # hooks and skills need the standard harness (settings.json registers them)
+            if rel == FORMAT_HOOK and not data.get("formatFile"):
+                continue
             text = src.read_text(encoding="utf-8")
             # Python hooks are copied verbatim: render() would collapse the blank lines ruff format expects.
             put(rel, text if src.suffix == ".py" else render(text, values, tags, src))
@@ -684,7 +709,7 @@ def main(argv: list[str] | None = None) -> int:
     if "guard-harness" in hooks:  # the unlock switch must never reach a commit (stop-verify's is committed)
         put(".claude/.gitignore", "harness-edit.on\n")
     if "stop-verify" in hooks:
-        put(VERIFY_ON_STOP_FLAG, "Delete this file to stop running the /verify checks when Claude "
+        put(VERIFY_ON_STOP_FLAG, "Delete this file to stop running the /check commands when Claude "
             "ends a turn (.claude/hooks/stop_verify.py).\n")
     if apps and args.ci:
         put(".github/workflows/ci.yml", compose_ci(apps))

@@ -5,6 +5,7 @@ Run: python3 -m unittest discover -s tests -v
 
 import hashlib
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -124,10 +125,10 @@ class UpgradeTests(unittest.TestCase):
         self.assertEqual((again["created"], again["proposed"]), ([], []))
 
     def test_changed_generated_scripts_become_proposals(self) -> None:
-        metrics = self.project / ".claude/scripts/git_metrics.py"
-        metrics.write_text("# old version\n", encoding="utf-8")
+        format_hook = self.project / ".claude/hooks/format_on_edit.py"
+        format_hook.parent.mkdir(parents=True, exist_ok=True)
+        format_hook.write_text("# old version\n", encoding="utf-8")
         opt_in = self.project / ".claude/hooks/stop_verify.py"
-        opt_in.parent.mkdir(parents=True, exist_ok=True)
         shipped = (ROOT / "skills/scaffold/harness/hooks/stop_verify.py").read_text(encoding="utf-8")
         old = "".join(shipped.splitlines(keepends=True)[:2]) + "# old version\n"
         opt_in.write_text(old, encoding="utf-8")
@@ -136,7 +137,7 @@ class UpgradeTests(unittest.TestCase):
         (self.project / "CLAUDE.md").write_bytes(b"caf\xe9\n")  # not UTF-8, and ours: kept unread
         result = upgrade(self.project)
         self.assertFalse(own.with_name(own.name + ".scaffold-proposed").exists())
-        for path, text in ((metrics, "# old version\n"), (opt_in, old)):
+        for path, text in ((format_hook, "# old version\n"), (opt_in, old)):
             self.assertEqual(path.read_text(encoding="utf-8"), text)
             self.assertTrue(path.with_name(path.name + ".scaffold-proposed").is_file())
         self.assertIn(".claude/hooks/stop_verify.py.scaffold-proposed", result["proposed"])
@@ -146,6 +147,30 @@ class UpgradeTests(unittest.TestCase):
         self.assertEqual(upgrade(self.project, "--dry-run")["warnings"], [])
         (self.project / "AGENTS.md").write_text("team rules\n", encoding="utf-8")
         self.assertIn("does not read AGENTS.md", " ".join(upgrade(self.project, "--dry-run")["warnings"]))
+
+    def test_check_is_added_and_the_old_verify_skill_stays(self) -> None:
+        old, new = (self.project / f".claude/skills/{name}/SKILL.md" for name in ("verify", "check"))
+        old.parent.mkdir(parents=True)
+        new.replace(old)
+        (self.project / "CLAUDE.md").write_text("Run them with `/verify`.\n", encoding="utf-8")
+        hook = self.project / ".claude/hooks/stop_verify.py"  # starts as 0.7.0 shipped it
+        hook.parent.mkdir(parents=True, exist_ok=True)
+        hook.write_text('#!/usr/bin/env python3\n"""Stop hook (opt-in): run the /verify checks before Claude ends a turn that '
+                        'changed files.\n"""\nSKILL = ".claude/skills/verify/SKILL.md"\n', encoding="utf-8")
+        lock_file = self.project / "scaffold.lock.json"
+        lock = json.loads(lock_file.read_text(encoding="utf-8"))
+        lock["files"]["created"] = [rel.replace("skills/check/", "skills/verify/") for rel in lock["files"]["created"]]
+        lock["files"]["created"].append(".claude/hooks/stop_verify.py")
+        lock_file.write_text(json.dumps(lock), encoding="utf-8")
+        before = old.read_bytes()
+        result = upgrade(self.project)
+        self.assertIn(".claude/skills/check/SKILL.md", result["created"])
+        self.assertEqual(old.read_bytes(), before)
+        self.assertIn("You can delete .claude/skills/verify/", result["warnings"][0])
+        self.assertIn("`/check` in: CLAUDE.md. Accept the proposed hooks first", result["warnings"][0])
+        self.assertIn(".claude/hooks/stop_verify.py.scaffold-proposed", result["proposed"])
+        shutil.rmtree(old.parent)
+        self.assertEqual(upgrade(self.project)["warnings"], [])
 
     def test_dry_run_changes_nothing(self) -> None:
         before = snapshot(self.project)
