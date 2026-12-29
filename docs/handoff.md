@@ -45,6 +45,8 @@ Known limits found with the fixtures:
 - The Jira recipe (`harness/tools/jira/`) was never tried against a real Jira site. Its tool names come from Atlassian's
   docs of 2026-12-29 (`tests/fixtures/atlassian-tools.json`); check them again when the recipe changes.
 - The 0.8.0 `SKILL.md` was reviewed and its commands are tested, but it was never run end to end with a real Claude session.
+- `harness=minimal` with `team=team`: `docs/team.md` and `lessons/README.md` mention `/postmortem` and `block_deploy.py`,
+  which only the standard and full harness have.
 - `/scaffold --yes` in an already scaffolded project has no clear default (upgrade, continue or stop).
 - `docs/architecture.md` and `lessons/README.md` contain the date of the run, so a run on a later day
   still proposes them.

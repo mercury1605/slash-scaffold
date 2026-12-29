@@ -18,6 +18,7 @@
 | 13. v0.7.0 | Experimental context hub for services in separate repositories (`/scaffold hub`, #38); opt-in hooks `stop_verify.py` and `guard_harness.py` with hook config lint (#44); opt-in read-only `reviewer` subagent (`roles=review`, #41) | done |
 | 14. v0.8.0 | New direction (#69): `/scaffold` sets up existing repositories and no longer creates projects. Dry run and one question wave (#72), `.claude/rules/slash-scaffold.md`, permissions and `/check` (#73), Jira and GitHub recipes (#74), blueprints and monorepo layout removed (#75) | done |
 
-Phases 2, 8, 11 and 12 were removed again in v0.8.0; their code is in tag `v0.7.0`.
+Phases 2, 8, 11 and 12 were removed again in v0.8.0; their code is in tag `v0.7.0`. So was `/metrics` (phase 7), and the
+plugins of phase 9 are now enabled only on request.
 
 Next: doctor, remove and a docs watch (#76), then an opt-in agents pack (#77).

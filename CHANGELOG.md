@@ -5,7 +5,11 @@
 - **Removed:** `/scaffold` no longer creates projects (#75). The blueprints, the monorepo layout, the sample `tasks` slice,
   the first commit and the arguments `stack`, `arch`, `db`, `pm`, `layout`, `quality`, `depth` and `extras` are gone. In an
   empty folder it now says how to create a project with the framework's own tool, then to run it again. Projects made by
-  earlier versions keep working and can still be upgraded; the old code is in tag `v0.7.0`.
+  earlier versions keep working and can still be upgraded; the old code is in tag `v0.7.0`. For the team kit use
+  `team=team` instead of `extras=team-kit`; `git=` now only applies to `/scaffold hub`.
+- **Changed:** Python 3.9 or later is required. Without it `/scaffold` stops instead of rendering the templates by hand (#75).
+- **Changed:** `inspect_project.py` reports the mode `empty` instead of `greenfield` and no `blueprint` any more, and
+  `scaffold.lock.json` has no `blueprint` object (#75).
 - Dry run first (#72): in an existing project `/scaffold` prints the plan (files to create, files to propose, files
   left alone, the changes to `.claude/settings.json`) and writes only after confirmation or with `--yes`.
   `render_harness.py` has a `--dry-run` option.
@@ -62,8 +66,7 @@
 - Fix: the new service page is written by `hub.py register` (`--purpose`, `--talks-to`, `--commands`),
   after Verify. Editing it needed a permission for a file outside the service folder, so a headless or
   unattended run left the placeholders.
-- Interview: the context hub is now suggested when the two parts need separate repositories, and in the
-  pre-flight when the repository sits next to a hub or (retrofit) looks like one of several.
+- The pre-flight suggests the context hub when the repository sits next to a hub or looks like one of several.
 
 ## 0.7.0 - 2026-12-18
 

@@ -1,6 +1,6 @@
 # Security policy
 
-slash-scaffold is a Claude Code plugin. It runs your framework's CLI and generates files and
+slash-scaffold is a Claude Code plugin. It runs your project's own checks and generates files and
 hooks (for example `protect_paths.py` and `block_deploy.py`) that run on your machine.
 
 ## Reporting a vulnerability

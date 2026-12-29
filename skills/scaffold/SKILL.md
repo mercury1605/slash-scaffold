@@ -205,8 +205,8 @@ What each option adds:
   read-only git) and a "Review log" section in `specs/_template.md`. Never set the agent teams flag.
 - **Team kit** (`--team`): `docs/team.md` (ownership table per module or layer, branches, PR flow, branch-protection steps,
   parallel work with `claude --worktree`), `.github/CODEOWNERS` (placeholders to replace with real GitHub logins),
-  `.github/pull_request_template.md` and issue templates. With the standard or full harness it also adds the
-  `block_deploy.py` hook (blocks deploy and migration commands), the `/postmortem` skill and a `lessons/` folder.
+  `.github/pull_request_template.md`, issue templates and a `lessons/` folder. With the standard or full harness it also adds
+  the `block_deploy.py` hook (blocks deploy and migration commands) and the `/postmortem` skill.
 - **Team tools** (`--tools jira,github`, standard and full): `github` adds permission rules for `gh`. `jira` adds the
   Atlassian MCP server to `.mcp.json`, `ask` rules for the tools that change something, and the `/ticket` skill. When
   `.mcp.json` exists, the merged version is a proposal, and `/ticket` works only after the user accepts it. When git ignores

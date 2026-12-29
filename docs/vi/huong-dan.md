@@ -8,7 +8,7 @@ Từ bản 0.8.0, `/scaffold` không tạo dự án mới nữa.
 
 ## 1. Cài đặt
 
-Cần Claude Code và Python 3.9 trở lên. Trong Claude Code:
+Cần Claude Code 2.1.295 trở lên và Python 3.9 trở lên. Không cần Docker hay tài khoản cloud. Trong Claude Code:
 
 ```
 /plugin marketplace add mercury1605/slash-scaffold
@@ -44,7 +44,7 @@ Phần tùy chọn, mặc định tắt:
 - **Team kit** (`team=team`): bảng phân công, `CODEOWNERS`, mẫu PR và issue. Với mức Standard hoặc Full có thêm hook chặn lệnh deploy/migration và `/postmortem`.
 - **Công cụ của team** (`tools=jira,github`, mức Standard hoặc Full): Claude đọc issue, pull request qua `gh` và đọc ticket Jira bằng `/ticket PROJ-123` để viết nháp spec. Các lệnh và tool thay đổi dữ liệu đã biết đều hỏi trước. Phần Jira chưa được thử với Jira thật.
 - **Reviewer** (`roles=review`, mức Standard hoặc Full): subagent `reviewer` chỉ đọc, review diff so với spec và trả về `pass` hoặc `needs-changes`, tối đa 2 vòng.
-- **Hook thêm** (`hooks=stop-verify,guard-harness`, mức Standard hoặc Full): chạy `/check` khi Claude kết thúc một lượt có sửa file, và chặn Claude sửa settings, hook, agent và lệnh kiểm tra của chính nó (chỉ chặn công cụ Edit/Write, chưa chặn lệnh Bash: đây là lớp cản, chưa phải ranh giới an toàn). Cần Claude Code 2.1.295 trở lên.
+- **Hook thêm** (`hooks=stop-verify,guard-harness`, mức Standard hoặc Full): chạy `/check` khi Claude kết thúc một lượt có sửa file, và chặn Claude sửa settings, hook, agent và lệnh kiểm tra của chính nó (chỉ chặn công cụ Edit/Write, chưa chặn lệnh Bash: đây là lớp cản, chưa phải ranh giới an toàn).
 
 ## 3. File của bạn được giữ nguyên
 
@@ -52,7 +52,7 @@ Plugin **không bao giờ ghi đè, di chuyển hay xóa file của bạn**. N�
 
 Lệnh, điều kiện "xong" và các lỗi hay gặp nằm trong `.claude/rules/slash-scaffold.md`. Claude Code đọc file này cùng với `CLAUDE.md` hoặc `AGENTS.md` của bạn, nên hai file đó được giữ nguyên.
 
-Quyền trong `.claude/settings.json`: cho chạy sẵn các lệnh kiểm tra của dự án, hỏi trước khi `git push`, chặn đọc file `.env` (trừ `.env.example`). Hook chặn sửa thư mục `vendor` hoặc code sinh tự động đã commit. `.worktreeinclude` giúp worktree mới của Claude Code có sẵn các file `.env` bị gitignore.
+Với mức Standard hoặc Full, quyền trong `.claude/settings.json`: cho chạy sẵn các lệnh kiểm tra của dự án, hỏi trước khi `git push`, chặn đọc file `.env` (trừ `.env.example`). Hook chặn sửa thư mục `vendor` hoặc code sinh tự động đã commit. `.worktreeinclude` giúp worktree mới của Claude Code có sẵn các file `.env` bị gitignore.
 
 Dự án tạo hoặc thiết lập bằng bản cũ có thể nâng cấp bằng `/slash-scaffold:scaffold upgrade`.
 
@@ -62,9 +62,9 @@ Nhiều service ở **nhiều repo riêng** (thử nghiệm): chạy `/slash-sca
 
 1. `/capture-intent` (mức Full): biến ý tưởng thô thành một file intent.
 2. `/plan-feature`: Claude lập kế hoạch trước khi code và lưu thành spec trong `specs/`.
-3. Cài đặt tính năng. Hook chặn sửa `.env`, lockfile và format file vừa sửa.
+3. Cài đặt tính năng. Hook chặn sửa `.env` và lockfile, và format file vừa sửa nếu dự án có kiểm tra format.
 4. `/check`: chạy mọi kiểm tra; subagent `verifier` kiểm tra lại với ngữ cảnh mới.
-5. Mở pull request. `REVIEW.md` và mẫu PR cho người review biết cần xem gì.
+5. Mở pull request. `REVIEW.md` và mẫu PR (có khi dùng team kit) cho người review biết cần xem gì.
 
 ## 5. Làm việc theo nhóm 3 đến 5 người
 
