@@ -79,7 +79,8 @@ then run:
 Plugin skills are namespaced by the plugin name. If no other command is called `/scaffold`, the
 short form `/scaffold` works too.
 
-You will get at most three rounds of questions, each answered by clicking an option:
+In an existing repository you get one round of questions (known gotchas, files never to touch, steps that need
+approval). In an empty folder you get at most three, each answered by clicking an option:
 
 | Round | Asks about |
 | --- | --- |
@@ -87,12 +88,13 @@ You will get at most three rounds of questions, each answered by clicking an opt
 | 2. Data and quality | database, package manager, lint/test/CI level, boilerplate depth |
 | 3. AI harness | how much of the Claude Code workflow to generate, optional extras |
 
-Then it shows a pre-flight summary of every command and file, and waits for you to proceed.
+Then it shows a pre-flight summary of every command and file, and waits for you to proceed. For an existing
+repository that summary is a real dry run, including the changes to `.claude/settings.json`.
 
 ### Skip the questions
 
 Pass answers as `key=value` pairs, and `--yes` to skip the confirmation (useful in scripts and CI).
-`--yes` is only honoured when `stack` and `arch` are given; every other question then takes its
+In an empty folder, `--yes` is only honoured when `stack` and `arch` are given; every other question then takes its
 recommended default and nothing is asked:
 
 ```
@@ -108,10 +110,10 @@ All keys are listed in [`skills/scaffold/references/interview.md`](skills/scaffo
    `/scaffold upgrade`, retrofit for other missing pieces, or stops). It also checks
    which tools you have (Node, Python, uv, Docker, git) so it never recommends something you
    cannot run.
-2. **Interview.** Up to three clickable waves, skipping anything you already passed as arguments.
+2. **Interview.** Up to three clickable waves (one in retrofit), skipping anything you already passed as arguments.
 3. **Pre-flight.** Shows every choice, the exact CLI commands and the files it will create (and,
    in retrofit, the files that would become `*.scaffold-proposed`). Nothing is written until you
-   say Proceed.
+   confirm.
 4. **Generate.** Native CLI, architecture, production overlay (only what you chose), golden slice,
    harness, team kit and CI, copied from verified reference files rather than written from memory.
 5. **Verify.** Install, lint, type check, build and tests run in order. A failing step gets up to
@@ -126,7 +128,8 @@ All keys are listed in [`skills/scaffold/references/interview.md`](skills/scaffo
 In a folder that already has code, `/scaffold` inspects the project (read-only), detects your stack
 and the check commands you already have (`package.json` scripts, Ruff, mypy, pytest, `go test`, ...),
 and adds the AI harness and team kit around them. It **never overwrites, moves or deletes your
-files** and never adds an example slice, tests or CI unless you ask for it.
+files** and never adds an example slice, tests or CI. Default plugins are left out unless you pass
+`skills=default` or a list.
 
 - Your `CLAUDE.md`, `.claude/settings.json` and friends are kept. If one already exists, the new
   version is written next to it as `<file>.scaffold-proposed`; for settings, the proposal is your
@@ -136,7 +139,7 @@ files** and never adds an example slice, tests or CI unless you ask for it.
 - Your existing checks are run once before anything is written (a baseline), so a failure that was
   already there is never blamed on the scaffold.
 - If the project has no lint or test command yet, the generated `CLAUDE.md` says so instead of
-  inventing one, and the "Quality gates" scope can add them.
+  inventing one.
 
 ### Other stacks (fallback)
 

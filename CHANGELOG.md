@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Dry run first (#72): in an existing project `/scaffold` prints the plan (files to create, files to propose, files
+  left alone, the changes to `.claude/settings.json`) and writes only after confirmation or with `--yes`.
+  `render_harness.py` has a `--dry-run` option.
+- Shorter interview for existing projects (#72): one wave about gotchas, files never to touch and steps that need
+  approval. The "Quality gates" and "Example slice" scopes are gone, and plugins are added only with `skills=`.
+- `scaffold.lock.json` records a hash per created file (`files.hashes`, #72). `lockVersion` stays 1.
 - Existing `AGENTS.md` (#78): when a project has no `CLAUDE.md`, the generated one imports `@AGENTS.md`, because
   Claude Code stops reading `AGENTS.md` once a `CLAUDE.md` exists. The inspector warns when an existing
   `CLAUDE.md` or `CLAUDE.local.md` already hides it, and `/scaffold upgrade` does so for older projects.

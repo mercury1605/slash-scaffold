@@ -37,6 +37,13 @@ class OrchestratorSkillTests(unittest.TestCase):
             with self.subTest(path=rel):
                 self.assertTrue((SKILL_DIR / rel.rstrip("/")).exists(), f"SKILL.md mentions {rel} which does not exist")
 
+    def test_retrofit_command_offers_a_dry_run_and_names_the_plugins(self) -> None:
+        # Without --skills the renderer enables every default plugin, which an existing project must not get unasked.
+        commands = re.findall(r"render_harness\.py\" --harness-file.*?```", SKILL_MD.read_text(encoding="utf-8"), re.S)
+        self.assertEqual(len(commands), 1)
+        for option in ("--skills <none|", "--dry-run", "--no-slice"):
+            self.assertIn(option, commands[0])
+
     def test_every_reference_and_script_is_used_by_the_skill(self) -> None:
         text = SKILL_MD.read_text(encoding="utf-8")
         for folder in ("references", "scripts"):

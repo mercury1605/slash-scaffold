@@ -58,7 +58,7 @@ It prints JSON: `mode`, `stack` (with the matching `blueprint` id when there is 
 `package.json` scripts, the Python tool config, the Makefile or GitHub Actions, never invented),
 `signals` (generated and vendored folders, `.env*` file names, migrations, CI commands, Makefile targets, formatters), an
 `architecture` guess with evidence, existing `harnessFiles`, `agentsImports`, `warnings` and `tools` versions. Treat the architecture
-guess as a hypothesis to confirm with the user, not a fact.
+guess as a hypothesis, not a fact: say in the pre-flight that it was inferred.
 
 1. **Directory state.** List the working directory (including hidden files). Classify:
    - `greenfield`: empty, or only contains `.git/`, `README*`, `LICENSE*`, `.gitignore`, `.DS_Store`.
@@ -81,7 +81,8 @@ guess as a hypothesis to confirm with the user, not a fact.
 6. **Parse `$ARGUMENTS`.** Free text is the project idea or name, except a leading `upgrade` or `hub`
    word (not `hub=`), which selects Upgrade mode or Hub mode below. `key=value` pairs pre-answer
    questions (keys are listed in [references/interview.md](references/interview.md)). `--yes`
-   skips the pre-flight confirmation, and is only honoured when every required choice is known.
+   skips the pre-flight confirmation, and is only honoured when every required choice is known (in
+   retrofit mode nothing is required).
 
 Do not print the raw inspection output. Summarise it in one or two lines at the start of Wave 1,
 for example: "Empty folder, Node 22 and Python 3.12 found, Docker not found."
@@ -129,8 +130,9 @@ skips the interview and Steps 1 to 7, and uses `scripts/hub.py`. A normal run wi
 
 Read [references/interview.md](references/interview.md) and run its waves:
 
-- **Wave 1, Foundation:** stack, architecture, project name, solo or team. (Retrofit: confirm the
-  detected stack and choose the scope of what to add.)
+- **Retrofit: one wave only** (gotchas, files never to touch, steps that need approval), then Step 4. The
+  three waves below are for greenfield.
+- **Wave 1, Foundation:** stack, architecture, project name, solo or team.
 - **Wave 2, Data and quality:** database, package manager, quality and CI level, boilerplate depth,
   and, for `fastapi` or `nestjs-api`, how many separately running parts there are and the layout
   (one app, API and React web in one repository, or a context hub for separate repositories).
@@ -143,13 +145,39 @@ If the chosen stack has no blueprint in `blueprints/`, or the blueprint's `statu
 
 ## Step 4: Pre-flight confirmation
 
-Before running any command that writes files, show:
+**Retrofit:** the plan comes from a dry run, not from memory. With the commands of Step 5, "Retrofit":
+
+- Run the inspector with `--emit-harness` **once**. It overwrites `harness.json`, so never run it again after
+  the next step.
+- Put the wave's answers in `harness.json`, as [references/interview.md](references/interview.md) describes.
+- Run the renderer with `--dry-run`. If it stops with an error, nothing was written: tell the user and fix that first.
+
+Then show:
+
+1. What was detected (stack, package manager, check commands, the inferred architecture) and the settings in
+   use: harness level, team, skills, hooks, roles.
+2. `created`: files to create. `proposed`: files that already exist, so the new version goes next to them as
+   `*.scaffold-proposed`. `unchanged`: files skipped because they already have this content.
+3. `settingsDiff` as a `diff` block: what the proposal adds to the user's `.claude/settings.json`.
+4. The interview answers as the dry run printed them (`gotchas`, `protectedPaths`). If one is missing, it is
+   not in `harness.json`: add it and run the dry run again. When `.claude/settings.json` or
+   `.claude/hooks/config.json` is in `proposed`, say that the hooks and protected paths work only after the
+   user accepts those proposals.
+5. Every entry of the inspector's `warnings`, and the hub hint line when
+   [references/interview.md](references/interview.md) says so.
+
+With `--yes`, show the plan and continue. Otherwise ask "Apply this plan?" with "Apply (Recommended)",
+"Change something", "Cancel". For a change, edit `harness.json` or the renderer options, then repeat the dry run
+and show the new plan. After "Apply", first run the project's checks as the baseline
+([references/retrofit.md](references/retrofit.md)), then the same renderer command without `--dry-run`. Until then
+nothing in the project may be written.
+
+**Greenfield:** before running any command that writes files, show:
 
 1. A short table of every choice (stack, architecture, database, package manager, quality/CI,
    boilerplate depth, harness level, extras, skills, hooks, roles, mode) and the blueprint file that will be used.
 2. The exact native CLI command(s) that will run.
-3. The top-level files and folders that will be created. In retrofit mode, list separately the
-   files that will be written as `*.scaffold-proposed` because they already exist.
+3. The top-level files and folders that will be created.
 4. Anything experimental, and anything the user must install first. Add the hub hint line when
    [references/interview.md](references/interview.md) says so.
 
@@ -163,7 +191,8 @@ Load the single blueprint for the chosen stack, then work through it in this ord
 blueprint has a reference folder (`${CLAUDE_SKILL_DIR}/blueprints/<id>/`), copy its files as the
 blueprint describes and replace the placeholders; do not rewrite them from memory, because they
 are the verified version. Use the task
-list to show progress if it is available.
+list to show progress if it is available. In retrofit mode do only the "Retrofit" part of item 5; `--team` there
+covers item 6.
 
 1. **Native init** (greenfield only): blueprint section 2. Never run a native init in retrofit mode.
 2. **Architecture overlay**: blueprint section 3 for the chosen architecture.
@@ -188,7 +217,7 @@ list to show progress if it is available.
    from `harness.json`, and build `.claude/settings.json` from its `verify`, `allow`, `deny` and
    `secretFiles`. What each level adds:
    - `minimal`: `CLAUDE.md` (commands, definition of done, architecture rules, conventions, gotchas).
-   - **Skills** (every level, unless `skills=none`; the user picks groups in Wave 3, default is all):
+   - **Skills** (every level, unless `skills=none`; the user picks groups in Wave 3, default is all; in retrofit the default is `none`):
      `.claude/settings.json` also enables up to six plugins at project scope: `code-review`, `commit-commands` (`/commit`), `context7`,
      `skill-creator` (all from the official marketplace), `ui-ux-pro-max` and `impeccable`
      (`extraKnownMarketplaces` points at their GitHub repos). Only this project's committed
@@ -229,13 +258,14 @@ list to show progress if it is available.
    python3 "${CLAUDE_SKILL_DIR}/scripts/inspect_project.py" . --emit-harness "$TMPDIR/harness.json"
    python3 "${CLAUDE_SKILL_DIR}/scripts/render_harness.py" --harness-file "$TMPDIR/harness.json" \
      --arch existing --db existing --level <level> [--team] [--hooks <list>] [--roles review] --no-slice \
-     --name <name> --out .
+     --skills <none|chosen list> --name <name> --out . [--dry-run]
    ```
 
+   Run the first command once, in Step 4: running it again throws away what you added to `harness.json`.
    The emitted `harness.json` uses the project's real check commands. Review it before rendering,
    and edit it when the project needs something the inspector could not know (for example a
-   `make check` target). If the inspector found no checks, the harness says so honestly; offer the
-   "Quality gates" scope instead of inventing commands. Existing `CLAUDE.md`,
+   `make check` target). If the inspector found no checks, the harness says so honestly; suggest adding
+   some instead of inventing commands. Existing `CLAUDE.md`,
    `.claude/settings.json` and the like become `*.scaffold-proposed`; the settings proposal is the
    user's file with the new permission rules merged in. When the project has an
    `AGENTS.md` and no `CLAUDE.md`, the generated `CLAUDE.md` imports it with `@AGENTS.md`, because Claude
@@ -301,9 +331,9 @@ For each command:
    type-ignore comments, loosening compiler or linter strictness, or editing files that existed
    before this run.
 
-In retrofit mode, first run the project's existing checks once as a **baseline**. If something
-already failed before you touched the repo, record it and do not try to fix the user's code. Your
-job is only to make sure you did not add new failures.
+In retrofit mode, compare with the **baseline** you ran before generating (Step 4). If something already
+failed there, record it and do not try to fix the user's code. Your job is only to make sure you did not
+add new failures.
 
 The scaffold is **done** only when every Verify command passes. If any still fails after
 3 attempts, stop, record it in the lock file as failed, and report it honestly with the last
@@ -317,7 +347,8 @@ so the format and validation are always right: pipe a JSON object with your choi
 commands, verify results and file lists into
 `python3 "${CLAUDE_SKILL_DIR}/scripts/write_lock.py" --out .` (the object's shape is in the
 script's docstring). It adds the generator, version and time, rejects inconsistent data, and never
-overwrites an existing lock file. Record every choice, the blueprint id and
+overwrites an existing lock file. It also records a hash of every created file, so write the lock last.
+Record every choice, the blueprint id and
 version, the toolchain versions found in Step 0, the verify commands and their results, and the
 lists of created and proposed files (without an earlier lock file, also list the renderer's `unchanged`
 files as created: an interrupted run wrote them). Write it even if Verify failed, so the run can be resumed.
@@ -349,7 +380,7 @@ Keep it short and concrete:
 3. What was created, grouped by purpose (app, slice, harness, team kit). In retrofit mode, list
    every `*.scaffold-proposed` file and how to review it (for example
    `diff CLAUDE.md CLAUDE.md.scaffold-proposed`).
-4. Default skills: say they are enabled for this project only, and that on first launch Claude
+4. Skills, when any were enabled: say they are enabled for this project only, and that on first launch Claude
    Code will ask to install them (accept once, or run the `claude plugin install ... --scope project`
    lines from the report). Say that `skills=none` skips them.
 5. Standard or full harness: say that hook events are logged locally to `.claude/logs/hooks.jsonl` (no

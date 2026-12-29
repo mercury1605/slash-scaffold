@@ -34,15 +34,15 @@ the PR that makes it stale.
 
 ## Plan, in recommended order
 
-The redesign, in the order set by #69 (#71, the fixture repositories, is done):
+The redesign, in the order set by #69 (done: #71 fixture repositories, #72 inspector signals and dry run):
 
-1. #72, in three PRs: the inspector signals (first, done), #78 (a repository with only `AGENTS.md`, done), then
-   dry-run by default, file hashes in the lock and a single interview wave for existing projects.
-2. #73: core pack (rules file, permissions, `.worktreeinclude`, `/check`).
-3. #74: Jira and GitHub recipes.
-4. #75: delete the blueprints, only after the fixtures are green on `main`.
-5. #76: doctor, remove, docs watch (replaces #61).
-6. #77: opt-in agents pack (replaces the role list of #42, narrows #66).
+1. #73: core pack (rules file, permissions, `.worktreeinclude`, `/check`). Also turn the "Ask first" interview
+   answers into `ask` permissions (today they are a line in `CLAUDE.md`), use `signals` for the deny rules, and
+   add the pointer from `CLAUDE.md` to the rules file (the open part of #78).
+2. #74: Jira and GitHub recipes.
+3. #75: delete the blueprints, only after the fixtures are green on `main`.
+4. #76: doctor, remove, docs watch (replaces #61).
+5. #77: opt-in agents pack (replaces the role list of #42, narrows #66).
 
 Around it: #53 and #59 are re-scoped to the new direction, #54 comes after #73, #55 after #75. #34 (its
 draft PR #36 is closed) and #48 are deferred. The authentication add-on and a fifth blueprint fall away with

@@ -17,7 +17,7 @@ run.json (stdin) holds what /scaffold learned during the run; every key is optio
               "baseline": null},
    "files": {"created": [...], "proposed": [...]}}
 
-The script adds lockVersion, generator, claudeCode.minVersion, generatedAt, fills missing optional keys with null/empty,
+The script adds lockVersion, generator, claudeCode.minVersion, generatedAt and files.hashes, fills missing optional keys with null/empty,
 validates the shape, and never overwrites an existing lock file (it writes
 scaffold.lock.json.scaffold-proposed instead). Standard library only.
 """
@@ -25,7 +25,9 @@ scaffold.lock.json.scaffold-proposed instead). Standard library only.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -44,7 +46,17 @@ def plugin_version() -> str:
         return "unknown"
 
 
-def build(run: dict, now: str) -> dict:
+def file_hashes(root: Path, rels: list[str]) -> dict[str, str]:
+    """SHA-256 of each created file with LF endings, so a CRLF checkout on Windows gives the same value."""
+    root, hashes = root.resolve(), {}
+    for rel in rels:
+        with contextlib.suppress(OSError):  # an unreadable file has no hash; the lock is still written
+            if (root / rel).is_file() and (root / rel).resolve().is_relative_to(root):
+                hashes[rel] = hashlib.sha256((root / rel).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+    return hashes
+
+
+def build(run: dict, now: str, root: Path) -> dict:
     problems: list[str] = []
     choices = run.get("choices")
     if not isinstance(choices, dict):
@@ -62,8 +74,8 @@ def build(run: dict, now: str) -> dict:
         problems.append("verify.status is 'passed' but a result has a non-zero exitCode")
     files = run.get("files") or {}
     for key in ("created", "proposed"):
-        if not isinstance(files.get(key, []), list):
-            problems.append(f"files.{key} must be a list")
+        if not isinstance(files.get(key, []), list) or not all(isinstance(rel, str) for rel in files.get(key, [])):
+            problems.append(f"files.{key} must be a list of paths")
     if choices.get("roles") not in (None, "none", "review"):
         problems.append(f"choices.roles must be none or review, got {choices['roles']!r}")
     if choices.get("roles") == "review" and choices.get("harness") == "minimal":
@@ -91,7 +103,8 @@ def build(run: dict, now: str) -> dict:
             "results": results,
             "baseline": verify.get("baseline"),
         },
-        "files": {"created": files.get("created", []), "proposed": files.get("proposed", [])},
+        "files": {"created": files.get("created", []), "proposed": files.get("proposed", []),
+                  "hashes": file_hashes(root, files.get("created", []))},
     }
 
 
@@ -104,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
         run = json.load(sys.stdin)
     except ValueError as exc:
         raise SystemExit(f"stdin is not valid JSON: {exc}") from exc
-    lock = build(run, args.now)
+    lock = build(run, args.now, args.out)
     target = args.out / "scaffold.lock.json"
     if target.exists():
         target = target.with_name(target.name + ".scaffold-proposed")

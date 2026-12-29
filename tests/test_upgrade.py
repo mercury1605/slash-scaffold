@@ -118,6 +118,8 @@ class UpgradeTests(unittest.TestCase):
         self.assertEqual(lock["upgrades"][0]["from"], "0.1.1")
         for rel in NEW_IN_020:
             self.assertIn(rel, lock["files"]["created"])
+            self.assertEqual(lock["files"]["hashes"][rel],
+                             hashlib.sha256((self.project / rel).read_bytes().replace(b"\r\n", b"\n")).hexdigest())
         again = upgrade(self.project)
         self.assertEqual((again["created"], again["proposed"]), ([], []))
 
