@@ -10,10 +10,14 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "skills/scaffold/scripts"
 BLUEPRINTS = ROOT / "skills/scaffold/blueprints"
+sys.path.insert(0, str(SCRIPTS))
+
+import inspect_project  # noqa: E402
 
 
 def write(base: Path, files: dict[str, str]) -> Path:
@@ -157,16 +161,45 @@ class InspectTests(unittest.TestCase):
         self.assertEqual(report["signals"]["truncated"],
                          ["generatedDirs", "envFiles", "migrations", "ciCommands", "makeTargets"])
 
+    def inspect(self, files: dict[str, str]) -> dict:
+        """In-process and without looking up tool versions, so many small projects stay fast."""
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(inspect_project, "tool_version", return_value=None):
+            return inspect_project.inspect(write(Path(tmp), files))
+
     def verify_of(self, files: dict[str, str]) -> list[str]:
-        with tempfile.TemporaryDirectory() as tmp:
-            return [v["run"] for v in run("inspect_project.py", str(write(Path(tmp), files)))["verify"]]
+        return [v["run"] for v in self.inspect(files)["verify"]]
+
+    PYPROJECT = '[project]\nname = "x"\n'
+
+    def ci(self, *steps: str) -> dict[str, str]:
+        return {"pyproject.toml": self.PYPROJECT, ".github/workflows/ci.yml": "jobs:\n  t:\n    steps:\n" + "".join(steps)}
 
     def test_checks_are_never_invented(self) -> None:
-        toml = '[project]\nname = "x"\n'
-        self.assertEqual(self.verify_of({"pyproject.toml": toml, "tests/test_a.py": "import unittest\n"}), [])
-        for declared in ({"requirements-dev.txt": "pytest==8\n"}, {"pytest.ini": "[pytest]\n"}, {"tests/conftest.py": ""},
-                         {"setup.cfg": "[tool:pytest]\n"}):
-            self.assertEqual(self.verify_of({"pyproject.toml": toml, **declared}), ["python -m pytest"], declared)
+        def verify(declared: dict[str, str]) -> list[str]:
+            return self.verify_of({"pyproject.toml": self.PYPROJECT, **declared})
+
+        self.assertEqual(verify({"tests/test_a.py": "import unittest\n"}), [])
+        for declared in ({"requirements-dev.txt": "pytest==8\n"}, {"requirements/test.txt": "-r base.txt\npytest[x]>=8\n"},
+                         {"requirements/dev.in": "pytest\n"}, {"requirements.txt": "\ufeffpytest\n"},
+                         {"pytest.ini": "[pytest]\n"}, {"tests/conftest.py": ""}, {"tox.ini": "[pytest]\n"},
+                         {"setup.cfg": "[tool:pytest]\n"}, {"Pipfile": '[dev-packages]\npytest = "*"\n'},
+                         {"setup.py": "setup(extras_require={'dev': ['pytest>=8']})\n"},
+                         {"tests/test_a.py": "import pytest\n"}):
+            self.assertEqual(verify(declared), ["python -m pytest"], declared)
+
+    def test_prose_and_docs_requirements_declare_nothing(self) -> None:
+        for prose in ({"setup.py": "setup(description='A black box tester for flask apps',\n"
+                                   "      classifiers=['Framework :: Django'])\n"},
+                      {"requirements-dev.txt": "# pytest and mypy are not used here\n"},
+                      {"requirements-docs.txt": "flask\n"}):
+            report = self.inspect({"pyproject.toml": self.PYPROJECT, **prose})
+            self.assertEqual((report["stack"]["id"], report["verify"]), ("python", []), prose)
+        config = "[flake8]\n# not using black here\nmax-line-length = 100\n"
+        self.assertEqual(self.verify_of({"pyproject.toml": self.PYPROJECT, "setup.cfg": config}), ["python -m flake8"])
+
+    def test_malformed_package_json_does_not_crash(self) -> None:
+        for content in ("[]", "null", "0", "{", '{"name": "x", "dependencies": null, "scripts": null}'):
+            self.assertEqual(self.verify_of({"package.json": content}), [], content)
 
     def test_java_uses_the_wrapper_only_when_it_exists(self) -> None:
         self.assertEqual(self.verify_of({"pom.xml": ""}), ["mvn test", "mvn -DskipTests package"])
@@ -174,24 +207,70 @@ class InspectTests(unittest.TestCase):
         self.assertEqual(self.verify_of({"build.gradle.kts": ""}), ["gradle test", "gradle build -x test"])
 
     def test_makefile_targets_fill_missing_checks(self) -> None:
-        makefile = "SRC := src\nMODE ::= x\n.PHONY: lint test\nlint fmt: deps\n\truff .\ntest::\n\tpytest\nbuild:\n\tdocker build .\n"
+        makefile = ("SRC := src\nMODE ::= x\n.PHONY: lint test\nlint fmt: deps\n\truff .\ntest::\n\tpytest\n"
+                    "build:\n\tdocker build .\n")
         self.assertEqual(self.verify_of({"Makefile": makefile}), ["make lint", "make test", "make build"])
         # The project's own scripts win, and `make build` is often a container build: not a check for a known stack.
         package = json.dumps({"scripts": {"lint": "eslint ."}})
         self.assertEqual(self.verify_of({"Makefile": makefile, "package.json": package}), ["npm run lint", "make test"])
 
-    def test_ci_commands_fill_missing_checks(self) -> None:
-        def ci(*steps: str) -> dict[str, str]:
-            return {"pyproject.toml": '[project]\nname = "x"\n',
-                    ".github/workflows/ci.yml": "jobs:\n  t:\n    steps:\n" + "".join(steps)}
+    def test_makefile_text_is_not_a_target(self) -> None:
+        for makefile, targets in (
+            ("define HELP\nRun lint and test first\nlint: runs the linter\nendef\nall:\n\techo\n", ["all"]),
+            ("deploy:\nifdef PROD\n\tkubectl apply\nelse\n\techo run test\nendif\nclean:\n\trm -rf x\n", ["deploy", "clean"]),
+            ("DIRS = src \\\ntest \\\nlint\nall:\n\techo\n", ["all"]),
+        ):
+            report = self.inspect({"Makefile": makefile})
+            self.assertEqual((report["signals"]["makeTargets"], report["verify"]), (targets, []), makefile)
 
-        self.assertEqual(self.verify_of(ci("      - run: |\n          pip install pytest mypy\n          mypy src\n\n",
-                                           "      - name: Test\n        run: python -m unittest discover -s tests\n")),
-                         ["mypy src", "python -m unittest discover -s tests"])
-        for unsafe in ("run: pip install pytest", "run: echo pytest", "run: pytest ${{ matrix.args }}", "run: pytest || true",
-                       "run: |\n          cd api\n          pytest", "run: pytest\n        working-directory: api",
-                       "run: ruff check --fix ."):
-            self.assertEqual(self.verify_of(ci(f"      - {unsafe}\n")), [], unsafe)
+    def test_ci_commands_fill_missing_checks(self) -> None:
+        for steps, checks in (
+            (["      - run: |\n          set -e\n          pip install pytest mypy\n          mypy src\n\n",
+              "      - name: Test\n        run: python -m unittest discover -s tests\n"],
+             ["mypy src", "python -m unittest discover -s tests"]),
+            (["      - run: >\n          pytest\n          tests -v\n"], ["pytest tests -v"]),
+            (["      - run: 'uv run ruff check .'\n", "      - run: npx prettier --check .\n", "      - run: npx tsc --noEmit\n"],
+             ["npx prettier --check .", "uv run ruff check .", "npx tsc --noEmit"]),
+            (["      - run: tox\n"], ["tox"]),
+            # the same command also runs in a subfolder first
+            (["      - run: |\n          cd api\n          pytest\n", "      - run: pytest\n"], ["pytest"]),
+        ):
+            self.assertEqual(self.verify_of(self.ci(*steps)), checks, steps)
+
+    def test_unclear_ci_commands_are_not_used(self) -> None:
+        def block(*lines: str) -> str:
+            return "|\n" + "".join(f"          {line}\n" for line in lines)
+
+        for unsafe in (
+            "pip install pytest", "echo pytest", "pytest ${{ matrix.args }}", "pytest || true", "pytest & sleep 1",
+            "pytest; ./deploy.sh", "pytest > log", "pytest\n        working-directory: api", "ruff check --fix .",
+            "ruff check --add-noqa .", "tox -e publish", "./pytest-deploy.sh", "pytest-deploy", "npx tsc", "npx tsc --watch",
+            "npx tsc-alias", "mypy --install-types --non-interactive src", "pytest --snapshot-update", "pytest --version",
+            "pytest --base-url=https://prod.example.com", "npx prettier --check . -w", "npx prettier --write --check .",
+            "black .", "pytest tests/*", "pytest # unit tests", "pytest\n          --ignore=tests/live\n          tests",
+            "pytest " + "a" * 200,
+            block("cd api", "pytest"), block("pushd api", "pytest"), block("mkdir -p b && cd b", "pytest"),
+            block("set -e; cd api", "pytest"), block('docker run --rm app sh -c "', "pytest tests", '"'),
+            block("ssh deploy@prod <<'EOF'", "pytest tests/smoke", "EOF"), block("if [ -d x ]; then", "pytest x", "fi"),
+        ):
+            self.assertEqual(self.verify_of(self.ci(f"      - run: {unsafe}\n")), [], unsafe)
+        two = self.ci("      - run: pytest tests/smoke\n", "      - run: pytest\n")
+        self.assertEqual(self.verify_of(two), [], "two candidates: the user decides")
+        self.assertEqual(self.inspect(two)["signals"]["ciCommands"], ["pytest tests/smoke", "pytest"])
+
+    def test_secrets_typed_into_a_workflow_are_not_reported(self) -> None:
+        step = ("      - run: |\n          docker login -u bot -p hunter2\n          cat > .env <<EOF\n          name: hunter3\n"
+                "          EOF\n          make deploy\n      - run: pytest --token=hunter4\n")
+        report = self.inspect(self.ci(step))
+        self.assertEqual(report["signals"]["ciCommands"], ["cat > .env <<EOF", "make deploy"])
+        self.assertNotIn("hunter", json.dumps(report))
+
+    def test_source_folders_named_env_or_vendor_are_searched(self) -> None:
+        signals = self.inspect({"env/.env.prod": "", "src/modules/vendor/.env": "", "api/go.mod": "", "api/vendor/x/.env": "",
+                                "venv39/pyvenv.cfg": "", "biome.json": "{}", "a/b/c/d/.env": "", "a/b/c/d/e/.env": ""})["signals"]
+        self.assertEqual(signals["generatedDirs"], ["api/vendor", "venv39"])
+        self.assertEqual(signals["envFiles"], ["a/b/c/d/.env", "env/.env.prod", "src/modules/vendor/.env"])
+        self.assertEqual(signals["formatters"], ["biome"])
 
     def test_inspection_is_read_only(self) -> None:
         write(self.dir, {"package.json": json.dumps(NEXT_PKG), "src/a.ts": ""})
