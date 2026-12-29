@@ -6,6 +6,7 @@ Run: python3 -m unittest discover -s tests -v   (standard library only, no netwo
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -64,6 +65,8 @@ dev = ["pytest", "ruff", "mypy"]
 [tool.ruff]
 line-length = 100
 """
+
+RULES = ".claude/rules/slash-scaffold.md"
 
 
 class InspectTests(unittest.TestCase):
@@ -284,55 +287,70 @@ class InspectTests(unittest.TestCase):
         self.assertEqual(signals["envFiles"], ["a/b/c/d/.env", "env/.env.prod", "src/modules/vendor/.env"])
         self.assertEqual(signals["formatters"], ["biome"])
 
-    def agents_md(self, **files: str) -> tuple[list, list]:
+    def agents_md(self, **files: str) -> list:
         names = {"agents": "AGENTS.md", "dot_agents": ".claude/AGENTS.md", "claude": "CLAUDE.md",
                  "dot_claude": ".claude/CLAUDE.md", "local": "CLAUDE.local.md"}
-        report = self.inspect({names[key]: text for key, text in files.items()})
-        return report["agentsImports"], report["warnings"]
+        return self.inspect({names[key]: text for key, text in files.items()})["warnings"]
 
-    def test_agents_md_is_imported_when_there_is_no_claude_md(self) -> None:
-        self.assertEqual(self.agents_md(claude="x"), ([], []))
-        self.assertEqual(self.agents_md(agents="x"), (["AGENTS.md"], []))
-        self.assertEqual(self.agents_md(agents="x", dot_agents="y"), (["AGENTS.md", ".claude/AGENTS.md"], []))
-        self.assertEqual(self.agents_md(agents="x", local="@AGENTS.md"), (["AGENTS.md"], []))
-        imports, warnings = self.agents_md(agents="x", local="mine")
-        self.assertEqual(imports, ["AGENTS.md"])
-        self.assertIn("CLAUDE.local.md exists", warnings[0])
-
-    def test_existing_imports_are_recognised(self) -> None:
+    def test_no_warning_while_agents_md_is_read(self) -> None:
+        for files in ({"claude": "x"}, {"agents": "x"}, {"agents": "x", "dot_agents": "y"},
+                      {"agents": "x", "local": "@AGENTS.md"}, {"agents": "x", "dot_claude": "@../AGENTS.md\n"}):
+            self.assertEqual(self.agents_md(**files), [], files)
         for text in ("# Rules\n@AGENTS.md\n", "- see @AGENTS.md first", "@./AGENTS.md", "```\ncode\n```\n@AGENTS.md\n"):
-            self.assertEqual(self.agents_md(agents="x", claude=text), (["AGENTS.md"], []), text)
-        self.assertEqual(self.agents_md(agents="x", dot_claude="@../AGENTS.md\n"), ([], []))
+            self.assertEqual(self.agents_md(agents="x", claude=text), [], text)
 
     def test_text_that_does_not_import_agents_md_gets_a_warning(self) -> None:
         for text in ("x", "see `@AGENTS.md`", "`see @AGENTS.md`", "`` @AGENTS.md ``", "```\n@AGENTS.md\n```\n",
                      "~~~\n@AGENTS.md\n~~~\n", "<!--\n@AGENTS.md\n-->\n", "@docs/AGENTS.md", "@../AGENTS.md",
                      "@AGENTS.md.bak", "me@AGENTS.md"):
-            imports, warnings = self.agents_md(agents="x", claude=text)
-            self.assertEqual((imports, len(warnings)), ([], 1), text)
+            warnings = self.agents_md(agents="x", claude=text)
+            self.assertEqual(len(warnings), 1, text)
             self.assertIn("the line `@AGENTS.md` to CLAUDE.md", warnings[0])
         for text in ("x", "@AGENTS.md"):  # paths start at the importing file
-            _, warnings = self.agents_md(agents="x", dot_claude=text)
-            self.assertIn("the line `@../AGENTS.md` to .claude/CLAUDE.md", " ".join(warnings), text)
-        imports, warnings = self.agents_md(agents="x", dot_agents="y", claude="@AGENTS.md")
-        self.assertEqual(imports, ["AGENTS.md"])
+            self.assertIn("the line `@../AGENTS.md` to .claude/CLAUDE.md",
+                          " ".join(self.agents_md(agents="x", dot_claude=text)), text)
+        self.assertIn("the line `@AGENTS.md` to CLAUDE.local.md", " ".join(self.agents_md(agents="x", local="mine")))
+        # A personal import helps one user only: the team's CLAUDE.md still hides it.
+        self.assertEqual(len(self.agents_md(agents="x", claude="x", local="@AGENTS.md")), 1)
+        warnings = self.agents_md(agents="x", dot_agents="y", claude="@AGENTS.md")
+        self.assertEqual(len(warnings), 1)
         self.assertIn("does not read .claude/AGENTS.md", warnings[0])
 
-    def test_agents_md_above_the_folder_gets_a_warning(self) -> None:
-        write(self.dir, {"AGENTS.md": "x", "repo/.git/HEAD": "", "repo/AGENTS.md": "x", "repo/apps/web/package.json": "{}"})
-        imports, warnings = inspect_project.check_agents_md(self.dir / "repo/apps/web")
-        self.assertEqual((imports, len(warnings)), ([], 1))  # the one outside the repository is not ours to judge
-        self.assertIn("`@../../AGENTS.md`", warnings[0])
-
     def test_claude_md_linked_to_agents_md(self) -> None:
-        for link, target, imports in (("CLAUDE.md", "AGENTS.md", ["AGENTS.md"]), ("AGENTS.md", "CLAUDE.md", [])):
+        for link, target in (("CLAUDE.md", "AGENTS.md"), ("AGENTS.md", "CLAUDE.md")):
             with tempfile.TemporaryDirectory() as tmp:
                 (Path(tmp) / target).write_text("rules", encoding="utf-8")
                 try:
                     (Path(tmp) / link).symlink_to(target)
                 except OSError:
                     self.skipTest("this machine cannot create symlinks")
-                self.assertEqual(inspect_project.check_agents_md(Path(tmp)), (imports, []), link)
+                self.assertEqual(inspect_project.hidden_agents_md(Path(tmp).resolve())[1], [], link)
+
+    def test_claude_md_in_a_parent_folder_hides_agents_md(self) -> None:
+        write(self.dir, {"mono/CLAUDE.md": "x", "mono/apps/web/AGENTS.md": "x", "mono/apps/web/package.json": "{}"})
+        web = self.dir / "mono/apps/web"
+        warnings = run("inspect_project.py", str(web))["warnings"]
+        self.assertEqual(len(warnings), 1)
+        self.assertIn(f"`@../../AGENTS.md` to {RULES}", warnings[0])
+        self.assertIn("../../CLAUDE.md exists", warnings[0])
+        write(web, {RULES: "@../../AGENTS.md\n"})
+        self.assertEqual(run("inspect_project.py", str(web))["warnings"], [])
+        (web / RULES).unlink()
+        write(self.dir, {"mono/CLAUDE.md": "@apps/web/AGENTS.md"})
+        self.assertEqual(run("inspect_project.py", str(web))["warnings"], [])
+
+    def test_the_users_home_claude_md_hides_nothing(self) -> None:
+        write(self.dir, {".claude/CLAUDE.md": "x", "shop/AGENTS.md": "x"})
+        with mock.patch.object(Path, "home", return_value=self.dir):
+            hiding, _ = inspect_project.hidden_agents_md(self.dir / "shop")
+        self.assertNotEqual(hiding, self.dir / ".claude/CLAUDE.md")  # this machine can have others above
+
+    @unittest.skipUnless(shutil.which("git"), "needs git")
+    def test_an_ignored_claude_folder_gets_a_warning(self) -> None:
+        subprocess.run(["git", "init", "-q", str(self.dir)], check=True)
+        for ignored, count in ((".claude/settings.local.json\n", 0), (".claude/\n", 1)):
+            write(self.dir, {".gitignore": ignored, "package.json": "{}"})
+            self.assertEqual(len(run("inspect_project.py", str(self.dir))["warnings"]), count, ignored)
 
     def test_warnings_are_added_up(self) -> None:
         write(self.dir, {"AGENTS.md": "x", "CLAUDE.md": "x"})
@@ -379,7 +397,9 @@ class RetrofitRenderTests(unittest.TestCase):
         after = snapshot(self.dir)
         for path, digest in before.items():
             self.assertEqual(after[path], digest, f"{path} was modified")
-        for proposed in ("CLAUDE.md.scaffold-proposed", "docs/architecture.md.scaffold-proposed",
+        self.assertIn(RULES, out["created"])
+        self.assertNotIn("CLAUDE.md.scaffold-proposed", out["proposed"])
+        for proposed in ("docs/architecture.md.scaffold-proposed",
                          ".claude/settings.json.scaffold-proposed"):
             self.assertIn(proposed, out["proposed"])
         merged = json.loads((self.dir / ".claude/settings.json.scaffold-proposed").read_text())
@@ -391,22 +411,32 @@ class RetrofitRenderTests(unittest.TestCase):
     def test_rendered_claude_md_uses_real_commands_and_no_slice_claims(self) -> None:
         self.retrofit({"package.json": json.dumps(NEXT_PKG), "src/services/a.ts": "export {}\n",
                        "src/controllers/b.ts": "export {}\n"})
-        claude_md = (self.dir / "CLAUDE.md").read_text()
+        claude_md = (self.dir / RULES).read_text(encoding="utf-8")
+        self.assertFalse((self.dir / "CLAUDE.md").exists())
         self.assertIn("`npm run lint`", claude_md)
         self.assertIn("`npm test`", claude_md)
         self.assertNotIn("golden slice", claude_md)
         self.assertNotIn("Problem Details", claude_md)
+        self.assertIn("Never commit `.env` files", claude_md)
         self.assertNotIn("{{", claude_md)
         self.assertNotIn("<!--", claude_md)
+        for heading in ("## Architecture", "## Conventions"):  # inferred: only in docs/architecture.md
+            self.assertNotIn(heading, claude_md)
+        for path in self.dir.rglob("*.md"):  # nothing may send Claude to a file that is not there
+            if path != self.dir / RULES:
+                self.assertNotIn("CLAUDE.md", path.read_text(encoding="utf-8"), path)
         architecture = (self.dir / "docs/architecture.md").read_text()
         self.assertNotIn("create a task", architecture)
         self.assertIn("inferred from the existing code", architecture)
         skill = (self.dir / ".claude/skills/plan-feature/SKILL.md").read_text()
         self.assertNotIn("`tasks` feature", skill)
+        self.assertIn('"Data" in `docs/architecture.md`', skill)
+        self.assertIn("dependency rules in `docs/architecture.md`", skill)
+        self.assertIn("## Data", architecture)
 
     def test_project_without_checks_gets_honest_definition_of_done(self) -> None:
         self.retrofit({"notes.txt": "hello"})
-        claude_md = (self.dir / "CLAUDE.md").read_text()
+        claude_md = (self.dir / RULES).read_text(encoding="utf-8")
         self.assertIn("No checks are configured yet", claude_md)
         settings = json.loads((self.dir / ".claude/settings.json").read_text())
         self.assertNotIn("Bash(None)", settings["permissions"]["allow"])
@@ -427,7 +457,7 @@ class RetrofitRenderTests(unittest.TestCase):
         self.assertIn("Never edit: vendor/", plan["gotchas"])
         self.assertEqual(plan["protectedPaths"], ["vendor/*"])
         self.assertEqual(self.render().returncode, 0)
-        self.assertIn("- Never edit: vendor/", (self.dir / "CLAUDE.md").read_text(encoding="utf-8"))
+        self.assertIn("- Never edit: vendor/", (self.dir / RULES).read_text(encoding="utf-8"))
         for path, code in (("vendor/lib/a.js", 2), ("src/a.js", 0)):
             hook = subprocess.run([sys.executable, str(self.dir / ".claude/hooks/protect_paths.py")], text=True,
                                   input=json.dumps({"cwd": str(self.dir), "tool_input": {"file_path": path}}),
@@ -457,13 +487,40 @@ class RetrofitRenderTests(unittest.TestCase):
         self.assertNotIn("settingsDiff", plan)
 
     def test_rerun_only_overwrites_own_proposals(self) -> None:
-        self.retrofit({"package.json": json.dumps(NEXT_PKG), "CLAUDE.md": "# mine\n"})
-        proposal = self.dir / "CLAUDE.md.scaffold-proposed"
+        self.retrofit({"package.json": json.dumps(NEXT_PKG), "REVIEW.md": "# mine\n"})
+        proposal = self.dir / "REVIEW.md.scaffold-proposed"
         proposal.write_text("stale")
         run("render_harness.py", "--harness-file", str(self.harness), "--arch", "existing", "--db", "existing",
-            "--level", "minimal", "--no-slice", "--name", "shop", "--out", str(self.dir))
-        self.assertEqual((self.dir / "CLAUDE.md").read_text(), "# mine\n")
+            "--no-slice", "--name", "shop", "--out", str(self.dir))
+        self.assertEqual((self.dir / "REVIEW.md").read_text(), "# mine\n")
         self.assertNotEqual(proposal.read_text(), "stale")
+
+    def test_a_claude_md_from_an_earlier_run_stays_the_instructions_file(self) -> None:
+        self.retrofit({"package.json": json.dumps(NEXT_PKG)}, "--claude-md", "CLAUDE.md")  # as 0.7.0 left it
+        self.assertFalse((self.dir / RULES).exists())
+        self.assertIn("## Architecture", (self.dir / "CLAUDE.md").read_text(encoding="utf-8"))
+        claude_md = self.dir / "CLAUDE.md"
+        generated = claude_md.read_text(encoding="utf-8")
+        for edited in (generated, generated.replace("Set up with\n", "Set up with "), generated.replace("Set up with", "By")):
+            claude_md.write_text(edited, encoding="utf-8")
+            self.assertNotIn(RULES, json.loads(self.render("--level", "full", "--dry-run").stdout)["created"])
+        claude_md.rename(self.dir / ".claude/CLAUDE.md")
+        plan = json.loads(self.render("--level", "full", "--dry-run").stdout)
+        self.assertEqual({RULES, "CLAUDE.md"} & set(plan["created"]), set())
+        (self.dir / ".claude/CLAUDE.md").unlink()
+        write(self.dir, {"CLAUDE.md": "rewritten", "scaffold.lock.json": '{"files": {"created": ["CLAUDE.md"]}}'})
+        self.assertNotIn(RULES, json.loads(self.render("--level", "full", "--dry-run").stdout)["created"])
+        (self.dir / "scaffold.lock.json").unlink()
+        (self.dir / "CLAUDE.md").write_text("Built with [slash-scaffold](https://example.com).\n", encoding="utf-8")
+        self.assertIn(RULES, json.loads(self.render("--level", "full", "--dry-run").stdout)["created"])
+
+    def test_minimal_team_kit_points_at_files_that_exist(self) -> None:
+        write(self.dir, {"package.json": json.dumps(NEXT_PKG)})
+        run("inspect_project.py", str(self.dir), "--emit-harness", str(self.harness))
+        self.assertEqual(self.render("--level", "minimal", "--team").returncode, 0)
+        template = (self.dir / ".github/pull_request_template.md").read_text(encoding="utf-8")
+        self.assertIn(f"All checks in `{RULES}`", template)
+        self.assertNotIn("architecture rules", template)
 
 
 class ValidationTests(unittest.TestCase):

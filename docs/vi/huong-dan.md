@@ -66,6 +66,8 @@ Cả hai đều có sẵn "lát cắt mẫu" `tasks` (CRUD kèm test): cả nhó
 
 Chạy `/scaffold` trong thư mục đã có code (retrofit). Plugin **không bao giờ ghi đè, di chuyển hay xóa file của bạn**. Nếu file đã tồn tại, bản mới được ghi cạnh nó dạng `<file>.scaffold-proposed` để bạn so sánh bằng `diff` rồi đổi tên nếu muốn dùng.
 
+Lệnh, điều kiện "xong" và các lỗi hay gặp nằm trong `.claude/rules/slash-scaffold.md`. Claude Code đọc file này cùng với `CLAUDE.md` hoặc `AGENTS.md` của bạn, nên hai file đó được giữ nguyên.
+
 Plugin chỉ hỏi một lượt (lỗi hay gặp, file không được đụng, bước cần bạn duyệt), rồi in kế hoạch: file sẽ tạo, file đề xuất, thay đổi trong `.claude/settings.json`. Chưa có gì được ghi cho đến khi bạn đồng ý (hoặc truyền `--yes`).
 
 Dự án tạo bằng bản cũ có thể nâng cấp bằng `/slash-scaffold:scaffold upgrade`.

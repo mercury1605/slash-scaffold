@@ -4,10 +4,11 @@ In a retrofit, files that already existed were written as `<file>.scaffold-propo
 checked in place of the originals.
 
 Checks: no template markers left, agents and hooks are well formed (hook scripts compile and block or
-allow sample edits correctly, settings.json only points at hook scripts that exist), CLAUDE.md stays
-short, a full harness has its intent skill and files, SKILL.md frontmatter is valid YAML with name and description,
+allow sample edits correctly, settings.json only points at hook scripts that exist), the
+instructions file (CLAUDE.md, or .claude/rules/slash-scaffold.md in an existing project) stays short, a
+full harness has its intent skill and files, SKILL.md frontmatter is valid YAML with name and description,
 .claude/settings.json is valid and pre-approves every verify command, and every command that
-/verify runs is also listed in CLAUDE.md.
+/verify runs is also listed there.
 
 Hook config lint (warnings only, the exit code is unchanged): settings.json parses, hook events are
 known Claude Code events, there are no `prompt` or `agent` hooks, safety hooks have a `timeout`,
@@ -46,9 +47,11 @@ for f in (p for p in harness_files if p.is_file()):
     if re.search(r"\{\{[A-Z_]+\}\}|<!-- (if:\w+|endif) -->", text):
         errors.append(f"{f}: template marker left")
 
-claude_md = resolve("CLAUDE.md").read_text(encoding="utf-8")
+rules_file = resolve(".claude/rules/slash-scaffold.md")
+instructions = rules_file if rules_file.exists() else resolve("CLAUDE.md")
+claude_md = instructions.read_text(encoding="utf-8")
 if len(claude_md.splitlines()) > MAX_CLAUDE_MD_LINES:
-    errors.append(f"CLAUDE.md is {len(claude_md.splitlines())} lines; keep it under {MAX_CLAUDE_MD_LINES}")
+    errors.append(f"{instructions.name} is {len(claude_md.splitlines())} lines; keep it under {MAX_CLAUDE_MD_LINES}")
 
 for agent in root.glob(".claude/agents/*.md"):
     m = re.match(r"^---\n(.*?)\n---\n", agent.read_text(encoding="utf-8"), re.S)
@@ -163,7 +166,7 @@ for skill in root.glob(".claude/skills/*/SKILL.md"):
             if tool not in allow:
                 errors.append(f"settings.json does not pre-approve {tool}")
             if f"`{cmd.group(1)}`" not in claude_md:
-                errors.append(f"CLAUDE.md does not list the verify command `{cmd.group(1)}`")
+                errors.append(f"{instructions.name} does not list the verify command `{cmd.group(1)}`")
 
 for warning in warnings:
     print(f"warning: {warning}")

@@ -21,7 +21,8 @@ hooks shipped today use only `type`, `command`, `timeout` and `matcher`. Change 
 
 | Path | Purpose |
 | --- | --- |
-| `CLAUDE.md` | Project memory, loaded every session. |
+| `CLAUDE.md` | Project memory, loaded every session. New projects only. |
+| `.claude/rules/slash-scaffold.md` | The same role in an existing project. Rules files load next to `CLAUDE.md` or `AGENTS.md`; adding a `CLAUDE.md` would make Claude Code stop reading `AGENTS.md`. |
 | `.claude/settings.json` | Permissions, hooks, project-scope plugins. |
 | `.claude/hooks/*.py`, `.claude/hooks/config.json` | Hook scripts and their settings. |
 | `.claude/agents/*.md` | Subagents (`verifier`). |

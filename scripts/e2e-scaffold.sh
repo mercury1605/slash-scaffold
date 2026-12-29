@@ -75,7 +75,8 @@ for s in json.load(open(sys.argv[1]))["verify"]: print(s["name"] + "\t" + s["run
     # The user's tracked files must be untouched, and the proposals must keep the user's settings.
     [ -z "$(cd "$PROJECT" && git diff --name-only)" ] || fail "tracked files were modified: $(cd "$PROJECT" && git diff --name-only)"
     [ "$(cat "$PROJECT/CLAUDE.md")" = "$(printf '# Mine\n\nAlways use tabs.')" ] || fail "CLAUDE.md changed"
-    [ -f "$PROJECT/CLAUDE.md.scaffold-proposed" ] || fail "CLAUDE.md.scaffold-proposed missing"
+    [ -f "$PROJECT/.claude/rules/slash-scaffold.md" ] || fail ".claude/rules/slash-scaffold.md missing"
+    [ ! -e "$PROJECT/CLAUDE.md.scaffold-proposed" ] || fail "an existing project must not get a CLAUDE.md proposal"
     jq -e '.model == "opus" and (.permissions.allow | index("Bash(make *)"))' "$PROJECT/.claude/settings.json.scaffold-proposed" >/dev/null \
       || fail "settings proposal lost the user's settings"
     check_lock retrofit

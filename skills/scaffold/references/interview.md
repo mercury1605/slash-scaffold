@@ -53,7 +53,7 @@ For an existing project, ask only what the inspector cannot find out. State what
 is corrected in the pre-flight ("Change something").
 
 1. **Gotchas** (header `Gotchas`): "What do Claude or new teammates keep getting wrong here?"
-   - "Nothing yet (Recommended)": add them to `CLAUDE.md` later, when a mistake repeats.
+   - "Nothing yet (Recommended)": add them to `.claude/rules/slash-scaffold.md` later, when a mistake repeats.
    - A concrete candidate from the inspection, for example "Two package managers: use pnpm only". Without one:
      "I'll describe one", then ask for it in plain text.
    The user can also type their own through "Other".

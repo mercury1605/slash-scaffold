@@ -20,6 +20,9 @@ into a temporary folder, and then, per file:
                                                    hooks would be added; the proposal is your file
                                                    with them merged in
 
+A CLAUDE.md that an earlier run generated stays the instructions file; otherwise an existing project gets
+.claude/rules/slash-scaffold.md, and generated files that still point at CLAUDE.md get a proposal.
+
 The roles recorded in the lock (`choices.roles`, e.g. `review`) are rendered again, so an upgrade keeps them.
 
 Nothing that existed before is overwritten, moved or deleted. On a real run the lock file is updated
@@ -99,6 +102,9 @@ def plan_render(lock: dict, project: Path, tmp: Path, level: str | None, team: b
         subprocess.run([sys.executable, str(HERE / "inspect_project.py"), str(project), "--emit-harness", str(harness)],
                        check=True, capture_output=True, text=True)
         cmd += ["--harness-file", str(harness), "--arch", "existing", "--db", "existing", "--no-slice"]
+        claude_md = load_module("render_harness").generated_claude_md(project)
+        if claude_md:
+            cmd += ["--claude-md", claude_md]
     if team:
         cmd.append("--team")
     # Keep the recorded roles; locks written before roles existed mean `none`. Minimal has no roles.
@@ -189,6 +195,7 @@ def upgrade(project: Path, level: str | None, team: bool, dry_run: bool, today: 
         tmp = Path(tmpname)
         params = plan_render(lock, project, tmp, level, team)
         out: Path = params["out"]
+        moved = (out / ".claude/rules/slash-scaffold.md").exists()
         for src in sorted(p for p in out.rglob("*") if p.is_file()):
             rel = src.relative_to(out).as_posix()
             target = project / rel
@@ -214,6 +221,8 @@ def upgrade(project: Path, level: str | None, team: bool, dry_run: bool, today: 
                 if not dry_run:
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_text(content, encoding="utf-8")
+            elif moved and "CLAUDE.md" in read_loose(target) and "CLAUDE.md" not in content:
+                propose(target, rel, content, result, dry_run)  # it sends Claude to a file without our instructions
             elif (rel in ours and not is_generated_code(rel)) or read_loose(target) == content:
                 result["kept"].append(rel)
             else:
@@ -233,7 +242,7 @@ def upgrade(project: Path, level: str | None, team: bool, dry_run: bool, today: 
     to_version = load_module("write_lock").plugin_version()
     result.update({"fromVersion": from_version, "toVersion": to_version, "level": params["level"],
                    "team": params["team"], "roles": params["roles"], "dryRun": dry_run,
-                   "warnings": load_module("inspect_project").check_agents_md(project.resolve())[1]})
+                   "warnings": load_module("inspect_project").find_warnings(project.resolve())})
     if not dry_run:
         update_lock(project, lock, result, today)
     return result

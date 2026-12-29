@@ -36,9 +36,11 @@ the PR that makes it stale.
 
 The redesign, in the order set by #69 (done: #71 fixture repositories, #72 inspector signals and dry run):
 
-1. #73: core pack (rules file, permissions, `.worktreeinclude`, `/check`). Also turn the "Ask first" interview
-   answers into `ask` permissions (today they are a line in `CLAUDE.md`), use `signals` for the deny rules, and
-   add the pointer from `CLAUDE.md` to the rules file (the open part of #78).
+1. #73: core pack, in three pull requests. Done: the rules file (existing projects get
+   `.claude/rules/slash-scaffold.md` and no `CLAUDE.md`, which also closes #78). Next: permissions (`ask` for
+   `git push` and the "Ask first" interview answers, today a line in the rules file; `deny` rules from `signals`)
+   and `.worktreeinclude`. Then `/check` instead of `/verify` (an upgrade adds `/check` and leaves `/verify`),
+   `onFailure: "block"` on safety hooks, and `log_event` and `/metrics` out of the defaults.
 2. #74: Jira and GitHub recipes.
 3. #75: delete the blueprints, only after the fixtures are green on `main`.
 4. #76: doctor, remove, docs watch (replaces #61).
@@ -54,8 +56,6 @@ Known limits found with the fixtures:
   ruff. The `python` fixture excludes `.claude` until this is fixed.
 - `docs/architecture.md` and `lessons/README.md` contain the date of the run, so a retrofit run on a later day
   still proposes them.
-- An `AGENTS.md` in a subfolder is not imported: once the root has a `CLAUDE.md`, Claude Code reads it only if that
-  subfolder gets its own `CLAUDE.md` with the import (#78 covers the root and `.claude/`).
 
 ## Conventions and lessons
 

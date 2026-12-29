@@ -172,14 +172,16 @@ class FixtureTests(unittest.TestCase):
             self.assertEqual(result["proposed"], [stale.name])
             self.assertEqual(stale.read_text(encoding="utf-8"), (project / "REVIEW.md").read_text(encoding="utf-8"))
 
-    def test_agents_md_is_still_read_after_claude_md_is_added(self) -> None:
-        data = self.runs["agents-only"]
-        self.assertIn("CLAUDE.md", data["first"]["created"])
-        self.assertIn("@AGENTS.md", (data["project"] / "CLAUDE.md").read_text(encoding="utf-8").splitlines())
-        for name in ("node-ts", "existing-config"):  # nothing to import; the team chose not to import
-            project = self.runs[name]["project"]
-            claude_md = next(p for p in (project / "CLAUDE.md.scaffold-proposed", project / "CLAUDE.md") if p.exists())
-            self.assertNotIn("@AGENTS.md", claude_md.read_text(encoding="utf-8"))
+    def test_instructions_go_in_a_rules_file_never_in_claude_md(self) -> None:
+        # A new CLAUDE.md would make Claude Code stop reading AGENTS.md; rules files load next to both.
+        def check(_name: str, data: dict) -> None:
+            self.assertIn(".claude/rules/slash-scaffold.md", data["first"]["created"])
+            new = set(data["after_second"]) - set(data["original"])
+            self.assertEqual([path for path in new if "CLAUDE" in path], [])
+            rules = (data["project"] / ".claude/rules/slash-scaffold.md").read_text(encoding="utf-8")
+            self.assertLess(len(rules.splitlines()), 150)
+
+        self.each(check)
 
     def test_team_settings_survive_the_merge(self) -> None:
         project = self.runs["existing-config"]["project"]
