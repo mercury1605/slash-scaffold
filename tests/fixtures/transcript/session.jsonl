@@ -1,0 +1,17 @@
+{"type": "user", "message": {"role": "user", "content": "x"}}
+{"type": "user", "isMeta": true, "message": {"role": "user", "content": [{"type": "text", "text": "x"}]}}
+{"type": "attachment", "attachment": {"type": "instructions", "content": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}
+{"type": "assistant", "message": {"role": "assistant", "id": "msg_1", "usage": {"input_tokens": 2, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 59161, "output_tokens": 703}, "content": [{"type": "thinking", "text": "x"}]}}
+{"type": "assistant", "message": {"role": "assistant", "id": "msg_1", "usage": {"input_tokens": 2, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 59161, "output_tokens": 703}, "content": [{"type": "text", "text": "x"}]}}
+{"type": "assistant", "message": {"role": "assistant", "id": "msg_1", "usage": {"input_tokens": 2, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 59161, "output_tokens": 703}, "content": [{"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {"command": "cd /x && TOKEN=SECRET npm test"}}]}}
+{"type": "assistant", "message": {"role": "assistant", "id": "msg_1", "usage": {"input_tokens": 2, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 59161, "output_tokens": 703}, "content": [{"type": "tool_use", "id": "toolu_2", "name": "Read", "input": {}}]}}
+{"type": "assistant", "message": {"role": "assistant", "id": "msg_1", "usage": {"input_tokens": 2, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 59161, "output_tokens": 703}, "content": [{"type": "tool_use", "id": "toolu_3", "name": "Read", "input": {}}]}}
+{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "x"}]}}
+{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_2", "content": "x"}]}}
+{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_3", "content": "x"}]}}
+{"type": "assistant", "message": {"role": "assistant", "id": "msg_2", "usage": {"input_tokens": 2, "cache_read_input_tokens": 109725, "cache_creation_input_tokens": 9824, "output_tokens": 332}, "content": [{"type": "thinking", "text": "x"}]}}
+{"type": "assistant", "message": {"role": "assistant", "id": "msg_2", "usage": {"input_tokens": 2, "cache_read_input_tokens": 109725, "cache_creation_input_tokens": 9824, "output_tokens": 332}, "content": [{"type": "tool_use", "id": "toolu_4", "name": "Write", "input": {}}]}}
+{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_4", "content": "x"}]}}
+{"type": "assistant", "message": {"role": "assistant", "id": "msg_3", "usage": {"input_tokens": 2, "cache_read_input_tokens": 148195, "cache_creation_input_tokens": 248, "output_tokens": 1184}, "content": [{"type": "thinking", "text": "x"}]}}
+{"type": "assistant", "message": {"role": "assistant", "id": "msg_3", "usage": {"input_tokens": 2, "cache_read_input_tokens": 148195, "cache_creation_input_tokens": 248, "output_tokens": 1184}, "content": [{"type": "text", "text": "x"}]}}
+{"type": "assistant", "message": {"id"

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `scripts/audit_tokens.py` (#52): offline token report for a Claude Code transcript, per turn, tool and
+  subagent, with `--compare`. Usage and a first baseline in `docs/token-audit.md`.
 - Fix (retrofit): a second run no longer writes a `*.scaffold-proposed` copy of a file that already has the
   same content (listed as `unchanged`), and the files the harness writes (in `docs/`, `specs/`, `intent/`, ...)
   are no longer listed as project structure, modules or code owners.
