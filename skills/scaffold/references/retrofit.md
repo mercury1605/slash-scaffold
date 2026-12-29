@@ -26,13 +26,12 @@ harness files and an architecture guess with evidence. Rules:
   user before adding it: those lists can also hold deploy commands.
 - `signals` holds paths, names and CI command lines. Never open the `.env*` files it lists. A list named in
   `signals.truncated` was cut: look at the folder yourself when the rest matters.
-- If there is no test command, say so in the pre-flight and offer the "Quality gates" scope. Do not
-  add tests, linters or CI to a project unless the user selected that scope.
+- If there is no test command, say so in the pre-flight and suggest adding one. Do not add tests, linters or
+  CI to the project.
 - A matching blueprint is used only for its stack gotchas, and only when the framework version is
   compatible (the inspector adds a note when it is not, for example Next.js older than 16). The
-  golden slice, reference files and `ci/` are never copied into an existing project, unless the
-  user selected "Example slice" or "Quality gates", and then only as new files.
-- Treat the architecture guess as a hypothesis: confirm it with the user in Wave 1.
+  golden slice, reference files and `ci/` are never copied into an existing project.
+- Treat the architecture guess as a hypothesis: say in the pre-flight that it was inferred.
 
 ## How to write
 

@@ -17,7 +17,7 @@ run.json (stdin) holds what /scaffold learned during the run; every key is optio
               "baseline": null},
    "files": {"created": [...], "proposed": [...]}}
 
-The script adds lockVersion, generator, claudeCode.minVersion, generatedAt, fills missing optional keys with null/empty,
+The script adds lockVersion, generator, claudeCode.minVersion, generatedAt and files.hashes, fills missing optional keys with null/empty,
 validates the shape, and never overwrites an existing lock file (it writes
 scaffold.lock.json.scaffold-proposed instead). Standard library only.
 """
@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -44,7 +45,14 @@ def plugin_version() -> str:
         return "unknown"
 
 
-def build(run: dict, now: str) -> dict:
+def file_hashes(root: Path, rels: list[str]) -> dict[str, str]:
+    """SHA-256 of each created file with LF endings, so a CRLF checkout on Windows gives the same value."""
+    root = root.resolve()
+    return {rel: hashlib.sha256((root / rel).read_bytes().replace(b"\r\n", b"\n")).hexdigest() for rel in rels
+            if (root / rel).is_file() and (root / rel).resolve().is_relative_to(root)}
+
+
+def build(run: dict, now: str, root: Path) -> dict:
     problems: list[str] = []
     choices = run.get("choices")
     if not isinstance(choices, dict):
@@ -91,7 +99,8 @@ def build(run: dict, now: str) -> dict:
             "results": results,
             "baseline": verify.get("baseline"),
         },
-        "files": {"created": files.get("created", []), "proposed": files.get("proposed", [])},
+        "files": {"created": files.get("created", []), "proposed": files.get("proposed", []),
+                  "hashes": file_hashes(root, files.get("created", []))},
     }
 
 
@@ -104,7 +113,7 @@ def main(argv: list[str] | None = None) -> int:
         run = json.load(sys.stdin)
     except ValueError as exc:
         raise SystemExit(f"stdin is not valid JSON: {exc}") from exc
-    lock = build(run, args.now)
+    lock = build(run, args.now, args.out)
     target = args.out / "scaffold.lock.json"
     if target.exists():
         target = target.with_name(target.name + ".scaffold-proposed")

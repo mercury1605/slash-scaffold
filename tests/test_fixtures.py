@@ -46,12 +46,12 @@ def run(script: str, *args: object) -> dict:
     return json.loads(done.stdout)
 
 
-def scaffold(project: Path) -> tuple:
+def scaffold(project: Path, *extra: str) -> tuple:
     """What /scaffold runs in an existing repository, with every option on."""
     harness = project.with_suffix(".harness.json")
     report = run("inspect_project.py", project, "--emit-harness", harness)
     result = run("render_harness.py", "--harness-file", harness, "--arch", "existing", "--db", "existing",
-                 "--no-slice", "--name", project.name, "--today", "2026-01-01", "--out", project, *EVERYTHING)
+                 "--no-slice", "--name", project.name, "--today", "2026-01-01", "--out", project, *EVERYTHING, *extra)
     return report, result
 
 
@@ -59,13 +59,15 @@ def two_runs(name: str, tmp: Path) -> dict:
     project = tmp / name
     shutil.copytree(REPOS / name, project)
     original = snapshot(project)
+    _, plan = scaffold(project, "--dry-run")
+    after_plan = snapshot(project)
     report, first = scaffold(project)
     lock = {"mode": "retrofit", "choices": {"harness": "full"}, "files": first}
     subprocess.run([sys.executable, str(SCRIPTS / "write_lock.py"), "--out", str(project)], input=json.dumps(lock),
                    capture_output=True, text=True, check=True)
     after_first = snapshot(project)
     _, second = scaffold(project)
-    return {"project": project, "original": original, "report": report, "first": first, "second": second,
+    return {"project": project, "original": original, "plan": plan, "after_plan": after_plan, "report": report, "first": first, "second": second,
             "after_first": after_first, "after_second": snapshot(project)}
 
 
@@ -93,6 +95,29 @@ class FixtureTests(unittest.TestCase):
             self.assertEqual((report["stack"]["id"], report["stack"]["language"]), (stack, language))
             self.assertEqual([step["run"] for step in report["verify"]], checks)
             self.assertEqual(report["harnessFiles"], agent_files)
+
+        self.each(check)
+
+    def test_dry_run_writes_nothing_and_lists_what_the_run_does(self) -> None:
+        def check(_name: str, data: dict) -> None:
+            self.assertEqual(data["after_plan"], data["original"])
+            self.assertTrue(data["plan"]["dryRun"])
+            for key in ("created", "proposed"):
+                self.assertEqual(data["plan"][key], data["first"][key])
+            self.assertEqual("settingsDiff" in data["plan"],
+                             ".claude/settings.json.scaffold-proposed" in data["first"]["proposed"])
+
+        self.each(check)
+        diff = self.runs["existing-config"]["plan"]["settingsDiff"].splitlines()
+        self.assertTrue(any(line.startswith("+") and "Bash(npm test)" in line for line in diff))
+        # Nothing of the team's is removed; a line can only gain a comma.
+        removed = [line[1:] for line in diff if line.startswith("-") and not line.startswith("---")]
+        self.assertTrue(all("+" + line + "," in diff for line in removed), removed)
+
+    def test_lock_has_a_hash_for_every_created_file(self) -> None:
+        def check(_name: str, data: dict) -> None:
+            files = json.loads((data["project"] / "scaffold.lock.json").read_text(encoding="utf-8"))["files"]
+            self.assertEqual(files["hashes"], {rel: data["after_first"][rel] for rel in files["created"]})
 
         self.each(check)
 

@@ -41,13 +41,15 @@ Retrofit safety: a file that already exists is never overwritten; the rendered v
 next to it as <file>.scaffold-proposed. For .claude/settings.json the proposal is the existing file
 with the new permission rules merged in. A file that already has the rendered content is left alone.
 The script prints one JSON object listing created and proposed paths, for scaffold.lock.json, plus
-unchanged paths when there are any.
+unchanged paths when there are any. --dry-run prints the same lists without writing anything, plus
+settingsDiff: what the settings.json proposal changes in the user's file.
 """
 
 from __future__ import annotations
 
 import argparse
 import datetime as dt
+import difflib
 import json
 import re
 import sys
@@ -519,18 +521,26 @@ def write_lf(path: Path, content: str) -> None:
         handle.write(content)
 
 
-def write(out: Path, rel: str, content: str, result: dict[str, list[str]]) -> None:
+def settings_diff(existing: Path, content: str) -> str:
+    """Only the keys and rules that change: the user's own formatting does not show up."""
+    current = json.dumps(json.loads(existing.read_text(encoding="utf-8")), indent=2)
+    return "\n".join(difflib.unified_diff(current.splitlines(), content.splitlines(), "current", "proposed", lineterm=""))
+
+
+def write(out: Path, rel: str, content: str, result: dict[str, list[str]], dry_run: bool = False) -> None:
     target = out / rel
-    target.parent.mkdir(parents=True, exist_ok=True)
     proposed = target.with_name(target.name + ".scaffold-proposed")
     same = target.is_file() and target.read_text(encoding="utf-8", errors="replace") == content
     if same and not proposed.exists():  # a proposal from an earlier run is refreshed below, never left stale
         result.setdefault("unchanged", []).append(rel)
     elif target.exists():
-        write_lf(proposed, content)
+        if not dry_run:
+            write_lf(proposed, content)
         result["proposed"].append(proposed.relative_to(out).as_posix())
     else:
-        write_lf(target, content)
+        if not dry_run:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            write_lf(target, content)
         result["created"].append(rel)
 
 
@@ -557,6 +567,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-slice", action="store_true", help="the project has no generated tasks golden slice")
     parser.add_argument("--name", required=True)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--dry-run", action="store_true", help="print the plan, change nothing")
     parser.add_argument("--today", default=dt.date.today().isoformat())
     args = parser.parse_args(argv)
 
@@ -589,7 +600,11 @@ def main(argv: list[str] | None = None) -> int:
     parts = list(LEVELS[: level_index + 1]) + (["team"] if args.team else []) + review
     values = build_values(data, args.arch, args.db, args.name, args.today)
 
-    result: dict[str, list[str]] = {"created": [], "proposed": []}
+    result: dict = {"created": [], "proposed": []}
+
+    def put(rel: str, content: str) -> None:
+        write(args.out, rel, content, result, args.dry_run)
+
     for part in parts:
         root = HARNESS_DIR / part
         for src in sorted(p for p in root.rglob("*") if p.is_file()):
@@ -598,28 +613,32 @@ def main(argv: list[str] | None = None) -> int:
                 continue  # hooks and skills need the standard harness (settings.json registers them)
             text = src.read_text(encoding="utf-8")
             # Python hooks are copied verbatim: render() would collapse the blank lines ruff format expects.
-            write(args.out, rel, text if src.suffix == ".py" else render(text, values, tags, src), result)
+            put(rel, text if src.suffix == ".py" else render(text, values, tags, src))
     for rel, content in (app_context_files(apps, args.arch, args.db, args.name, args.today, tags) if apps else {}).items():
-        write(args.out, rel, content, result)
+        put(rel, content)
     for name in hooks:
         script = OPTIONAL_HOOKS[name][2]
-        write(args.out, script, (HARNESS_DIR / "hooks" / Path(script).name).read_text(encoding="utf-8"), result)
+        put(script, (HARNESS_DIR / "hooks" / Path(script).name).read_text(encoding="utf-8"))
     if "guard-harness" in hooks:  # the unlock switch must never reach a commit (stop-verify's is committed)
-        write(args.out, ".claude/.gitignore", "harness-edit.on\n", result)
+        put(".claude/.gitignore", "harness-edit.on\n")
     if "stop-verify" in hooks:
-        write(args.out, VERIFY_ON_STOP_FLAG, "Delete this file to stop running the /verify checks when Claude "
-              "ends a turn (.claude/hooks/stop_verify.py).\n", result)
+        put(VERIFY_ON_STOP_FLAG, "Delete this file to stop running the /verify checks when Claude "
+            "ends a turn (.claude/hooks/stop_verify.py).\n")
     if apps and args.ci:
-        write(args.out, ".github/workflows/ci.yml", compose_ci(apps), result)
+        put(".github/workflows/ci.yml", compose_ci(apps))
     plugins = [] if args.no_default_skills else parse_skills(args.skills)
     if level_index >= 1 or plugins:
         settings = settings_json(data, args.out / ".claude/settings.json", args.team, plugins,
                                  harness=level_index >= 1, hooks=hooks, roles=review)
-        write(args.out, ".claude/settings.json", settings, result)
+        put(".claude/settings.json", settings)
+        if args.dry_run and ".claude/settings.json.scaffold-proposed" in result["proposed"]:
+            result["settingsDiff"] = settings_diff(args.out / ".claude/settings.json", settings)
     if level_index >= 1:
         hook_config = {"formatFile": data.get("formatFile") or {}, "protected": data.get("protectedPaths") or []}
-        write(args.out, ".claude/hooks/config.json", json.dumps(hook_config, indent=2) + "\n", result)
+        put(".claude/hooks/config.json", json.dumps(hook_config, indent=2) + "\n")
 
+    if args.dry_run:
+        result["dryRun"] = True
     json.dump(result, sys.stdout, indent=2)
     sys.stdout.write("\n")
     return 0

@@ -118,6 +118,7 @@ class UpgradeTests(unittest.TestCase):
         self.assertEqual(lock["upgrades"][0]["from"], "0.1.1")
         for rel in NEW_IN_020:
             self.assertIn(rel, lock["files"]["created"])
+            self.assertIn(rel, lock["files"]["hashes"])
         again = upgrade(self.project)
         self.assertEqual((again["created"], again["proposed"]), ([], []))
 

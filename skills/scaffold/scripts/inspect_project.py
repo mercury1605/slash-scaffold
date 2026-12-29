@@ -629,7 +629,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.emit_harness:
         if not report["verify"]:
             report["warnings"].append("No lint, test or build commands found: the definition of done will be empty. "
-                                      "Suggest adding them (quality gates scope) before relying on /verify.")
+                                      "Suggest adding them before relying on /verify.")
         args.emit_harness.parent.mkdir(parents=True, exist_ok=True)
         args.emit_harness.write_text(json.dumps(emit_harness(report, root, args.blueprints_dir), indent=2) + "\n",
                                      encoding="utf-8")

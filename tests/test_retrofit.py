@@ -426,6 +426,20 @@ class LockFileTests(unittest.TestCase):
             self.assertEqual((out / "scaffold.lock.json").read_text(), "mine")
             self.assertTrue((out / "scaffold.lock.json.scaffold-proposed").exists())
 
+    def test_hashes_ignore_line_endings_and_files_outside_the_project(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            hashes = []
+            for name, ending in (("lf", b"\n"), ("crlf", b"\r\n")):
+                out = Path(tmp) / name
+                out.mkdir()
+                (out / "CLAUDE.md").write_bytes(b"a" + ending + b"b" + ending)
+                (Path(tmp) / "outside.txt").write_text("x")
+                run = {**self.RUN, "files": {"created": ["CLAUDE.md", "deleted.md", "../outside.txt"]}}
+                self.assertEqual(self.lock(out, run).returncode, 0)
+                hashes.append(json.loads((out / "scaffold.lock.json").read_text())["files"]["hashes"])
+            self.assertEqual(hashes[0], hashes[1])
+            self.assertEqual(list(hashes[0]), ["CLAUDE.md"])
+
     def test_rejects_passed_status_with_failing_result(self) -> None:
         bad = json.loads(json.dumps(self.RUN))
         bad["verify"]["results"][0]["exitCode"] = 1

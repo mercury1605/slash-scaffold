@@ -1,6 +1,6 @@
 # Interview script
 
-Three waves, each one AskUserQuestion call with up to 4 questions. Each question has 2 to 4
+Three waves for a new project, one for an existing one, each one AskUserQuestion call with up to 4 questions. Each question has 2 to 4
 options; the tool adds "Other" automatically, which is how users type a custom answer.
 Keep `header` labels at 12 characters or fewer. Put the recommended option first with
 "(Recommended)" in its label, and give every option a one-line `description` that explains the
@@ -28,7 +28,7 @@ pre-flight table instead.
 | `depth` | `slice`, `skeleton` | Boilerplate depth |
 | `harness` | `minimal`, `standard`, `full` | AI harness level |
 | `extras` | comma list of `openapi`, `docker`, `team-kit`, `context7` | Extras |
-| `skills` | `default` (default), `none`, or a comma list of `code-review`, `commit-commands`, `context7`, `skill-creator`, `ui-ux-pro-max`, `impeccable` | Skills (project-scope plugins). `none` skips them all |
+| `skills` | `default` (default for a new project), `none` (default for an existing one), or a comma list of `code-review`, `commit-commands`, `context7`, `skill-creator`, `ui-ux-pro-max`, `impeccable` | Skills (project-scope plugins). `none` skips them all |
 | `hooks` | `none` (default), or a comma list of `stop-verify`, `guard-harness` | Extra hooks (standard and full harness only) |
 | `roles` | `none` (default), `review` | Agent roles: `review` adds the read-only `reviewer` subagent (harness `standard` or `full` only) |
 | `git` | `true` (default), `false` | Not asked. `false` skips `git init` and the first commit |
@@ -36,7 +36,7 @@ pre-flight table instead.
 Example: `/slash-scaffold:scaffold todo app stack=fastapi arch=layered db=sqlite harness=standard --yes`.
 With `--yes` and all required keys present (`stack`, `arch`), use the recommended default for every
 other question and do not call AskUserQuestion at all. This is how headless runs (`claude -p`) and
-CI use the skill.
+CI use the skill. In retrofit mode no key is required.
 
 ## Hub hint (greenfield and retrofit, every stack)
 
@@ -46,11 +46,37 @@ line: "This looks like one of several repositories. A context hub (experimental)
 backlog in one place: run `/scaffold hub` in the parent folder, then `hub=../hub` here." If the hub already
 exists, only the second step is needed. Never add `hub=` without the user asking.
 
-## Wave 1 of 3: Foundation
+## Retrofit: the only wave
+
+For an existing project, ask only what the inspector cannot find out. State what was detected in one line
+("Detected: Next.js 15 with pnpm, no tests configured."), then ask these three in one call. A wrong detection
+is corrected in the pre-flight ("Change something").
+
+1. **Gotchas** (header `Gotchas`): "What do Claude or new teammates keep getting wrong here?"
+   - "Nothing yet (Recommended)": add them to `CLAUDE.md` later, when a mistake repeats.
+   - One option with a concrete candidate from the inspection, for example "Two package managers: use pnpm only".
+   The user types their own through "Other".
+2. **Never touch** (header `Never touch`, `multiSelect: true`): "Which files must Claude never edit?" Offer up
+   to 4 concrete paths: `signals.generatedDirs` that are committed (`vendor`, `src/__generated__`), or a
+   legacy folder. `.env` files and lockfiles are always blocked, so say so and do not offer them. Fewer than 2
+   candidates: offer "Nothing else" and the one candidate.
+3. **Ask first** (header `Ask first`, `multiSelect: true`): "Which steps need your approval?"
+   - "Database migrations", when `signals.migrations` is not empty
+   - "New dependencies"
+   - "Deploy or release commands"
+
+Put the answers in the emitted `harness.json` before rendering: gotchas are appended to `gotchas`; never-touch
+paths become globs in `protectedPaths` (`vendor/*` also covers its subfolders), which the edit hook of the
+standard and full harness blocks; the approval steps become one more gotcha, "Ask the user before: ...".
+
+Everything else takes the argument value or this default, is shown in the pre-flight and can be changed there:
+`harness=standard`, `team=solo`, `hooks=none`, `roles=none`, `skills=none` (plugins are third-party code, so an
+existing project gets them only when the user names them), project name = folder name. Keep the current
+layout: `arch`, `db`, `pm`, `layout`, `quality` and `depth` do not apply.
+
+## Wave 1 of 3: Foundation (greenfield)
 
 Start the message with the one-line inspection summary, then ask.
-
-### Greenfield
 
 1. **Stack** (header `Stack`)
    - "Next.js full-stack (Recommended)": TypeScript, App Router, API routes and UI in one app.
@@ -76,22 +102,6 @@ Start the message with the one-line inspection summary, then ask.
      empty and has a meaningful name.
    - "<slug from the idea>" derived from the free text in `$ARGUMENTS`, if any.
    The user can type another name through "Other". Validate it as kebab-case.
-
-### Retrofit
-
-Do not ask for the stack. State what was detected ("Detected: Next.js 15 with pnpm, no tests
-configured.") and ask:
-
-1. **Is this right?** (header `Detected`): "Yes, that's my stack (Recommended)" / "No, let me
-   correct it". On "No", ask a follow-up for the stack.
-2. **What to add** (header `Scope`, `multiSelect: true`):
-   - "AI harness": CLAUDE.md, docs and Claude Code settings tailored to this repo.
-   - "Quality gates": lint, format and test setup if missing, plus CI.
-   - "Example slice": a `tasks` module that shows the target architecture.
-   - "Team kit": module ownership guide and GitHub templates.
-3. **Architecture** (header `Architecture`): describe what the current layout looks like, and
-   offer "Keep current layout (Recommended)", "Modular monolith", "Layered". Retrofit never moves
-   existing files; a different architecture only affects new code and the docs.
 
 ## Wave 2 of 3: Data and quality
 
