@@ -78,17 +78,18 @@ MAKE_CHECKS = {
 # A CI command is pre-approved and run by /verify, so only these exact forms count: a known checker with plain
 # paths and harmless flags. Anything else is listed under signals and left for the user to decide.
 CI_RUNNER = r"(?:(?:uv|poetry|pipenv) run |npx |pnpm exec |yarn |python3? -m )?"
-CI_ARGS = (r"(?: +(?:[\w.][\w./-]*|-[vqxst]+|--(?:check|diff|strict|noEmit|verbose|quiet|cov(?:=[\w./-]+)?"
+CI_ARGS = (r"(?: +(?:(?!\S*\.\.)[\w.][\w./-]*|-[vqxst]+|--(?:check|diff|strict|noEmit|verbose|quiet|cov(?:=[\w./-]+)?"
            r"|cov-report=[\w-]+|max-warnings(?:=0)?)))*")
 CI_CHECKS = {
     "format-check": r"(?=.* --check(?: |$))(?:ruff format|black|prettier)" + CI_ARGS,
     "lint": r"(?:ruff check|flake8|pylint|eslint)" + CI_ARGS,
-    "typecheck": rf"(?:(?:mypy|pyright){CI_ARGS}|(?=.* --noEmit(?: |$))tsc{CI_ARGS})",
+    "typecheck": rf"(?:(?:mypy|pyright){CI_ARGS}|(?=.* --noEmit(?: |$))tsc(?: +-p +[\w][\w./-]*)?{CI_ARGS})",
     "test": rf"(?:(?:pytest|unittest){CI_ARGS}|tox)",
 }
 # Lines that may stand next to a check in the same step without changing what it means.
 CI_SETUP = r"(?:python3? -m )?(?:(?:uv )?pip3?|uv|npm|pnpm|yarn|poetry|pipenv) (?:install|ci|sync)\b[^$&|;<>`\\]*|set -[\w -]+"
-CI_SECRET = re.compile(r"(?i)\s-[pu]\b|passw|token|secret|api.?key|authorization|bearer|://[^/\s]*@")
+CI_SECRET = re.compile(r"(?i)(?:login|curl|mysql).*\s-[pu]|--pass[\s=]|passw|token|secret|(?:api|access).?key|authorization|bearer"
+                       r"|://[^/\s]*@")
 
 
 # ---------------------------------------------------------------- helpers
@@ -254,17 +255,19 @@ def detect_python(root: Path) -> dict | None:
     toml_text = pyproject["_raw"] if "_raw" in pyproject else json.dumps(pyproject)
     raw = toml_text.lower() + "\n" + req.lower()
     # Files that declare development tools. Not used to detect the stack: they also hold prose and docs dependencies.
-    declared = [*root.glob("*requirements*.txt"), *root.glob("requirements/*.txt"), *root.glob("requirements/*.in"),
+    declared = [*(p for pattern in ("*requirements*", "requirements/*") for ext in (".txt", ".in")
+                  for p in root.glob(pattern + ext)),
                 *(root / name for name in ("setup.py", "setup.cfg", "tox.ini", "Pipfile"))]
     extra = re.sub(r"#.*", "", "\n".join(map(read_text, declared)).lower())
+    extra = re.sub(r"^keywords\s*=.*(?:\n[ \t]+.*)*|\bkeywords\s*=\s*\[[^\]]*\]", "", extra, flags=re.M)
     tool = pyproject.get("tool", {}) if "_raw" not in pyproject else {}
 
     def has(name: str) -> bool:
         return re.search(rf"(^|[\"'\s\[,]){re.escape(name)}([\]\"'\s<>=~!;,\[]|$)", raw, re.M) is not None
 
     def uses(name: str) -> bool:
-        """Configured, or declared as a requirement: `name`, `"name[extra]>=1"`, `name = "*"`; never a word in prose."""
-        requirement = rf"(?:^|[\"'])[ \t]*{name}(?:\[[^\]\n]*\])?[ \t]*(?:[<>=~!;][^\"'\n]*)?(?:[\"']|$)"
+        """Configured, or declared as a requirement: `name`, `"name[extra]>=1"`, `name = "*"`, `deps = name`; never prose."""
+        requirement = rf"(?:^|[\"';]|^[\w.-]+[ \t]*=)[ \t]*{name}(?:\[[^\]\n]*\])?[ \t]*(?:[<>=~!;][^\"'\n]*)?(?:[\"']|$)"
         return (name in tool or f"[tool.{name}" in raw or has(name)
                 or re.search(rf"^\[(?:tool:)?{name}\]|{requirement}", extra, re.M) is not None)
 
@@ -277,9 +280,10 @@ def detect_python(root: Path) -> dict | None:
     uses_ruff = uses("ruff")
     uses_mypy = uses("mypy")
     uses_pytest = (uses("pytest")
-                   or any((root / name).exists() for name in ("pytest.ini", "conftest.py", "tests/conftest.py"))
+                   or any((root / name).exists() for name in ("pytest.ini", "conftest.py"))
+                   or any((root / "tests").rglob("conftest.py"))
                    or any(re.search(r"^(?:import|from) pytest\b", read_text(p), re.M)
-                          for p in sorted((root / "tests").glob("test_*.py"))[:20]))
+                          for p in sorted((root / "tests").rglob("test_*.py"))[:20]))
     commands = {
         "install": install,
         "dev": None,
@@ -346,8 +350,8 @@ def detect_stack(root: Path) -> dict:
 
 def make_targets(root: Path) -> list[str]:
     text = next((read_text(root / n) for n in ("GNUmakefile", "makefile", "Makefile") if (root / n).is_file()), "")
-    text = re.sub(r"^define\b.*?^endef", "", text, flags=re.M | re.S)
-    names = [name for line in re.findall(r"^([^\s:#=][^:=#\n]*)::?(?!=|:=)", text, re.M) for name in line.split()]
+    text = re.sub(r"^[ \t]*(?:override[ \t]+)?define\b.*?^[ \t]*endef", "", text, flags=re.M | re.S)
+    names = [name for line in re.findall(r"^(?!vpath\b)([^\s:#=$][^:=#\n]*)::?(?!=|:=)", text, re.M) for name in line.split()]
     return [name for name in dict.fromkeys(names) if re.fullmatch(r"[A-Za-z0-9][\w.-]*", name)]
 
 
@@ -367,9 +371,10 @@ def ci_commands(root: Path) -> list[tuple[str, bool]]:
     for path in sorted((root / ".github/workflows").glob("*.y*ml")):
         text = read_text(path)
         lines = text.splitlines()
+        end = 0  # of the last block: a `run:` inside one is text, not a step
         for i, line in enumerate(lines):
             m = re.match(r"(\s*(?:-\s+)?)run:\s*(.*)$", line)
-            if not m:
+            if not m or i < end:
                 continue
             script = m.group(2).strip()
             block = []
@@ -377,6 +382,7 @@ def ci_commands(root: Path) -> list[tuple[str, bool]]:
                 if following.strip() and len(following) - len(following.lstrip()) <= len(m.group(1)):
                     break
                 block.append(following.strip())
+            end = i + 1 + len(block)
             if script[:1] in ("|", ">"):
                 script = (" " if script[0] == ">" else "\n").join(block).strip()
             elif any(block):  # a plain value continued on the next lines
@@ -384,12 +390,18 @@ def ci_commands(root: Path) -> list[tuple[str, bool]]:
             elif len(script) > 1 and script[0] == script[-1] and script[0] in "'\"":
                 script = script[1:-1]
             script = re.sub(r"[ \t]*\\\n", " ", script)
-            script = re.sub(r"(<<-?\s*['\"]?(\w+)[^\n]*)\n.*?^\2$", r"\1", script, flags=re.M | re.S)  # file content
-            commands = [c for c in map(str.strip, script.split("\n")) if c and not c.startswith("#")]
-            usable = "working-directory" not in text and all(
-                re.fullmatch(CI_SETUP, c) or any(is_ci_check(c, name) for name in CI_CHECKS) for c in commands)
+            commands, heredoc = [], None
+            for command in map(str.strip, script.split("\n")):
+                if heredoc:  # file content, not commands
+                    heredoc = None if command == heredoc else heredoc
+                elif command and not command.startswith("#"):
+                    commands.append(command)
+                    opened = re.search(r"(?<!<)<<(?!<)-?\s*['\"]?([\w-]+)", command)
+                    heredoc = opened.group(1) if opened else None
+            checks = {c for c in commands if any(is_ci_check(c, name) for name in CI_CHECKS)}
+            usable = "working-directory" not in text and all(c in checks or re.fullmatch(CI_SETUP, c) for c in commands)
             for command in commands:
-                if not SHELL_SYNTAX.match(command) and not CI_SECRET.search(command):
+                if command in checks or not (SHELL_SYNTAX.match(command) or CI_SECRET.search(command)):
                     found[command] = found.get(command, False) or usable
     return list(found.items())
 
