@@ -160,7 +160,7 @@ Then show:
 2. `created`: files to create. `proposed`: files that already exist, so the new version goes next to them as
    `*.scaffold-proposed`. `unchanged`: files skipped because they already have this content.
 3. `settingsDiff` as a `diff` block: what the proposal adds to the user's `.claude/settings.json`.
-4. The interview answers as the dry run printed them (`gotchas`, `protectedPaths`). If one is missing, it is
+4. The interview answers as the dry run printed them (`gotchas`, `ask`, `protectedPaths`). If one is missing, it is
    not in `harness.json`: add it and run the dry run again. When `.claude/settings.json` or
    `.claude/hooks/config.json` is in `proposed`, say that the hooks and protected paths work only after the
    user accepts those proposals.
@@ -215,7 +215,7 @@ covers item 6.
    file (it writes `<file>.scaffold-proposed` instead). Without `python3`, render the templates by
    hand following the rules in the renderer's docstring: keep `<!-- if:<tag> -->` blocks whose tag
    is active (`standard` for standard and full, `full`, `team`, and `rules` in retrofit or else `claudemd`), fill every `{{PLACEHOLDER}}`
-   from `harness.json`, and build `.claude/settings.json` from its `verify`, `allow`, `deny` and
+   from `harness.json`, and build `.claude/settings.json` from its `verify`, `allow`, `ask`, `deny` and
    `secretFiles`. What each level adds:
    - `minimal`: `CLAUDE.md` (commands, definition of done, architecture rules, conventions, gotchas). In
      retrofit mode `.claude/rules/slash-scaffold.md` instead (commands, definition of done, gotchas).
@@ -270,7 +270,9 @@ covers item 6.
    some instead of inventing commands. For an existing `.claude/settings.json`, `REVIEW.md` and the like
    the new version becomes `*.scaffold-proposed`; the settings proposal is the user's file with the new
    permission rules merged in. The instructions go in `.claude/rules/slash-scaffold.md`, which Claude Code loads
-   next to the user's own `CLAUDE.md` or `AGENTS.md`. Never create a `CLAUDE.md` here: Claude Code stops reading
+   next to the user's own `CLAUDE.md` or `AGENTS.md`. `.worktreeinclude` lists the git-ignored `.env*` files, so a
+   new worktree gets a copy. Never write `permissions.defaultMode` or touch `.claude/settings.local.json`.
+   Never create a `CLAUDE.md` here: Claude Code stops reading
    `AGENTS.md` once one exists. (A `CLAUDE.md` that an earlier `/scaffold` run generated stays the instructions
    file; the renderer detects it.) Tell the user every entry of the inspector's `warnings`; when one suggests a line for
    `.claude/rules/slash-scaffold.md`, add it to that file after rendering. Also mention existing `.cursorrules` or Copilot instructions in the report.
@@ -386,7 +388,8 @@ Keep it short and concrete:
 4. Skills, when any were enabled: say they are enabled for this project only, and that on first launch Claude
    Code will ask to install them (accept once, or run the `claude plugin install ... --scope project`
    lines from the report). Say that `skills=none` skips them.
-5. Standard or full harness: say that hook events are logged locally to `.claude/logs/hooks.jsonl` (no
+5. Standard or full harness: say that the `allow` rules and hooks in `.claude/settings.json` start working on each
+   teammate's machine once they trust the folder in Claude Code (`ask` and `deny` rules always apply). Also say that hook events are logged locally to `.claude/logs/hooks.jsonl` (no
    prompts, commands or output), that `/metrics` reads it, and that creating `.claude/hook-log.off` turns
    it off.
 6. Suggested next steps: say whether Step 7b created the repository and first commit. If it was

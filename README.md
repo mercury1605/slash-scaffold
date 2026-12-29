@@ -136,6 +136,9 @@ files** and never adds an example slice, tests or CI. Default plugins are left o
 - Your `.claude/settings.json`, `REVIEW.md` and friends are kept. If one already exists, the new
   version is written next to it as `<file>.scaffold-proposed`; for settings, the proposal is your
   file with the new permission rules merged in. Review with `diff`, accept by renaming.
+- The rules allow your check commands, ask before `git push`, and block reading `.env` files (not
+  `.env.example`) and editing committed `vendor` or generated folders. `.worktreeinclude` makes new Claude Code
+  worktrees start with your git-ignored `.env` files.
 - Your existing checks are run once before anything is written (a baseline), so a failure that was
   already there is never blamed on the scaffold.
 - If the project has no lint or test command yet, the generated rules file says so instead of

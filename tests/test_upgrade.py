@@ -247,6 +247,8 @@ class UpgradeTests(unittest.TestCase):
         self.assertNotIn(plan_feature + ".scaffold-proposed", upgrade(self.project, "--dry-run")["proposed"])
         (self.project / "CLAUDE.md").unlink()
         self.assertIn(plan_feature + ".scaffold-proposed", upgrade(self.project)["proposed"])
+        proposal = json.loads((self.project / ".claude/settings.json.scaffold-proposed").read_text(encoding="utf-8"))
+        self.assertEqual(proposal["permissions"]["ask"], ["Bash(git push *)"])
         self.assertIn("slash-scaffold.md", (self.project / (plan_feature + ".scaffold-proposed")).read_text(encoding="utf-8"))
         # Moved for good: a CLAUDE.md the user writes later is their own.
         (self.project / "CLAUDE.md").write_text("the team's own\n", encoding="utf-8")

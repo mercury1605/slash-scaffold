@@ -68,6 +68,8 @@ Chạy `/scaffold` trong thư mục đã có code (retrofit). Plugin **không ba
 
 Lệnh, điều kiện "xong" và các lỗi hay gặp nằm trong `.claude/rules/slash-scaffold.md`. Claude Code đọc file này cùng với `CLAUDE.md` hoặc `AGENTS.md` của bạn, nên hai file đó được giữ nguyên.
 
+Quyền trong `.claude/settings.json`: cho chạy sẵn các lệnh kiểm tra của dự án, hỏi trước khi `git push`, chặn đọc file `.env` (trừ `.env.example`) và chặn sửa thư mục `vendor` hoặc code sinh tự động đã commit. `.worktreeinclude` giúp worktree mới của Claude Code có sẵn các file `.env` bị gitignore.
+
 Plugin chỉ hỏi một lượt (lỗi hay gặp, file không được đụng, bước cần bạn duyệt), rồi in kế hoạch: file sẽ tạo, file đề xuất, thay đổi trong `.claude/settings.json`. Chưa có gì được ghi cho đến khi bạn đồng ý (hoặc truyền `--yes`).
 
 Dự án tạo bằng bản cũ có thể nâng cấp bằng `/slash-scaffold:scaffold upgrade`.

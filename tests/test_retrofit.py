@@ -406,7 +406,9 @@ class RetrofitRenderTests(unittest.TestCase):
         self.assertEqual(merged["model"], "opus")  # user setting kept
         self.assertIn("Bash(make *)", merged["permissions"]["allow"])  # user rule kept
         self.assertIn("Bash(npm run lint)", merged["permissions"]["allow"])  # project's real check command
-        self.assertIn("Read(./.env)", merged["permissions"]["deny"])
+        self.assertIn("Read(.env)", merged["permissions"]["deny"])
+        self.assertEqual(merged["permissions"]["ask"], ["Bash(git push *)"])
+        self.assertNotIn("defaultMode", merged["permissions"])
 
     def test_rendered_claude_md_uses_real_commands_and_no_slice_claims(self) -> None:
         self.retrofit({"package.json": json.dumps(NEXT_PKG), "src/services/a.ts": "export {}\n",
@@ -451,18 +453,50 @@ class RetrofitRenderTests(unittest.TestCase):
         run("inspect_project.py", str(self.dir), "--emit-harness", str(self.harness))
         data = json.loads(self.harness.read_text(encoding="utf-8"))
         data["gotchas"].append("Never edit: vendor/")
-        data["protectedPaths"] = ["vendor/*"]
+        self.assertEqual(data["protectedPaths"], ["vendor/*"])  # committed, so the inspector adds it
+        data["ask"].append("Bash(npm install *)")
         self.harness.write_text(json.dumps(data), encoding="utf-8")
         plan = json.loads(self.render("--dry-run").stdout)
         self.assertIn("Never edit: vendor/", plan["gotchas"])
         self.assertEqual(plan["protectedPaths"], ["vendor/*"])
+        self.assertEqual(plan["ask"], ["Bash(git push *)", "Bash(npm install *)"])
         self.assertEqual(self.render().returncode, 0)
         self.assertIn("- Never edit: vendor/", (self.dir / RULES).read_text(encoding="utf-8"))
+        permissions = json.loads((self.dir / ".claude/settings.json").read_text(encoding="utf-8"))["permissions"]
+        self.assertIn("Edit(/vendor/*)", permissions["deny"])
+        self.assertIn("Bash(npm install *)", permissions["ask"])
         for path, code in (("vendor/lib/a.js", 2), ("src/a.js", 0)):
             hook = subprocess.run([sys.executable, str(self.dir / ".claude/hooks/protect_paths.py")], text=True,
                                   input=json.dumps({"cwd": str(self.dir), "tool_input": {"file_path": path}}),
                                   capture_output=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(self.dir)})
             self.assertEqual(hook.returncode, code, path)
+
+    @unittest.skipUnless(shutil.which("git"), "needs git")
+    def test_env_files_and_generated_folders(self) -> None:
+        write(self.dir, {"package.json": json.dumps(NEXT_PKG), ".gitignore": ".env\n.env.staging\nnode_modules/\nthird_party/\n",
+                         ".env": "", ".env.example": "", ".env.test": "", "apps/ä b/.env.staging": "",
+                         "node_modules/a.js": "", "third_party/a.js": "", "src/[id]/__generated__/a.ts": ""})
+        subprocess.run(["git", "init", "-q", str(self.dir)], check=True)
+        run("inspect_project.py", str(self.dir), "--emit-harness", str(self.harness))
+        data = json.loads(self.harness.read_text(encoding="utf-8"))
+        self.assertEqual(data["deny"], ["Read(.env)", "Read(.env.local)", "Read(.env.*.local)", "Read(.env.test)",
+                                        "Read(.env.staging)"])
+        self.assertEqual(data["protectedPaths"], ["src/[[]id]/__generated__/*"])  # what git ignores is build output
+        self.assertIn(".worktreeinclude", json.loads(self.render().stdout)["created"])
+        lines = (self.dir / ".worktreeinclude").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(lines[1:], ["/.env", "/apps/ä b/.env.staging"])  # .env.test is tracked: a worktree has it
+        # The user's own list from now on.
+        (self.dir / ".worktreeinclude").write_text("mine\n", encoding="utf-8")
+        run("inspect_project.py", str(self.dir), "--emit-harness", str(self.harness))
+        self.assertNotIn("worktreeinclude", self.render("--dry-run").stdout)
+
+    def test_broken_ask_rules_are_rejected(self) -> None:
+        write(self.dir, {"package.json": json.dumps(NEXT_PKG)})
+        run("inspect_project.py", str(self.dir), "--emit-harness", str(self.harness))
+        data = json.loads(self.harness.read_text(encoding="utf-8"))
+        for ask in ("Bash(git push *)", ["git push"], [None]):
+            self.harness.write_text(json.dumps({**data, "ask": ask}), encoding="utf-8")
+            self.assertIn("ask must be a list of permission rules", self.render("--dry-run").stderr)
 
     def test_dry_run_reports_what_would_stop_the_real_run(self) -> None:
         write(self.dir, {"package.json": json.dumps(NEXT_PKG)})

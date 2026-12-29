@@ -176,7 +176,7 @@ def merged_settings(project: Path, rendered: Path, team: bool = False, roles: li
     # The minimal level renders neither rules nor hook scripts, so it must not register any.
     if "permissions" in fresh:
         perms = merged.setdefault("permissions", {})
-        for key in ("allow", "deny"):
+        for key in fresh["permissions"]:  # allow, deny and, in an existing project, ask
             perms[key] = list(dict.fromkeys(perms.get(key, []) + fresh["permissions"].get(key, [])))
     if "hooks" in fresh:
         render_harness.merge_hooks(merged, team, roles=roles)

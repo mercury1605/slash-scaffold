@@ -37,9 +37,8 @@ the PR that makes it stale.
 The redesign, in the order set by #69 (done: #71 fixture repositories, #72 inspector signals and dry run):
 
 1. #73: core pack, in three pull requests. Done: the rules file (existing projects get
-   `.claude/rules/slash-scaffold.md` and no `CLAUDE.md`, which also closes #78). Next: permissions (`ask` for
-   `git push` and the "Ask first" interview answers, today a line in the rules file; `deny` rules from `signals`)
-   and `.worktreeinclude`. Then `/check` instead of `/verify` (an upgrade adds `/check` and leaves `/verify`),
+   `.claude/rules/slash-scaffold.md` and no `CLAUDE.md`, #78), permissions (`ask`, `deny` from `signals`) and
+   `.worktreeinclude`. Next: `/check` instead of `/verify` (an upgrade adds `/check` and leaves `/verify`),
    `onFailure: "block"` on safety hooks, and `log_event` and `/metrics` out of the defaults.
 2. #74: Jira and GitHub recipes.
 3. #75: delete the blueprints, only after the fixtures are green on `main`.

@@ -52,6 +52,9 @@ IGNORED_DIRS = {
 GENERATED_DIRS = {d for d in IGNORED_DIRS if "cache" not in d and d not in (".git", ".idea", ".vscode", "env")} | {
     "vendor", "third_party", "generated", "__generated__",
 }
+# The generated folders a repository can hold on purpose; the others are install or build output.
+COMMITTED_DIRS = {"vendor", "third_party", "generated", "__generated__"}
+ENV_TEMPLATES = (".example", ".sample", ".template")  # same as in protect_paths.py
 MIGRATION_DIRS = {"migrations", "migrate", "alembic"}
 SIGNAL_LIMIT = 15  # entries per list, so the report stays small in a large repository
 SIGNAL_DEPTH = 4
@@ -476,6 +479,15 @@ def hidden_agents_md(root: Path) -> tuple[Path | None, list[str]]:
                        and not any(includes(path, root / name) for path in [*hiding, root / RULES_FILE])]
 
 
+def git_ignored(root: Path, paths: list[str]) -> set[str]:
+    """Which of these paths git ignores; none without git or outside a repository."""
+    if not paths or not shutil.which("git"):
+        return set()
+    done = subprocess.run(["git", "-c", "core.quotePath=false", "check-ignore", "--stdin"], cwd=root,
+                          input="\n".join(paths).encode(), capture_output=True)
+    return set(done.stdout.decode("utf-8", errors="replace").splitlines())
+
+
 def find_warnings(root: Path) -> list[str]:
     hiding, names = hidden_agents_md(root)
     # A CLAUDE.md above the project belongs to something bigger: the import goes in our own rules file.
@@ -483,8 +495,7 @@ def find_warnings(root: Path) -> list[str]:
     warnings = [f"{Path(os.path.relpath(hiding, root)).as_posix()} exists, so Claude Code does not read {name}. Suggest "
                 f"adding the line `@{Path(os.path.relpath(root / name, target.parent)).as_posix()}` to {rel(target, root)}."
                 for name in names]
-    if shutil.which("git") and subprocess.run(["git", "check-ignore", "-q", RULES_FILE], cwd=root,
-                                              capture_output=True).returncode == 0:
+    if git_ignored(root, [RULES_FILE]):
         warnings.append("Git ignores .claude/, so teammates and fresh clones do not get the rules, settings and hooks "
                         "there. Suggest ignoring only .claude/settings.local.json.")
     return warnings
@@ -600,6 +611,14 @@ def emit_harness(report: dict, root: Path, blueprints_dir: Path | None) -> dict:
         # A blueprint whose gotchas describe its own template lists the portable ones separately.
         gotchas = bp.get("retrofitGotchas", bp.get("gotchas", [])) + gotchas[:1]
 
+    signals = report["signals"]
+    env_files = [path for path in signals["envFiles"] if not path.endswith((*ENV_TEMPLATES, "…"))]
+    ignored = git_ignored(root, env_files + signals["generatedDirs"])
+    committed = [path for path in signals["generatedDirs"]
+                 if path not in ignored and path.split("/")[-1] in COMMITTED_DIRS]
+    # By file name, so a rule matches at any depth. Not `.env.*`: that would hide .env.example too.
+    secrets = dict.fromkeys([".env", ".env.local", ".env.*.local", *(path.split("/")[-1] for path in env_files)])
+
     named = [
         ("install", "Install dependencies"),
         ("dev", "Start the dev server"),
@@ -613,8 +632,12 @@ def emit_harness(report: dict, root: Path, blueprints_dir: Path | None) -> dict:
         "commands": [{"name": n, "run": commands[n], "purpose": p} for n, p in named if commands.get(n)],
         "verify": report["verify"],
         "allow": ["Bash(git status)", "Bash(git diff *)", "Bash(git log *)"],
-        "deny": [],
-        "secretFiles": [".env", ".env.*"],
+        "ask": ["Bash(git push *)"],
+        "deny": [f"Read({name})" for name in secrets],
+        "secretFiles": [],
+        "protectedPaths": [path.replace("[", "[[]") + "/*" for path in committed],
+        # An existing .worktreeinclude is the user's own list.
+        "worktreeInclude": [path for path in env_files if path in ignored and not (root / ".worktreeinclude").exists()],
         "database": {"existing": "Use the project's existing database setup and configuration."},
         "schemaChange": "Follow the migration approach already used in this repository; never change a production database by hand.",
         "testing": "Follow the existing test layout and tools. Every behaviour change needs a test that fails without it.",
