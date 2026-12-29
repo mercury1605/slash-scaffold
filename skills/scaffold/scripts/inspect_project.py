@@ -10,12 +10,15 @@ Prints one JSON object describing the folder:
                   frameworkVersion, notes
   packageManager  npm | pnpm | yarn | bun | uv | poetry | pip | go | cargo | maven | gradle | null
   commands        {dev, install, format-check, lint, typecheck, test, build}: commands that already
-                  exist in the project (from package.json scripts, pyproject tools, ...), or null
+                  exist in the project (package.json scripts, pyproject tools, Makefile targets, GitHub Actions,
+                  ...) or that the toolchain provides (go test), or null
   verify          ordered list of {name, run} built from those commands
+  signals         configuration facts within a size limit: generatedDirs (generated, vendored and build
+                  folders), envFiles (never their content), migrations, ciCommands (GitHub Actions `run`
+                  lines), makeTargets, formatters, truncated (the lists cut to keep this report small)
   architecture    {guess: modular-monolith | layered | unknown, evidence: [...]}
   harnessFiles    existing AI/team files (CLAUDE.md, AGENTS.md, .claude/settings.json, ...)
   tools           versions of git, node, npm, pnpm, python3, uv, docker (null when missing)
-  tree            the top two levels of the project, without dependency and build folders and harness files
 
 With --emit-harness, also writes a harness.json (same format as blueprints/<id>/harness.json) for
 the existing project, so render_harness.py can generate a retrofit harness whose commands are the
@@ -26,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -42,6 +46,14 @@ IGNORED_DIRS = {
     ".git", "node_modules", ".venv", "venv", "env", "__pycache__", ".next", "dist", "build", "out",
     "target", ".mypy_cache", ".ruff_cache", ".pytest_cache", ".turbo", "coverage", ".idea", ".vscode",
 }
+# Caches are left out: there is one in every Python package, and nobody edits them.
+# `env` can be a source folder; a virtual environment is recognised by its pyvenv.cfg instead.
+GENERATED_DIRS = {d for d in IGNORED_DIRS if "cache" not in d and d not in (".git", ".idea", ".vscode", "env")} | {
+    "vendor", "third_party", "generated", "__generated__",
+}
+MIGRATION_DIRS = {"migrations", "migrate", "alembic"}
+SIGNAL_LIMIT = 15  # entries per list, so the report stays small in a large repository
+SIGNAL_DEPTH = 4
 HARNESS_DIR = Path(__file__).resolve().parent.parent / "harness"
 # Files /scaffold itself writes: listing them as project structure would change the next run's output.
 HARNESS_FILES = {"scaffold.lock.json"} | {
@@ -52,11 +64,32 @@ HARNESS_FILES = {"scaffold.lock.json"} | {
 MODULAR_DIRS = {"modules", "features", "domains", "slices"}
 LAYERED_DIRS = {"controllers", "routes", "routers", "services", "repositories", "repository", "models", "handlers"}
 HARNESS_CANDIDATES = [
-    "CLAUDE.md", "AGENTS.md", ".claude/settings.json", ".claude/settings.local.json", ".claude/commands",
+    "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".mcp.json", ".worktreeinclude",
+    ".claude/rules", ".claude/settings.json", ".claude/settings.local.json", ".claude/commands",
     ".claude/skills", ".claude/agents", ".claude/hooks", "docs/architecture.md", "specs", "intent", "REVIEW.md", ".github/workflows", ".github/pull_request_template.md",
     ".github/ISSUE_TEMPLATE", "CONTRIBUTING.md", ".cursorrules", ".github/copilot-instructions.md",
 ]
+SHELL_SYNTAX = re.compile(r"#|(?:for|while|do|done|if|then|elif|else|fi|case|esac|set|export|echo)\b|\w+=")
 VERIFY_ORDER = ["format-check", "lint", "typecheck", "test", "build"]
+MAKE_CHECKS = {
+    "format-check": ("format-check", "fmt-check", "check-format"), "lint": ("lint",),
+    "typecheck": ("typecheck", "type-check"), "test": ("test",), "build": ("build",),
+}
+# A CI command is pre-approved and run by /verify, so only these exact forms count: a known checker with plain
+# paths and harmless flags. Anything else is listed under signals and left for the user to decide.
+CI_RUNNER = r"(?:(?:uv|poetry|pipenv) run |npx |pnpm exec |yarn |python3? -m )?"
+CI_ARGS = (r"(?: +(?:(?!\S*\.\.)[\w.][\w./-]*|-[vqxst]+|--(?:check|diff|strict|noEmit|verbose|quiet|cov(?:=[\w./-]+)?"
+           r"|cov-report=[\w-]+|max-warnings(?:=0)?)))*")
+CI_CHECKS = {
+    "format-check": r"(?=.* --check(?: |$))(?:ruff format|black|prettier)" + CI_ARGS,
+    "lint": r"(?:ruff check|flake8|pylint|eslint)" + CI_ARGS,
+    "typecheck": rf"(?:(?:mypy|pyright){CI_ARGS}|(?=.* --noEmit(?: |$))tsc(?: +-p +[\w][\w./-]*)?{CI_ARGS})",
+    "test": rf"(?:(?:pytest|unittest){CI_ARGS}|tox)",
+}
+# Lines that may stand next to a check in the same step without changing what it means.
+CI_SETUP = r"(?:python3? -m )?(?:(?:uv )?pip3?|uv|npm|pnpm|yarn|poetry|pipenv) (?:install|ci|sync)\b[^$&|;<>`\\]*|set -[\w -]+"
+CI_SECRET = re.compile(r"(?i)(?:login|curl|mysql).*\s-[pu]|--pass[\s=]|passw|token|secret|(?:api|access).?key|authorization|bearer"
+                       r"|://[^/\s]*@")
 
 
 # ---------------------------------------------------------------- helpers
@@ -72,11 +105,23 @@ def tool_version(cmd: list[str]) -> str | None:
     return m.group(0) if m else None
 
 
+def read_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8-sig", errors="replace")
+    except OSError:
+        return ""
+
+
 def read_json(path: Path) -> dict:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+    return data if isinstance(data, dict) else {}
+
+
+def node_deps(pkg: dict) -> dict:
+    return {**(pkg.get("dependencies") or {}), **(pkg.get("devDependencies") or {})}
 
 
 def read_toml(path: Path) -> dict:
@@ -147,8 +192,8 @@ def detect_node(root: Path) -> dict | None:
     pkg = read_json(root / "package.json")
     if not pkg:
         return None
-    deps = {**pkg.get("dependencies", {}), **pkg.get("devDependencies", {})}
-    scripts: dict[str, str] = pkg.get("scripts", {})
+    deps = node_deps(pkg)
+    scripts: dict[str, str] = pkg.get("scripts") or {}
     if (root / "pnpm-lock.yaml").exists():
         pm = "pnpm"
     elif (root / "yarn.lock").exists():
@@ -204,15 +249,27 @@ def detect_node(root: Path) -> dict | None:
 
 def detect_python(root: Path) -> dict | None:
     pyproject = read_toml(root / "pyproject.toml")
-    req = (root / "requirements.txt").read_text(encoding="utf-8") if (root / "requirements.txt").exists() else ""
+    req = read_text(root / "requirements.txt")
     if not pyproject and not req and not (root / "setup.py").exists():
         return None
     toml_text = pyproject["_raw"] if "_raw" in pyproject else json.dumps(pyproject)
     raw = toml_text.lower() + "\n" + req.lower()
+    # Files that declare development tools. Not used to detect the stack: they also hold prose and docs dependencies.
+    declared = [*(p for pattern in ("*requirements*", "requirements/*") for ext in (".txt", ".in")
+                  for p in root.glob(pattern + ext)),
+                *(root / name for name in ("setup.py", "setup.cfg", "tox.ini", "Pipfile"))]
+    extra = re.sub(r"#.*", "", "\n".join(map(read_text, declared)).lower())
+    extra = re.sub(r"^keywords\s*=.*(?:\n[ \t]+.*)*|\bkeywords\s*=\s*\[[^\]]*\]", "", extra, flags=re.M)
     tool = pyproject.get("tool", {}) if "_raw" not in pyproject else {}
 
     def has(name: str) -> bool:
         return re.search(rf"(^|[\"'\s\[,]){re.escape(name)}([\]\"'\s<>=~!;,\[]|$)", raw, re.M) is not None
+
+    def uses(name: str) -> bool:
+        """Configured, or declared as a requirement: `name`, `"name[extra]>=1"`, `name = "*"`, `deps = name`; never prose."""
+        requirement = rf"(?:^|[\"';]|^[\w.-]+[ \t]*=)[ \t]*{name}(?:\[[^\]\n]*\])?[ \t]*(?:[<>=~!;][^\"'\n]*)?(?:[\"']|$)"
+        return (name in tool or f"[tool.{name}" in raw or has(name)
+                or re.search(rf"^\[(?:tool:)?{name}\]|{requirement}", extra, re.M) is not None)
 
     if (root / "uv.lock").exists():
         pm, prefix, install = "uv", "uv run ", "uv sync"
@@ -220,14 +277,18 @@ def detect_python(root: Path) -> dict | None:
         pm, prefix, install = "poetry", "poetry run ", "poetry install"
     else:
         pm, prefix, install = "pip", "python -m ", "pip install -r requirements.txt" if req else "pip install -e ."
-    uses_ruff = "ruff" in tool or has("ruff")
-    uses_mypy = "mypy" in tool or has("mypy")
-    uses_pytest = has("pytest") or "pytest" in tool or (root / "tests").is_dir()
+    uses_ruff = uses("ruff")
+    uses_mypy = uses("mypy")
+    uses_pytest = (uses("pytest")
+                   or any((root / name).exists() for name in ("pytest.ini", "conftest.py"))
+                   or any((root / "tests").rglob("conftest.py"))
+                   or any(re.search(r"^(?:import|from) pytest\b", read_text(p), re.M)
+                          for p in sorted((root / "tests").rglob("test_*.py"))[:20]))
     commands = {
         "install": install,
         "dev": None,
-        "format-check": f"{prefix}ruff format --check ." if uses_ruff else (f"{prefix}black --check ." if has("black") else None),
-        "lint": f"{prefix}ruff check ." if uses_ruff else (f"{prefix}flake8" if has("flake8") else None),
+        "format-check": f"{prefix}ruff format --check ." if uses_ruff else (f"{prefix}black --check ." if uses("black") else None),
+        "lint": f"{prefix}ruff check ." if uses_ruff else (f"{prefix}flake8" if uses("flake8") else None),
         "typecheck": f"{prefix}mypy ." if uses_mypy else None,
         "test": (f"{prefix}pytest" if pm != "pip" else "python -m pytest") if uses_pytest else None,
         "build": None,
@@ -262,15 +323,17 @@ def detect_other(root: Path) -> dict | None:
                 "commands": {"install": "cargo fetch", "dev": "cargo run", "format-check": "cargo fmt --check",
                              "lint": "cargo clippy -- -D warnings", "typecheck": None, "test": "cargo test",
                              "build": "cargo build"}}
-    for wrapper, pm, cmds in (
-        ("mvnw", "maven", {"test": "./mvnw test", "build": "./mvnw -DskipTests package"}),
-        ("gradlew", "gradle", {"test": "./gradlew test", "build": "./gradlew build -x test"}),
+    for wrapper, pm, test, build in (
+        ("mvnw", "maven", "test", "-DskipTests package"),
+        ("gradlew", "gradle", "test", "build -x test"),
     ):
         if (root / wrapper).exists() or (root / ("pom.xml" if pm == "maven" else "build.gradle")).exists() \
                 or (pm == "gradle" and (root / "build.gradle.kts").exists()):
+            tool = f"./{wrapper}" if (root / wrapper).exists() else wrapper[:-1]  # mvn, gradle
             return {"id": "java-" + pm, "name": f"Java ({pm.capitalize()})", "language": "Java", "packageManager": pm,
                     "devUrl": "", "commands": {"install": None, "dev": None, "format-check": None, "lint": None,
-                                               "typecheck": None, **cmds}}
+                                               "typecheck": None, "test": f"{tool} {test}",
+                                               "build": f"{tool} {build}"}}
     return None
 
 
@@ -283,6 +346,106 @@ def detect_stack(root: Path) -> dict:
     found.setdefault("frameworkVersion", None)
     found.setdefault("notes", [])
     return found
+
+
+def make_targets(root: Path) -> list[str]:
+    text = next((read_text(root / n) for n in ("GNUmakefile", "makefile", "Makefile") if (root / n).is_file()), "")
+    text = re.sub(r"^[ \t]*(?:override[ \t]+)?define\b.*?^[ \t]*endef", "", text, flags=re.M | re.S)
+    names = [name for line in re.findall(r"^(?!vpath\b)([^\s:#=$][^:=#\n]*)::?(?!=|:=)", text, re.M) for name in line.split()]
+    return [name for name in dict.fromkeys(names) if re.fullmatch(r"[A-Za-z0-9][\w.-]*", name)]
+
+
+def is_ci_check(command: str, name: str) -> bool:
+    return len(command) <= 120 and re.fullmatch(CI_RUNNER + CI_CHECKS[name], command) is not None
+
+
+def ci_commands(root: Path) -> list[tuple[str, bool]]:
+    """(command, may be used as a check) for each `run:` line of the GitHub Actions workflows.
+
+    A command may be used only when its whole step is checks and installs in the repository root: another line
+    could change the folder, or put the command in a container, on another machine or behind a condition.
+
+    ponytail: line-based, because the standard library has no YAML parser; other CI systems are not read.
+    """
+    found: dict[str, bool] = {}
+    for path in sorted((root / ".github/workflows").glob("*.y*ml")):
+        text = read_text(path)
+        lines = text.splitlines()
+        end = 0  # of the last block: a `run:` inside one is text, not a step
+        for i, line in enumerate(lines):
+            m = re.match(r"(\s*(?:-\s+)?)run:\s*(.*)$", line)
+            if not m or i < end:
+                continue
+            script = m.group(2).strip()
+            block = []
+            for following in lines[i + 1:]:
+                if following.strip() and len(following) - len(following.lstrip()) <= len(m.group(1)):
+                    break
+                block.append(following.strip())
+            end = i + 1 + len(block)
+            if script[:1] in ("|", ">"):
+                script = (" " if script[0] == ">" else "\n").join(block).strip()
+            elif any(block):  # a plain value continued on the next lines
+                script = " ".join([script, *block]).strip()
+            elif len(script) > 1 and script[0] == script[-1] and script[0] in "'\"":
+                script = script[1:-1]
+            script = re.sub(r"[ \t]*\\\n", " ", script)
+            commands, heredoc = [], None
+            for command in map(str.strip, script.split("\n")):
+                if heredoc:  # file content, not commands
+                    heredoc = None if command == heredoc else heredoc
+                elif command and not command.startswith("#"):
+                    commands.append(command)
+                    opened = re.search(r"(?<!<)<<(?!<)-?\s*['\"]?([\w-]+)", command)
+                    heredoc = opened.group(1) if opened else None
+            checks = {c for c in commands if any(is_ci_check(c, name) for name in CI_CHECKS)}
+            usable = "working-directory" not in text and all(c in checks or re.fullmatch(CI_SETUP, c) for c in commands)
+            for command in commands:
+                if command in checks or not (SHELL_SYNTAX.match(command) or CI_SECRET.search(command)):
+                    found[command] = found.get(command, False) or usable
+    return list(found.items())
+
+
+def fill_commands(commands: dict, known_stack: bool, targets: list[str], ci: list[tuple[str, bool]]) -> None:
+    """Take checks the stack's own files do not define from the Makefile, then from CI. Nothing is invented."""
+    for name in VERIFY_ORDER:
+        if commands.get(name):
+            continue
+        # `make build` often builds a container image, so it only counts when there is no other manifest.
+        target = next((t for t in MAKE_CHECKS[name] if t in targets), None) if name != "build" or not known_stack else None
+        in_ci = [c for c, usable in ci if usable and name in CI_CHECKS and is_ci_check(c, name)]
+        # Several candidates (unit and smoke tests, say): do not guess, the user picks from signals.ciCommands.
+        commands[name] = f"make {target}" if target else in_ci[0] if len(in_ci) == 1 else None
+
+
+def find_formatters(root: Path, format_check: str | None) -> list[str]:
+    deps = node_deps(read_json(root / "package.json"))
+    found = [name for name, dep, config in (("prettier", "prettier", ".prettierrc*"), ("biome", "@biomejs/biome", "biome.json*"))
+             if dep in deps or any(root.glob(config))]
+    return found + [name for name in ("ruff", "black", "gofmt", "cargo fmt") if name in (format_check or "")]
+
+
+def find_signals(root: Path, commands: dict, targets: list[str], ci: list[tuple[str, bool]]) -> dict:
+    generated, env_files, migrations = [], [], []
+    for folder, dirs, files in os.walk(root):
+        here = Path(folder)
+        # `vendor` deeper in the tree can be a feature (suppliers) unless a package manager works there.
+        third_party = here == root or not {"go.mod", "composer.json", "Gemfile"}.isdisjoint(files)
+        skipped = [d for d in dirs if d in GENERATED_DIRS and (d != "vendor" or third_party)
+                   or (here / d / "pyvenv.cfg").is_file()]
+        generated += [rel(here / d, root) for d in skipped]
+        migrations += [rel(here / d, root) for d in dirs if d in MIGRATION_DIRS]
+        env_files += [rel(here / f, root) for f in files if f == ".env" or f.startswith(".env.")]
+        deep = len(here.relative_to(root).parts) >= SIGNAL_DEPTH
+        # .claude can hold worktrees: whole copies of the repository
+        dirs[:] = [] if deep else [d for d in dirs if d not in skipped and d not in (IGNORED_DIRS - GENERATED_DIRS - {"env"}) | {".claude"}]
+    lists = {
+        "generatedDirs": sorted(generated), "envFiles": sorted(env_files), "migrations": sorted(migrations),
+        "ciCommands": [c for c, _ in ci], "makeTargets": targets,
+        "formatters": find_formatters(root, commands["format-check"]),
+    }
+    return {**{key: [v if len(v) <= 120 else v[:119] + "…" for v in values[:SIGNAL_LIMIT]] for key, values in lists.items()},
+            "truncated": [key for key, values in lists.items() if len(values) > SIGNAL_LIMIT]}
 
 
 def detect_architecture(root: Path) -> dict:
@@ -307,6 +470,8 @@ def rel(path: Path, root: Path) -> str:
 def inspect(root: Path) -> dict:
     stack = detect_stack(root)
     commands = stack.pop("commands")
+    targets, ci = make_targets(root), ci_commands(root)
+    fill_commands(commands, stack["id"] is not None, targets, ci)
     verify = [{"name": name, "run": commands[name]} for name in VERIFY_ORDER if commands.get(name)]
     return {
         "mode": detect_mode(root),
@@ -314,6 +479,7 @@ def inspect(root: Path) -> dict:
         "packageManager": stack["packageManager"],
         "commands": commands,
         "verify": verify,
+        "signals": find_signals(root, commands, targets, ci),
         "devUrl": stack.get("devUrl", ""),
         "architecture": detect_architecture(root),
         "harnessFiles": [p for p in HARNESS_CANDIDATES if (root / p).exists()],
@@ -326,7 +492,6 @@ def inspect(root: Path) -> dict:
             "uv": tool_version(["uv", "--version"]),
             "docker": tool_version(["docker", "--version"]),
         },
-        "tree": tree(root),
     }
 
 
@@ -414,7 +579,7 @@ def emit_harness(report: dict, root: Path, blueprints_dir: Path | None) -> dict:
         "architectures": {
             "existing": {
                 "name": text["name"],
-                "tree": report["tree"],
+                "tree": tree(root),
                 "rules": text["rules"],
                 "addFeature": text["addFeature"],
                 "units": text["units"],

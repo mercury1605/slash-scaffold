@@ -55,9 +55,10 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/inspect_project.py" .
 
 It prints JSON: `mode`, `stack` (with the matching `blueprint` id when there is one), the
 `packageManager`, the project's own `commands` and ordered `verify` list (taken from
-`package.json` scripts or the Python tool config, never invented), an `architecture` guess with
-evidence, existing `harnessFiles`, `tools` versions and a `tree`. Treat the architecture guess as
-a hypothesis to confirm with the user, not a fact.
+`package.json` scripts, the Python tool config, the Makefile or GitHub Actions, never invented),
+`signals` (generated and vendored folders, `.env*` file names, migrations, CI commands, Makefile targets, formatters), an
+`architecture` guess with evidence, existing `harnessFiles` and `tools` versions. Treat the architecture
+guess as a hypothesis to confirm with the user, not a fact.
 
 1. **Directory state.** List the working directory (including hidden files). Classify:
    - `greenfield`: empty, or only contains `.git/`, `README*`, `LICENSE*`, `.gitignore`, `.DS_Store`.
