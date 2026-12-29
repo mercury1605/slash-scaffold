@@ -282,6 +282,61 @@ class InspectTests(unittest.TestCase):
         self.assertEqual(signals["envFiles"], ["a/b/c/d/.env", "env/.env.prod", "src/modules/vendor/.env"])
         self.assertEqual(signals["formatters"], ["biome"])
 
+    def agents_md(self, **files: str) -> tuple[list, list]:
+        names = {"agents": "AGENTS.md", "dot_agents": ".claude/AGENTS.md", "claude": "CLAUDE.md",
+                 "dot_claude": ".claude/CLAUDE.md", "local": "CLAUDE.local.md"}
+        report = self.inspect({names[key]: text for key, text in files.items()})
+        return report["agentsImports"], report["warnings"]
+
+    def test_agents_md_is_imported_when_there_is_no_claude_md(self) -> None:
+        self.assertEqual(self.agents_md(claude="x"), ([], []))
+        self.assertEqual(self.agents_md(agents="x"), (["AGENTS.md"], []))
+        self.assertEqual(self.agents_md(agents="x", dot_agents="y"), (["AGENTS.md", ".claude/AGENTS.md"], []))
+        self.assertEqual(self.agents_md(agents="x", local="@AGENTS.md"), (["AGENTS.md"], []))
+        imports, warnings = self.agents_md(agents="x", local="mine")
+        self.assertEqual(imports, ["AGENTS.md"])
+        self.assertIn("CLAUDE.local.md exists", warnings[0])
+
+    def test_existing_imports_are_recognised(self) -> None:
+        for text in ("# Rules\n@AGENTS.md\n", "- see @AGENTS.md first", "@./AGENTS.md", "```\ncode\n```\n@AGENTS.md\n"):
+            self.assertEqual(self.agents_md(agents="x", claude=text), (["AGENTS.md"], []), text)
+        self.assertEqual(self.agents_md(agents="x", dot_claude="@../AGENTS.md\n"), ([], []))
+
+    def test_text_that_does_not_import_agents_md_gets_a_warning(self) -> None:
+        for text in ("x", "see `@AGENTS.md`", "`see @AGENTS.md`", "`` @AGENTS.md ``", "```\n@AGENTS.md\n```\n",
+                     "~~~\n@AGENTS.md\n~~~\n", "<!--\n@AGENTS.md\n-->\n", "@docs/AGENTS.md", "@../AGENTS.md",
+                     "@AGENTS.md.bak", "me@AGENTS.md"):
+            imports, warnings = self.agents_md(agents="x", claude=text)
+            self.assertEqual((imports, len(warnings)), ([], 1), text)
+            self.assertIn("the line `@AGENTS.md` to CLAUDE.md", warnings[0])
+        for text in ("x", "@AGENTS.md"):  # paths start at the importing file
+            _, warnings = self.agents_md(agents="x", dot_claude=text)
+            self.assertIn("the line `@../AGENTS.md` to .claude/CLAUDE.md", " ".join(warnings), text)
+        imports, warnings = self.agents_md(agents="x", dot_agents="y", claude="@AGENTS.md")
+        self.assertEqual(imports, ["AGENTS.md"])
+        self.assertIn("does not read .claude/AGENTS.md", warnings[0])
+
+    def test_agents_md_above_the_folder_gets_a_warning(self) -> None:
+        write(self.dir, {"AGENTS.md": "x", "repo/.git/HEAD": "", "repo/AGENTS.md": "x", "repo/apps/web/package.json": "{}"})
+        imports, warnings = inspect_project.check_agents_md(self.dir / "repo/apps/web")
+        self.assertEqual((imports, len(warnings)), ([], 1))  # the one outside the repository is not ours to judge
+        self.assertIn("`@../../AGENTS.md`", warnings[0])
+
+    def test_claude_md_linked_to_agents_md(self) -> None:
+        for link, target, imports in (("CLAUDE.md", "AGENTS.md", ["AGENTS.md"]), ("AGENTS.md", "CLAUDE.md", [])):
+            with tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / target).write_text("rules", encoding="utf-8")
+                try:
+                    (Path(tmp) / link).symlink_to(target)
+                except OSError:
+                    self.skipTest("this machine cannot create symlinks")
+                self.assertEqual(inspect_project.check_agents_md(Path(tmp)), (imports, []), link)
+
+    def test_warnings_are_added_up(self) -> None:
+        write(self.dir, {"AGENTS.md": "x", "CLAUDE.md": "x"})
+        report = run("inspect_project.py", str(self.dir), "--emit-harness", str(self.dir / "harness.json"))
+        self.assertEqual(len(report["warnings"]), 2)  # AGENTS.md is hidden, and there are no checks
+
     def test_inspection_is_read_only(self) -> None:
         write(self.dir, {"package.json": json.dumps(NEXT_PKG), "src/a.ts": ""})
         before = snapshot(self.dir)

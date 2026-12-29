@@ -123,6 +123,8 @@ one named `dev`), `verify[]` (`name`, `run`, in order; must equal section 7 minu
 smoke), `allow[]`, `deny[]`, `secretFiles[]`, `database{sqlite,none,postgres}`, `schemaChange`,
 `testing`, `gotchas[]`, and per architecture: `name`, `tree`, `rules[]`, `addFeature`, `units`
 (`modules` or `layers`), `unitList[]` (`name`, `paths[]`), `diagram` (Mermaid).
+Optional, for a hand-written `harness.json` in fallback mode: `agentsImports[]`, the `AGENTS.md` files that
+`CLAUDE.md` must import when the project has no `CLAUDE.md` yet.
 
 The section in the Markdown blueprint describes the same content for humans:
 

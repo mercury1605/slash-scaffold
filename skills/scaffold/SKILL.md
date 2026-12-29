@@ -57,12 +57,12 @@ It prints JSON: `mode`, `stack` (with the matching `blueprint` id when there is 
 `packageManager`, the project's own `commands` and ordered `verify` list (taken from
 `package.json` scripts, the Python tool config, the Makefile or GitHub Actions, never invented),
 `signals` (generated and vendored folders, `.env*` file names, migrations, CI commands, Makefile targets, formatters), an
-`architecture` guess with evidence, existing `harnessFiles` and `tools` versions. Treat the architecture
+`architecture` guess with evidence, existing `harnessFiles`, `agentsImports`, `warnings` and `tools` versions. Treat the architecture
 guess as a hypothesis to confirm with the user, not a fact.
 
 1. **Directory state.** List the working directory (including hidden files). Classify:
    - `greenfield`: empty, or only contains `.git/`, `README*`, `LICENSE*`, `.gitignore`, `.DS_Store`.
-   - `retrofit`: contains source code or a manifest (`package.json`, `pyproject.toml`,
+   - `retrofit`: contains source code, an `AGENTS.md` or a manifest (`package.json`, `pyproject.toml`,
      `requirements.txt`, `pom.xml`, `build.gradle*`, `go.mod`, `Cargo.toml`, `composer.json`, ...).
    - `already-scaffolded`: `scaffold.lock.json` exists. Read it, tell the user what it records
      (generator version, harness level), and offer (via AskUserQuestion) to run the upgrade flow
@@ -101,7 +101,9 @@ harness. It skips the interview and Steps 1 to 5, and never overwrites anything.
    lock records). Show the user, in plain words: files that would be **created**, files that
    would become `*.scaffold-proposed` (and why: they exist and are not from an earlier run, or
    `.claude/settings.json` needs new rules or hooks merged in), and files **kept** or **skipped** (a
-   skipped `*.scaffold-proposed` is one they have not merged yet: it was left as it is).
+   skipped `*.scaffold-proposed` is one they have not merged yet: it was left as it is). Also tell them every
+   entry of `warnings`: projects made by 0.7.0 or older can have a `CLAUDE.md` that hides their `AGENTS.md`, and
+   an old `CLAUDE.md.scaffold-proposed` does not import it either.
    Ask "Apply this upgrade?" with AskUserQuestion: "Apply (Recommended)", "Cancel".
 2. **Apply.** Run the same command without `--dry-run`. It creates only missing files, writes
    conflicts as `<file>.scaffold-proposed`, and updates `scaffold.lock.json` (generator version,
@@ -233,10 +235,12 @@ list to show progress if it is available.
    The emitted `harness.json` uses the project's real check commands. Review it before rendering,
    and edit it when the project needs something the inspector could not know (for example a
    `make check` target). If the inspector found no checks, the harness says so honestly; offer the
-   "Quality gates" scope instead of inventing commands. Existing `CLAUDE.md`, `AGENTS.md`,
+   "Quality gates" scope instead of inventing commands. Existing `CLAUDE.md`,
    `.claude/settings.json` and the like become `*.scaffold-proposed`; the settings proposal is the
-   user's file with the new permission rules merged in. Mention an existing `AGENTS.md`,
-   `.cursorrules` or Copilot instructions in the report and offer to reconcile them with `CLAUDE.md`.
+   user's file with the new permission rules merged in. When the project has an
+   `AGENTS.md` and no `CLAUDE.md`, the generated `CLAUDE.md` imports it with `@AGENTS.md`, because Claude
+   Code stops reading `AGENTS.md` once a `CLAUDE.md` exists. Tell the user every entry of the inspector's
+   `warnings`, and mention existing `.cursorrules` or Copilot instructions in the report.
 
    **Fallback** (no blueprint): write a `harness.json` for the stack following the keys in
    `docs/blueprint-spec.md` section 6 (one architecture entry, with the same shape as a blueprint),

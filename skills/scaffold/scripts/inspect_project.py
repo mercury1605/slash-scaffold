@@ -17,6 +17,9 @@ Prints one JSON object describing the folder:
                   folders), envFiles (never their content), migrations, ciCommands (GitHub Actions `run`
                   lines), makeTargets, formatters, truncated (the lists cut to keep this report small)
   architecture    {guess: modular-monolith | layered | unknown, evidence: [...]}
+  agentsImports   the AGENTS.md files the generated CLAUDE.md must import: Claude Code stops reading them
+                  once a CLAUDE.md exists
+  warnings        things to tell the user
   harnessFiles    existing AI/team files (CLAUDE.md, AGENTS.md, .claude/settings.json, ...)
   tools           versions of git, node, npm, pnpm, python3, uv, docker (null when missing)
 
@@ -64,7 +67,7 @@ HARNESS_FILES = {"scaffold.lock.json"} | {
 MODULAR_DIRS = {"modules", "features", "domains", "slices"}
 LAYERED_DIRS = {"controllers", "routes", "routers", "services", "repositories", "repository", "models", "handlers"}
 HARNESS_CANDIDATES = [
-    "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".mcp.json", ".worktreeinclude",
+    "CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".mcp.json", ".worktreeinclude",
     ".claude/rules", ".claude/settings.json", ".claude/settings.local.json", ".claude/commands",
     ".claude/skills", ".claude/agents", ".claude/hooks", "docs/architecture.md", "specs", "intent", "REVIEW.md", ".github/workflows", ".github/pull_request_template.md",
     ".github/ISSUE_TEMPLATE", "CONTRIBUTING.md", ".cursorrules", ".github/copilot-instructions.md",
@@ -448,6 +451,37 @@ def find_signals(root: Path, commands: dict, targets: list[str], ci: list[tuple[
             "truncated": [key for key, values in lists.items() if len(values) > SIGNAL_LIMIT]}
 
 
+# What Claude Code does not treat as an import: fenced blocks, HTML comments and code spans.
+NOT_IMPORTS = re.compile(r"(?ms)^ {0,3}(```|~~~).*?^ {0,3}\1|<!--.*?-->|(`+)(?!`).*?(?<!`)\2(?!`)")
+
+
+def check_agents_md(root: Path) -> tuple[list[str], list[str]]:
+    """(imports for the root CLAUDE.md, warnings). Any CLAUDE.md or CLAUDE.local.md hides AGENTS.md from Claude."""
+    own = [path for path in (root / "CLAUDE.md", root / ".claude/CLAUDE.md") if path.is_file()]
+    local = root / "CLAUDE.local.md"
+    agents = [name for name in ("AGENTS.md", ".claude/AGENTS.md") if (root / name).is_file()
+              and not ((root / name).is_symlink() and (root / name).resolve() in [path.resolve() for path in own])]
+
+    def includes(path: Path, name: str) -> bool:
+        refs = re.findall(r"(?:^|\s)@([^\s`\0]*AGENTS\.md)(?!\S)", NOT_IMPORTS.sub(" ", read_text(path)))
+        return (path.resolve() == (root / name).resolve()  # CLAUDE.md is a symlink to AGENTS.md
+                or os.path.normpath(root / name) in [os.path.normpath(path.parent / ref) for ref in refs])
+
+    if own:
+        return [name for name in agents if own[0] == root / "CLAUDE.md" and includes(own[0], name)], [
+            f"{rel(own[0], root)} exists, so Claude Code does not read {name}. Suggest adding the line "
+            f"`@{Path(os.path.relpath(root / name, own[0].parent)).as_posix()}` to {rel(own[0], root)}."
+            for name in agents if not any(includes(path, name) for path in own)]
+    warnings = [f"CLAUDE.local.md exists, so Claude Code does not read {name} for this user today. The generated "
+                "CLAUDE.md imports it." for name in agents if local.is_file() and not includes(local, name)]
+    # Claude also reads AGENTS.md from the folders above, up to the moment a CLAUDE.md exists here.
+    top = next((path for path in (root, *root.parents) if (path / ".git").exists()), root)
+    warnings += [f"{ref} is no longer read here once this folder has a CLAUDE.md. Suggest adding the line `@{ref}` to it."
+                 for path in root.parents if top == path or top in path.parents
+                 for ref in [Path(os.path.relpath(path / "AGENTS.md", root)).as_posix()] if (path / "AGENTS.md").is_file()]
+    return agents, warnings
+
+
 def detect_architecture(root: Path) -> dict:
     src = source_root(root)
     names: set[str] = set()
@@ -472,6 +506,7 @@ def inspect(root: Path) -> dict:
     commands = stack.pop("commands")
     targets, ci = make_targets(root), ci_commands(root)
     fill_commands(commands, stack["id"] is not None, targets, ci)
+    agents_imports, warnings = check_agents_md(root)
     verify = [{"name": name, "run": commands[name]} for name in VERIFY_ORDER if commands.get(name)]
     return {
         "mode": detect_mode(root),
@@ -482,6 +517,8 @@ def inspect(root: Path) -> dict:
         "signals": find_signals(root, commands, targets, ci),
         "devUrl": stack.get("devUrl", ""),
         "architecture": detect_architecture(root),
+        "agentsImports": agents_imports,
+        "warnings": warnings,
         "harnessFiles": [p for p in HARNESS_CANDIDATES if (root / p).exists()],
         "tools": {
             "git": tool_version(["git", "--version"]),
@@ -564,6 +601,7 @@ def emit_harness(report: dict, root: Path, blueprints_dir: Path | None) -> dict:
     stack_label = " ".join(x for x in [stack["name"], f"({stack['language']})" if stack["language"] else ""] if x)
     return {
         "stackName": stack_label or "Existing project",
+        "agentsImports": report["agentsImports"],
         "devUrl": report["devUrl"],
         "healthPath": "",
         "extraUrls": {},
@@ -601,8 +639,8 @@ def main(argv: list[str] | None = None) -> int:
     report = inspect(root)
     if args.emit_harness:
         if not report["verify"]:
-            report["warnings"] = ["No lint, test or build commands found: the definition of done will be empty. "
-                                  "Suggest adding them (quality gates scope) before relying on /verify."]
+            report["warnings"].append("No lint, test or build commands found: the definition of done will be empty. "
+                                      "Suggest adding them (quality gates scope) before relying on /verify.")
         args.emit_harness.parent.mkdir(parents=True, exist_ok=True)
         args.emit_harness.write_text(json.dumps(emit_harness(report, root, args.blueprints_dir), indent=2) + "\n",
                                      encoding="utf-8")

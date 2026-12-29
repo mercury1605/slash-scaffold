@@ -131,6 +131,8 @@ files** and never adds an example slice, tests or CI unless you ask for it.
 - Your `CLAUDE.md`, `.claude/settings.json` and friends are kept. If one already exists, the new
   version is written next to it as `<file>.scaffold-proposed`; for settings, the proposal is your
   file with the new permission rules merged in. Review with `diff`, accept by renaming.
+- If the project has an `AGENTS.md` but no `CLAUDE.md`, the generated `CLAUDE.md` imports it, so Claude Code
+  keeps reading it.
 - Your existing checks are run once before anything is written (a baseline), so a failure that was
   already there is never blamed on the scaffold.
 - If the project has no lint or test command yet, the generated `CLAUDE.md` says so instead of
