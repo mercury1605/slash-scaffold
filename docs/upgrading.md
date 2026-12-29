@@ -39,8 +39,8 @@ offline with `python3 skills/scaffold/scripts/upgrade_project.py <project> --dry
 The proposal also gives our safety hooks a `timeout` and `onFailure: "block"`, so a hook that crashes blocks the call
 instead of letting it through. Your own values for these two fields stay.
 
-An existing project whose checks include a format check now gets the format hook as well. Your
-`.claude/hooks/config.json` is left alone, so add a `formatFile` there to turn it on.
+An existing project that checks its format with Prettier, Biome, Ruff, Black or gofmt now gets the format hook as well.
+If you already have a `.claude/hooks/config.json`, it is left alone: add a `formatFile` there to turn the hook on.
 
 In an existing project the proposal also asks before `git push`, even when your settings allow it today, and lets
 Claude read `.env.example`, which the old `Read(./.env.*)` rule blocked. That exception is left out when a rule of your

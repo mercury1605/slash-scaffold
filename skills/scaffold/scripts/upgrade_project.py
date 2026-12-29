@@ -123,6 +123,7 @@ def plan_render(lock: dict, project: Path, tmp: Path, level: str | None, team: b
 # Code we ship and fix between releases, opt-in hooks included: a newer copy is offered, never applied.
 GENERATED_CODE = ".claude/hooks/"
 OLD_VERIFY = ".claude/skills/verify/SKILL.md"
+CHECK = ".claude/skills/check/SKILL.md"
 
 
 def is_generated_code(rel: str) -> bool:
@@ -173,14 +174,16 @@ def merged_settings(project: Path, rendered: Path, team: bool = False, roles: li
     return json.dumps(merged, indent=2) + "\n"
 
 
-def verify_warnings(project: Path, ours: set[str], has_check: bool) -> list[str]:
+def verify_warnings(project: Path, ours: set[str], has_check: bool, own_check: bool) -> list[str]:
     """`/verify` was renamed to `/check` after 0.7.0. The old skill stays: we never delete a file."""
     if not has_check or OLD_VERIFY not in ours or not (project / OLD_VERIFY).is_file():
         return []
     users = [rel for rel in sorted(ours - {OLD_VERIFY}) if rel.endswith((".md", ".py")) and (project / rel).is_file()
              and re.search(r"`/verify`|skills/verify/", read_loose(project / rel))]
     docs = [rel for rel in users if rel.endswith(".md")]
-    first = f" First change `/verify` to `/check` in: {', '.join(docs)}." if docs else ""
+    # The hooks read the check skill's commands, so the user's own skill with that name needs ours merged in.
+    first = f" First merge {CHECK}.scaffold-proposed into your own check skill." if own_check else ""
+    first += f" First change `/verify` to `/check` in: {', '.join(docs)}." if docs else ""
     if docs != users:
         first += " Accept the proposed hooks first too: the old ones run or protect the `/verify` skill."
     return ["`/check` replaces our `/verify` skill, which hides the `/verify` that comes with Claude Code. You can delete "
@@ -196,7 +199,7 @@ def upgrade(project: Path, level: str | None, team: bool, dry_run: bool, today: 
         params = plan_render(lock, project, tmp, level, team)
         out: Path = params["out"]
         moved = (out / ".claude/rules/slash-scaffold.md").exists()
-        has_check = (out / ".claude/skills/check/SKILL.md").exists()
+        has_check = (out / CHECK).exists()
         for src in sorted(p for p in out.rglob("*") if p.is_file()):
             rel = src.relative_to(out).as_posix()
             target = project / rel
@@ -244,7 +247,8 @@ def upgrade(project: Path, level: str | None, team: bool, dry_run: bool, today: 
     result.update({"fromVersion": from_version, "toVersion": to_version, "level": params["level"],
                    "team": params["team"], "roles": params["roles"], "dryRun": dry_run,
                    "warnings": load_module("inspect_project").find_warnings(project.resolve())
-                   + verify_warnings(project, ours, has_check)})
+                   + verify_warnings(project, ours, has_check, f"{CHECK}.scaffold-proposed" in
+                                     result["proposed"] + result["kept"] + result["skipped"])})
     if not dry_run:
         update_lock(project, lock, result, today)
     return result

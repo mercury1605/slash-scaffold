@@ -169,6 +169,12 @@ class UpgradeTests(unittest.TestCase):
         self.assertIn("You can delete .claude/skills/verify/", result["warnings"][0])
         self.assertIn("`/check` in: CLAUDE.md. Accept the proposed hooks first", result["warnings"][0])
         self.assertIn(".claude/hooks/stop_verify.py.scaffold-proposed", result["proposed"])
+        self.assertNotIn("First merge", result["warnings"][0])
+        new.write_text("my own check skill\n", encoding="utf-8")
+        lock = json.loads(lock_file.read_text(encoding="utf-8"))
+        lock["files"]["created"].remove(".claude/skills/check/SKILL.md")
+        lock_file.write_text(json.dumps(lock), encoding="utf-8")
+        self.assertIn("First merge .claude/skills/check/SKILL.md.scaffold-proposed", upgrade(self.project)["warnings"][0])
         shutil.rmtree(old.parent)
         self.assertEqual(upgrade(self.project)["warnings"], [])
 

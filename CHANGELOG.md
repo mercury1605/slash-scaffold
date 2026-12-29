@@ -22,7 +22,8 @@
 - Safety hooks block the call when they crash or time out (`onFailure: "block"`, #73). Without Python they still only
   warn. `/scaffold upgrade` proposes this for hooks from earlier versions.
 - Fix (retrofit): the format hook never ran in an existing project. It is now set up for Prettier, Biome, Ruff, Black
-  and gofmt when the project's own checks include a format check, and left out otherwise (#73).
+  and gofmt when the project checks the format of all its files without extra flags, and left out otherwise (#73).
+- Fix: a `.claude/hooks/config.json` with the wrong structure no longer crashes `protect_paths` and `block_deploy`.
 - `.worktreeinclude` (#73): lists the git-ignored `.env*` files, so new Claude Code worktrees start with them.
 - Inspector (#72): `inspect_project.py` reports `signals` (generated and vendored folders, `.env*` file names,
   migrations, CI commands, Makefile targets, formatters) within a size limit, and no longer prints a folder tree.

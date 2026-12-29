@@ -88,11 +88,11 @@ def main() -> None:
     config_file = project / ".claude/hooks/config.json"
     if config_file.exists():
         try:
-            protected = json.loads(config_file.read_text(encoding="utf-8")).get("protected", [])
-        except ValueError:
+            protected = json.loads(config_file.read_text(encoding="utf-8")).get("protected")
+        except (ValueError, AttributeError):  # a broken list must not block every edit
             protected = []
-        for pattern in protected:
-            if fnmatch.fnmatchcase(rel_lower, pattern.lower()):
+        for pattern in protected if isinstance(protected, list) else []:
+            if isinstance(pattern, str) and fnmatch.fnmatchcase(rel_lower, pattern.lower()):
                 block(
                     f"Blocked: {rel} matches the protected path {pattern!r} in .claude/hooks/config.json. "
                     "Ask the user to approve the change or edit that list."

@@ -431,23 +431,31 @@ def find_formatters(root: Path, format_check: str | None) -> list[str]:
     return found + [name for name in ("ruff", "black", "gofmt", "cargo fmt") if name in (format_check or "")]
 
 
-def format_file(root: Path, format_check: str | None, formatters: list[str]) -> dict | None:
-    """The format hook's command, or None. Only for a project that checks its format: elsewhere one edit would
-    reformat a whole file."""
-    if not format_check:
-        return None
-    python = re.fullmatch(r"((?:(?:uv|poetry|pdm|pipenv) run |python3? -m )?(ruff format|black)) --check(?: [\w./]+)*", format_check)
+RUFF_FORMAT = re.compile(r"ruff-format|\[(?:tool\.ruff\.)?format|\bruff format --check(?: \.)?$", re.M)
+NODE_FORMAT = re.compile(r"(?:npx )?(?:(prettier) (?:(?:--check|-c) \.|\. (?:--check|-c))|(biome) (?:format|check|ci)(?: \.)?)")
+
+
+def format_file(root: Path, format_check: str, ci: list[str]) -> dict | None:
+    """The format hook's command, or None. The hook rewrites the whole edited file, so it needs a project that checks
+    the format of everything, with nothing but the tool's own config: no other flags or folders."""
+    python = re.fullmatch(r"((?:(?:uv|poetry|pdm|pipenv) run |python3? -m )?(ruff format|black)) --check(?: \.)?", format_check)
+    if python and python[2] == "black":
+        # Black formats a file named on the command line even when the config excludes it.
+        return None if "exclude" in read_text(root / "pyproject.toml") else {"run": f"{python[1]} {{file}}", "extensions": [".py"]}
     if python:
-        # Both format a file named on the command line even when the config excludes it; ruff has a flag against that.
-        exclude = " --force-exclude" if python[2] == "ruff format" else ""
-        return {"run": f"{python[1]}{exclude} {{file}}", "extensions": [".py"]}
-    if "gofmt" in formatters:
+        # The inspector suggests this check for every project with Ruff; many only lint with it.
+        files = ("pyproject.toml", "ruff.toml", ".ruff.toml", ".pre-commit-config.yaml")
+        used = RUFF_FORMAT.search("\n".join([read_text(root / name) for name in files] + ci))
+        return {"run": f"{python[1]} --force-exclude {{file}}", "extensions": [".py"]} if used else None
+    if "gofmt -l ." in format_check:
         return {"run": "gofmt -w {file}", "extensions": [".go"]}
-    deps = node_deps(read_json(root / "package.json"))
-    tools = {"prettier": ("prettier", "prettier --write"), "biome": ("@biomejs/biome", "biome format --write")}
-    found = [tools[name] for name in formatters if name in tools]
-    if len(found) == 1 and found[0][0] in deps:
-        return {"run": f"npx --no-install {found[0][1]} {{file}}", "extensions": [".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"]}
+    pkg = read_json(root / "package.json")
+    if not format_check.startswith("make "):  # `npm run format:check`: look at the script itself
+        format_check = str((pkg.get("scripts") or {}).get(format_check.split(" ")[-1], format_check))
+    node = NODE_FORMAT.fullmatch(format_check)
+    if node and ("prettier" if node[1] else "@biomejs/biome") in node_deps(pkg):
+        tool = "prettier --write" if node[1] else "biome format --write"
+        return {"run": f"npx --no-install {tool} {{file}}", "extensions": [".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"]}
     return None
 
 
@@ -684,7 +692,7 @@ def emit_harness(report: dict, root: Path, blueprints_dir: Path | None) -> dict:
         # A bare name matches at any depth; `!` reopens the templates and has to come last.
         "deny": ["Read(.env)", "Read(.env.*)", *(f"Read(!.env{suffix})" for suffix in ENV_TEMPLATES)],
         "secretFiles": [],
-        "formatFile": format_file(root, commands["format-check"], report["signals"]["formatters"]),
+        "formatFile": format_file(root, commands["format-check"] or "", report["signals"]["ciCommands"]),
         "protectedPaths": report["protectedPaths"],
         "worktreeInclude": report["worktreeInclude"],
         "database": {"existing": "Use the project's existing database setup and configuration."},

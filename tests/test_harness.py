@@ -185,6 +185,23 @@ class HarnessTests(unittest.TestCase):
                                     text=True, capture_output=True, env=env)
             self.assertEqual(result.returncode, 0, script)
 
+    def test_a_config_with_the_wrong_structure_does_not_block_everything(self) -> None:
+        """The safety hooks block when they crash, so a crash here would lock the user out."""
+        render(self.out, team=True)
+        config = self.out / ".claude/hooks/config.json"
+        env = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.out)}
+        for text in ("[]", "null", "{", '{"protected": null, "blockedCommands": null}', '{"protected": "*", "blockedCommands": "."}',
+                     '{"protected": [1, "vendor/*"], "blockedCommands": [1, "make ship"]}'):
+            config.write_text(text, encoding="utf-8")
+            last = "vendor" in text  # the valid entries next to a broken one still count
+            for script, tool_input, code in (("protect_paths.py", {"file_path": "a.py"}, 0), ("protect_paths.py", {"file_path": ".env"}, 2),
+                                             ("protect_paths.py", {"file_path": "vendor/a.js"}, 2 if last else 0),
+                                             ("block_deploy.py", {"command": "ls"}, 0), ("block_deploy.py", {"command": "npm publish"}, 2),
+                                             ("block_deploy.py", {"command": "make ship"}, 2 if last else 0)):
+                done = subprocess.run([sys.executable, str(self.out / ".claude/hooks" / script)], text=True, capture_output=True,
+                                      input=json.dumps({"tool_input": tool_input}), env=env)
+                self.assertEqual(done.returncode, code, (text, script, tool_input, done.stderr))
+
     def test_format_hook_runs_the_configured_command(self) -> None:
         render(self.out)
         marker = self.out / "formatted.txt"

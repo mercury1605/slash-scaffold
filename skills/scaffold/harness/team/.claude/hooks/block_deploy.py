@@ -50,10 +50,10 @@ def main() -> None:
     config_file = project / ".claude/hooks/config.json"
     if config_file.exists():
         try:
-            extra = json.loads(config_file.read_text(encoding="utf-8")).get("blockedCommands", [])
-            patterns += [p for p in extra if isinstance(p, str)]
-        except ValueError:
-            pass
+            extra = json.loads(config_file.read_text(encoding="utf-8")).get("blockedCommands")
+        except (ValueError, AttributeError):  # a broken list must not block every command
+            extra = []
+        patterns += [p for p in extra if isinstance(p, str)] if isinstance(extra, list) else []
     for pattern in patterns:
         try:
             matched = re.search(pattern, command)

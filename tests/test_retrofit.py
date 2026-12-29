@@ -540,26 +540,47 @@ class RetrofitRenderTests(unittest.TestCase):
             self.assertEqual("Read(!.env.example)" in merged, reopened, current)
             self.assertEqual(render_harness.merge_rules(merged, ours), merged)
 
-    def test_format_hook_only_where_the_project_checks_its_format(self) -> None:
-        prettier = {"scripts": {"format:check": "prettier --check ."}, "devDependencies": {"prettier": "3"}}
-        js = "npx --no-install prettier --write {file}"
+    def test_format_hook_only_where_the_project_checks_all_its_files(self) -> None:
+        def node(script: "str | None", **deps: str) -> dict:
+            return {"package.json": json.dumps({"scripts": {"format:check": script} if script else {}, "devDependencies": deps})}
+
+        def python(config: str, ci: str = "") -> dict:
+            workflow = {".github/workflows/ci.yml": f"jobs:\n  a:\n    steps:\n      - run: {ci}\n"} if ci else {}
+            return {"pyproject.toml": "[project]\nname = 'x'\n" + config, "uv.lock": "", **workflow}
+
+        prettier, ruff = "npx --no-install prettier --write {file}", "uv run ruff format --force-exclude {file}"
+        make = {"Makefile": "fmt-check:\n\tgofmt -l .\n"}
+        black = "[dependency-groups]\ndev = ['black']\n"
         for name, files, run_command in (
-                ("prettier", {"package.json": json.dumps(prettier)}, js),
-                ("prettier without a check", {"package.json": json.dumps({"devDependencies": {"prettier": "3"}})}, None),
-                ("prettier not installed", {"package.json": json.dumps({**prettier, "devDependencies": {}}), ".prettierrc": ""}, None),
-                ("two formatters", {"package.json": json.dumps(prettier), "biome.json": "{}"}, None),
-                ("ruff", {"pyproject.toml": "[project]\nname = 'x'\n[tool.ruff]\n", "uv.lock": ""},
-                 "uv run ruff format --force-exclude {file}"),
+                ("prettier", node("prettier --check .", prettier="3"), prettier),
+                ("prettier, other order", node("prettier . -c", prettier="3"), prettier),
+                ("biome", node("biome check .", **{"@biomejs/biome": "2"}), "npx --no-install biome format --write {file}"),
+                ("no check", node(None, prettier="3"), None),
+                ("not installed", node("prettier --check ."), None),
+                ("own config flag", node("prettier --config c.json --check .", prettier="3"), None),
+                ("one folder", node("prettier --check src", prettier="3"), None),
+                ("other tool", node("dprint check", prettier="3"), None),
+                ("biome formatter off", node("biome check --formatter-enabled=false .", **{"@biomejs/biome": "2"}), None),
+                ("make target", {**node(None, prettier="3"), **make}, None),
+                ("ruff format in the config", python("[tool.ruff.format]\n"), ruff),
+                ("ruff format in CI", python("[tool.ruff]\n", "uv run ruff format --check ."), ruff),
+                ("ruff format in CI, one folder", python("[tool.ruff]\n", "uv run ruff format --check src"), None),
+                ("ruff only lints", python("[tool.ruff.lint]\n"), None),
+                ("black", python(black), "uv run black {file}"),
+                ("black with excludes", python(black + "[tool.black]\nextend-exclude = 'migrations'\n"), None),
                 ("go", {"go.mod": "module x\n"}, "gofmt -w {file}")):
             with self.subTest(name):
                 project = self.dir / name
                 write(project, files)
                 data, _ = self.emit(project)
                 self.assertEqual((data["formatFile"] or {}).get("run"), run_command)
-                created = json.loads(self.render("--out", str(project)).stdout)["created"]
-                self.assertEqual(".claude/hooks/format_on_edit.py" in created, run_command is not None)
-                hooks = json.loads((project / ".claude/settings.json").read_text(encoding="utf-8"))["hooks"]
-                self.assertEqual("PostToolUse" in hooks, run_command is not None)
+        for name, expected in (("prettier", True), ("no check", False)):
+            project = self.dir / name
+            self.emit(project)
+            created = json.loads(self.render("--out", str(project)).stdout)["created"]
+            self.assertEqual(".claude/hooks/format_on_edit.py" in created, expected)
+            hooks = json.loads((project / ".claude/settings.json").read_text(encoding="utf-8"))["hooks"]
+            self.assertEqual("PostToolUse" in hooks, expected)
 
     def test_broken_ask_rules_are_rejected(self) -> None:
         write(self.dir, {"package.json": json.dumps(NEXT_PKG)})
