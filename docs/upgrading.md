@@ -46,6 +46,10 @@ The upgrade reads the project as it is now, whether slash-scaffold created it or
 slash-scaffold created keeps the commands of its generated check list (the `/check` or `/verify` skill, or `CLAUDE.md`),
 with your edits. Missing `apps/*/CLAUDE.md` files of a monorepo are not generated again.
 
+When you raise the level or add the team kit, the new files are those of an existing project: the `deny` rules for
+publish commands are not added, the format hook only when the project checks the format of all its files, and the
+ownership table of a monorepo lists `apps/` as one part. Adjust these by hand.
+
 The proposal also asks before `git push`, even when your settings allow it today, and lets
 Claude read `.env.example`, which the old `Read(./.env.*)` rule blocked. That exception is left out when a rule of your
 own blocks `.env.example`.

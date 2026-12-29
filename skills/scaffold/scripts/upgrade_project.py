@@ -88,14 +88,24 @@ def kept_tools(lock: dict, project: Path) -> list[str]:
     return tools
 
 
-def generated_checks(project: Path, ours: set[str]) -> list[dict]:
-    """The check list an earlier run wrote, with the user's edits. Its lines look the same since 0.1.0."""
+def generated_checks(project: Path, ours: set[str]) -> tuple[list[dict], list[str]]:
+    """The check list an earlier run wrote, with the user's edits, and warnings about lines we cannot read. The heading
+    and the format have been the same since 0.1.0. Other numbered lists are not checks: these commands get approved."""
     for rel in (CHECK, OLD_VERIFY, "CLAUDE.md"):
-        if rel in ours and (project / rel).is_file():
-            steps = re.findall(r"^\d+\. \*\*(.+?)\*\*: `(.+?)`", read_loose(project / rel), re.M)
-            if steps:
-                return [{"name": name, "run": run} for name, run in steps]
-    return []
+        if rel not in ours or not (project / rel).is_file():
+            continue
+        text = read_loose(project / rel)
+        if rel == "CLAUDE.md":
+            text = text.partition("## Definition of done\n")[2].partition("\n## ")[0]
+        # After a blank line, number 1 starts another list.
+        block = re.search(r"^\d+[.)] .*(?:(?:\n|\n\n+(?!1[.)]))\d+[.)] .*)*", text, re.M)
+        lines = [line for line in block[0].splitlines() if line] if block else []
+        steps = [re.fullmatch(r"\d+\. \*\*([^*]+)\*\*: `([^`]+)`[^`]*", line) for line in lines]
+        if any(steps):
+            return ([{"name": step[1], "run": step[2]} for step in steps if step],
+                    [f"{rel}: this line is not a check we can read, so `/check` leaves it out: {line}"
+                     for line, step in zip(lines, steps) if not step])
+    return [], []
 
 
 def plan_render(lock: dict, project: Path, ours: set[str], tmp: Path, level: str | None, team: bool) -> dict:
@@ -110,18 +120,30 @@ def plan_render(lock: dict, project: Path, ours: set[str], tmp: Path, level: str
     out.mkdir()
     cmd = [sys.executable, str(HERE / "render_harness.py"), "--level", level, "--name", name, "--out", str(out)]
     harness = tmp / "harness.json"
-    subprocess.run([sys.executable, str(HERE / "inspect_project.py"), str(project), "--emit-harness", str(harness)],
-                   check=True, capture_output=True, text=True)
+    done = subprocess.run([sys.executable, str(HERE / "inspect_project.py"), str(project), "--emit-harness", str(harness)],
+                          capture_output=True, text=True)
+    if done.returncode != 0:
+        raise SystemExit(f"could not inspect the project: {(done.stderr.strip() or done.stdout.strip()).splitlines()[-1]}")
     data = json.loads(harness.read_text(encoding="utf-8"))
-    if lock.get("mode", "greenfield") == "greenfield":  # the only source for a monorepo: its root has no manifest
-        data["verify"] = generated_checks(project, ours) or data["verify"]
+    claude_md = load_module("render_harness").generated_claude_md(project)
+    warnings: list[str] = []
+    if lock.get("mode", "greenfield") == "greenfield":
+        # Its own files know more than the inspector, which finds nothing in the root of a monorepo.
+        claude_md = "CLAUDE.md"  # deleted by the user: stays deleted
+        checks, warnings = generated_checks(project, ours)
+        data["verify"] = checks or data["verify"]
+        text = read_loose(project / claude_md) if (project / claude_md).is_file() else ""
+        if health := re.search(r"\(health check: (https?://[^/)\s]+)(/[^)\s]*)\)", text):
+            data.update(devUrl=health[1], healthPath=health[2])
+        arch = load_module("inspect_project").ARCH_TEXT.get(str(choices.get("architecture")))
+        if arch:
+            data["architectures"]["existing"].update({**arch, "name": arch["name"].replace(" (detected)", "")})
         format_check = next((step["run"] for step in data["verify"] if step["name"] == "format-check"), "")
         # Our own list asks for this check, so it also counts as the evidence that the project uses the formatter.
         data["formatFile"] = data["formatFile"] or load_module("inspect_project").format_file(
             project, format_check, [format_check])
         harness.write_text(json.dumps(data), encoding="utf-8")
     cmd += ["--harness-file", str(harness), "--arch", "existing", "--db", "existing", "--no-slice"]
-    claude_md = load_module("render_harness").generated_claude_md(project)
     if claude_md:
         cmd += ["--claude-md", claude_md]
     tools = kept_tools(lock, project) if level != "minimal" else []
@@ -140,7 +162,8 @@ def plan_render(lock: dict, project: Path, ours: set[str], tmp: Path, level: str
     done = subprocess.run(cmd, capture_output=True, text=True)
     if done.returncode != 0:
         raise SystemExit(f"could not render the current harness:\n{done.stderr.strip() or done.stdout.strip()}")
-    return {"level": level, "team": team, "out": out, "roles": roles, "checks": data["verify"]}
+    return {"level": level, "team": team, "out": out, "roles": roles, "checks": data["verify"],
+            "warnings": warnings}
 
 
 # Code we ship and fix between releases, opt-in hooks included: a newer copy is offered, never applied.
@@ -265,7 +288,7 @@ def upgrade(project: Path, level: str | None, team: bool, dry_run: bool, today: 
         # has ours gets its newer version offered.
         # "Ours" is how the shipped docstring starts: a user's own hook with the same file name is left alone.
         shipped = HERE.parent / "harness"
-        for src in sorted([*(shipped / "hooks").glob("*.py"), *(shipped / "standard/.claude/hooks").glob("*.py")]):
+        for src in sorted([*(shipped / "hooks").glob("*.py"), shipped / "standard/.claude/hooks/format_on_edit.py"]):
             rel = f".claude/hooks/{src.name}"
             if (out / rel).exists():
                 continue
@@ -280,7 +303,7 @@ def upgrade(project: Path, level: str | None, team: bool, dry_run: bool, today: 
     to_version = load_module("write_lock").plugin_version()
     result.update({"fromVersion": from_version, "toVersion": to_version, "level": params["level"],
                    "team": params["team"], "roles": params["roles"], "dryRun": dry_run,
-                   "warnings": load_module("inspect_project").find_warnings(project.resolve())
+                   "warnings": load_module("inspect_project").find_warnings(project.resolve()) + params["warnings"]
                    + verify_warnings(project, ours, has_check, f"{CHECK}.scaffold-proposed" in
                                      result["proposed"] + result["kept"] + result["skipped"])})
     if CHECK in result["created"] and not params["checks"]:

@@ -339,7 +339,7 @@ def build_values(data: dict, arch_id: str, db: str, name: str, today: str) -> di
         "VERIFY_LIST": verify_list,
         "VERIFY_LIST_HEALTHY": numbered_commands(data["verify"], with_healthy=True) or verify_list,
         "VERIFY_NAMES": ", ".join(s["name"] for s in data["verify"]) or "none configured yet",
-        "VERIFY_ALLOWED_TOOLS": "\n".join(f'  - "{t}"' for t in verify_tools) or "  []",
+        "VERIFY_ALLOWED_TOOLS": "\n".join(f"  - {json.dumps(t, ensure_ascii=False)}" for t in verify_tools) or "  []",
         "ARCH_TREE": arch["tree"],
         "ARCH_RULES": bullets(arch["rules"]),
         "ADD_FEATURE": arch["addFeature"],
@@ -614,8 +614,8 @@ def merge_hooks(settings: dict, team: bool = False, extra: list[str] | None = No
 
 def merge_rules(current: list[str], new: list[str]) -> list[str]:
     """The user's rules, then ours. A `Read(!...)` of ours is left out when it would reopen what a rule of theirs blocks."""
-    legacy = ("Read(./.env)", "Read(./.env.*)")  # ours, up to 0.7.0
-    theirs = [r for r in current if r.startswith("Read(") and ".env" in r and r not in (*new, *legacy)
+    legacy = re.compile(r"Read\(\./(apps/(api|web)/)?\.env(\.\*)?\)")  # ours, up to 0.7.0
+    theirs = [r for r in current if r.startswith("Read(") and ".env" in r and r not in new and not legacy.fullmatch(r)
               and fnmatch.fnmatchcase(".env.example", r[5:-1].split("/")[-1])]
     return list(dict.fromkeys(current + [r for r in new if not (theirs and r.startswith("Read(!"))]))
 
@@ -741,6 +741,7 @@ def main(argv: list[str] | None = None) -> int:
     tags = set(LEVELS[1 : level_index + 1]) | ({"team"} if args.team else set()) | ({"noslice"} if args.no_slice else {"slice"})
     tags |= {name.replace("-", "") for name in hooks}  # stopverify, guardharness
     tags |= set(review) | set(tools) | ({"formatter"} if data.get("formatFile") else set())
+    tags.add("health" if data["devUrl"] else "nohealth")
     parts = list(LEVELS[: level_index + 1]) + (["team"] if args.team else []) + review
     parts += [f"tools/{tool}" for tool in tools]
     values = build_values(data, args.arch, args.db, args.name, args.today)

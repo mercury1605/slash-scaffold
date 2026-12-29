@@ -231,6 +231,59 @@ class UpgradeTests(unittest.TestCase):
         proposal = json.loads((self.project / ".claude/settings.json.scaffold-proposed").read_text(encoding="utf-8"))
         self.assertIn("Bash(uv run mypy --strict app)", proposal["permissions"]["allow"])
 
+    def test_only_the_check_list_becomes_checks(self) -> None:
+        """These commands are approved in advance, so a release list must never end up there."""
+        claude_md = self.project / "CLAUDE.md"
+        release = "\n## Release\n\n1. **Deploy**: `./deploy.sh production`\n"
+        text = claude_md.read_text(encoding="utf-8")
+        done = "## Definition of done\n"
+        self.assertIn(done, text)
+        text = text.replace(done, release + "\n" + done).replace("4. **test**: `uv run pytest`", '4. **test**: `uv run pytest -k "a b"`\n\n5. e2e: `make e2e`\n\n1. **Publish**: `./deploy.sh`')
+        claude_md.write_text(text + release, encoding="utf-8")
+        shutil.rmtree(self.project / ".claude")
+        lock_file = self.project / "scaffold.lock.json"
+        lock = json.loads(lock_file.read_text(encoding="utf-8"))
+        lock["files"]["created"] = ["CLAUDE.md"]
+        lock_file.write_text(json.dumps(lock), encoding="utf-8")
+        result = upgrade(self.project)
+        check = (self.project / ".claude/skills/check/SKILL.md").read_text(encoding="utf-8")
+        self.assertEqual(len(re.findall(r"^\d+\. ", check, re.M)), 4)
+        self.assertIn(r'  - "Bash(uv run pytest -k \"a b\")"', check)
+        self.assertNotIn("deploy.sh", check + (self.project / ".claude/settings.json").read_text(encoding="utf-8"))
+        self.assertIn("5. e2e: `make e2e`", " ".join(result["warnings"]))
+        self.assertIn("http://127.0.0.1:8000/api/health", (self.project / ".claude/agents/verifier.md").read_text(encoding="utf-8"))
+
+    def test_a_check_skill_that_is_not_ours_is_not_read(self) -> None:
+        (self.project / ".claude/skills/check/SKILL.md").write_text("1. **deploy**: `./deploy.sh`\n", encoding="utf-8")
+        (self.project / ".claude/settings.json").write_text("{}", encoding="utf-8")
+        lock_file = self.project / "scaffold.lock.json"
+        lock = json.loads(lock_file.read_text(encoding="utf-8"))
+        lock["files"]["created"].remove(".claude/skills/check/SKILL.md")
+        lock_file.write_text(json.dumps(lock), encoding="utf-8")
+        upgrade(self.project)
+        self.assertNotIn("deploy.sh", (self.project / ".claude/settings.json.scaffold-proposed").read_text(encoding="utf-8"))
+
+    def test_a_deleted_claude_md_stays_deleted(self) -> None:
+        (self.project / "CLAUDE.md").unlink()
+        result = upgrade(self.project)
+        self.assertIn("CLAUDE.md", result["skipped"])
+        self.assertFalse((self.project / ".claude/rules").exists())
+
+    def test_the_format_hook_is_updated_without_a_known_formatter(self) -> None:
+        check = self.project / ".claude/skills/check/SKILL.md"
+        check.write_text("1. **test**: `uv run pytest`\n", encoding="utf-8")
+        shipped = (ROOT / "skills/scaffold/harness/standard/.claude/hooks/format_on_edit.py").read_text(encoding="utf-8")
+        hook = self.project / ".claude/hooks/format_on_edit.py"
+        hook.parent.mkdir(parents=True, exist_ok=True)
+        hook.write_text(shipped + "# old\n", encoding="utf-8")
+        self.assertIn(".claude/hooks/format_on_edit.py.scaffold-proposed", upgrade(self.project)["proposed"])
+
+    def test_an_unreadable_manifest_is_explained(self) -> None:
+        (self.project / "pyproject.toml").write_text("[project]\n", encoding="utf-16")
+        done = subprocess.run([sys.executable, str(SCRIPTS / "upgrade_project.py"), str(self.project)], capture_output=True, text=True)
+        self.assertIn("could not inspect the project", done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+
     def test_a_check_skill_without_commands_is_reported(self) -> None:
         shutil.rmtree(self.project / ".claude")
         (self.project / "CLAUDE.md").write_text("no list here\n", encoding="utf-8")
