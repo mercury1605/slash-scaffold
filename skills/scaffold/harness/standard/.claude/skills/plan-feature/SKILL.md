@@ -16,14 +16,8 @@ Do not edit any source file in this step. The output is a plan for the user to r
    If the request points at a file in `intent/` (or an accepted intent clearly matches it), read it
    too: the plan must answer its open questions and respect its constraints.
 <!-- endif -->
-<!-- if:slice -->
-2. Find the code the request touches. Use the `tasks` feature as the reference for structure,
-   validation, errors and tests.
-<!-- endif -->
-<!-- if:noslice -->
 2. Find the code the request touches and the most similar existing feature; use it as the
    reference for structure, validation, errors and tests.
-<!-- endif -->
 3. If the request is ambiguous, ask up to 3 short questions first (use AskUserQuestion when it is
    available), then continue.
 4. Write the plan with these sections:

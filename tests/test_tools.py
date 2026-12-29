@@ -35,8 +35,7 @@ class ToolTests(unittest.TestCase):
 
     def render(self, *extra: str, code: int = 0) -> dict:
         self.script("inspect_project.py", str(self.dir), "--emit-harness", str(self.harness))
-        return self.script("render_harness.py", "--harness-file", str(self.harness), "--arch", "existing", "--db", "existing",
-                           "--no-slice", "--skills", "none", "--name", "shop", "--out", str(self.dir), *extra, code=code)
+        return self.script("render_harness.py", "--harness-file", str(self.harness), "--skills", "none", "--name", "shop", "--out", str(self.dir), *extra, code=code)
 
     def read(self, rel: str) -> dict:
         return json.loads((self.dir / rel).read_text(encoding="utf-8"))
@@ -153,7 +152,7 @@ class ToolTests(unittest.TestCase):
         self.assertFalse((self.dir / ".claude").exists())
 
     def lock(self, result: dict, tools: list) -> None:
-        run = {"mode": "retrofit", "project": "shop", "choices": {"harness": "standard", "tools": tools}, "files": result}
+        run = {"project": "shop", "choices": {"harness": "standard", "tools": tools}, "files": result}
         subprocess.run([sys.executable, str(SCRIPTS / "write_lock.py"), "--out", str(self.dir)], input=json.dumps(run),
                        text=True, check=True, capture_output=True)
 

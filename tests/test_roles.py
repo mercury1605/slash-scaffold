@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "skills/scaffold/scripts"
-BLUEPRINTS = ROOT / "skills/scaffold/blueprints"
+HARNESS_FILE = ROOT / "tests/fixtures/harness.json"
 HARNESS = ROOT / "skills/scaffold/harness"
 FIXTURE = Path(__file__).resolve().parent / "fixtures/hooks/PreToolUse.json"
 GUARD = ".claude/hooks/guard_reviewer_bash.py"
@@ -33,11 +33,9 @@ render_harness = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(render_harness)
 
 
-def render(out: Path, blueprint: str = "fastapi", level: str = "standard", roles: str = "",
-           extra: tuple = ()) -> subprocess.CompletedProcess:
-    data = json.loads((BLUEPRINTS / blueprint / "harness.json").read_text(encoding="utf-8"))
-    cmd = [sys.executable, str(SCRIPTS / "render_harness.py"), "--blueprint-dir", str(BLUEPRINTS / blueprint),
-           "--arch", sorted(data["architectures"])[0], "--level", level, "--name", "demo",
+def render(out: Path, level: str = "standard", roles: str = "", extra: tuple = ()) -> subprocess.CompletedProcess:
+    cmd = [sys.executable, str(SCRIPTS / "render_harness.py"), "--harness-file", str(HARNESS_FILE),
+           "--claude-md", "CLAUDE.md", "--level", level, "--name", "demo",
            "--today", "2026-01-01", "--out", str(out), *extra]
     if roles:
         cmd += ["--roles", roles]
@@ -81,20 +79,19 @@ class RolesRenderTests(unittest.TestCase):
         self.tmp = Path(self._tmp.name)
 
     def test_none_is_unchanged_and_review_adds_only_the_reviewer(self) -> None:
-        for bp in sorted(p.parent.name for p in BLUEPRINTS.glob("*/harness.json")):
-            for level in ("standard", "full"):
-                with self.subTest(blueprint=bp, level=level):
-                    base, none, review = (self.tmp / f"{bp}-{level}-{n}" for n in ("base", "none", "review"))
-                    for out, roles in ((base, ""), (none, "none"), (review, "review")):
-                        self.assertEqual(render(out, bp, level, roles).returncode, 0)
-                    before, after = tree(base), tree(review)
-                    self.assertEqual(tree(none), before)
-                    self.assertFalse(any(b"`reviewer`" in c or b"Review log" in c or b"guard_reviewer" in c
-                                         for c in before.values()))
-                    self.assertEqual(set(after) - set(before), REVIEW_FILES)
-                    changed = {rel for rel in before if before[rel] != after[rel]}
-                    self.assertEqual(changed, {"CLAUDE.md", "specs/_template.md", ".claude/settings.json"})
-                    self.assertIn(b"## Review log", after["specs/_template.md"])
+        for level in ("standard", "full"):
+            with self.subTest(level=level):
+                base, none, review = (self.tmp / f"{level}-{n}" for n in ("base", "none", "review"))
+                for out, roles in ((base, ""), (none, "none"), (review, "review")):
+                    self.assertEqual(render(out, level, roles).returncode, 0)
+                before, after = tree(base), tree(review)
+                self.assertEqual(tree(none), before)
+                self.assertFalse(any(b"`reviewer`" in c or b"Review log" in c or b"guard_reviewer" in c
+                                     for c in before.values()))
+                self.assertEqual(set(after) - set(before), REVIEW_FILES)
+                changed = {rel for rel in before if before[rel] != after[rel]}
+                self.assertEqual(changed, {"CLAUDE.md", "specs/_template.md", ".claude/settings.json"})
+                self.assertIn(b"## Review log", after["specs/_template.md"])
 
     def test_review_registers_the_guard_in_settings_with_a_timeout(self) -> None:
         render(self.tmp, roles="review", extra=("--team", "--hooks", "guard-harness"))
@@ -142,7 +139,7 @@ class RolesRenderTests(unittest.TestCase):
         out = self.tmp / "existing"
         (out / ".claude/agents").mkdir(parents=True)
         (out / ".claude/agents/reviewer.md").write_text("mine\n", encoding="utf-8")
-        result = json.loads(render(out, roles="review", extra=("--no-slice",)).stdout)
+        result = json.loads(render(out, roles="review").stdout)
         self.assertIn(".claude/agents/reviewer.md.scaffold-proposed", result["proposed"])
         self.assertEqual((out / ".claude/agents/reviewer.md").read_text(encoding="utf-8"), "mine\n")
 
@@ -269,17 +266,10 @@ class GuardHookTests(unittest.TestCase):
 
 class InterviewTests(unittest.TestCase):
     def test_no_ask_user_question_call_has_more_than_four_questions(self) -> None:
-        """AskUserQuestion takes at most 4 questions; a question marked as a follow-up call is its own call."""
+        """AskUserQuestion takes at most 4 questions."""
         text = (ROOT / "skills/scaffold/references/interview.md").read_text(encoding="utf-8")
-        waves = re.split(r"^## (?=Wave )", text, flags=re.M)[1:]
-        self.assertEqual(len(waves), 3)
-        for wave in waves:
-            for batch in re.split(r"^### ", wave, flags=re.M):  # greenfield and retrofit are separate calls
-                questions = re.split(r"^(?=\d+\. \*\*)", batch, flags=re.M)[1:]
-                main = [q for q in questions if "follow-up call" not in q.split("\n- ")[0]]
-                with self.subTest(wave=wave.splitlines()[0], batch=batch.splitlines()[0]):
-                    self.assertLessEqual(len(main), 4, [q.splitlines()[0] for q in main])
-        self.assertIn("follow-up call", re.search(r"^5\. \*\*Agent roles\*\*.*?(?=^\S)", text, re.M | re.S).group(0))
+        questions = re.findall(r"^\d+\. \*\*.*\(header `", text, re.M)
+        self.assertTrue(0 < len(questions) <= 4, questions)
 
 
 class RolesLockAndUpgradeTests(unittest.TestCase):

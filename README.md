@@ -38,11 +38,6 @@ It is made for **solo side projects and university student teams**: defaults run
 with nothing extra installed (SQLite, no Docker, no cloud accounts), and team mode adds a module
 ownership guide plus pull request and issue templates so a group can split the work cleanly.
 
-![A real headless /scaffold run: inspect, blueprint, native init, verified reference files, harness, verify, lock file](docs/demo/demo.gif)
-
-<sub>A real headless run (answers passed as arguments); interactively, the same choices are
-clickable questions. Rendered from [`docs/demo/demo.json`](docs/demo/demo.json).</sub>
-
 > **Status: v0.7.0.** See the
 > [changelog](CHANGELOG.md) and the [roadmap](docs/roadmap.md). Tiếng Việt: [hướng dẫn cho nhóm sinh viên](docs/vi/huong-dan.md).
 

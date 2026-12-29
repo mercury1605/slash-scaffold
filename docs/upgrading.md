@@ -76,9 +76,14 @@ In any other project, creating the flag file does nothing.
 
 To add them to an existing project by hand:
 
-1. Render a throwaway project with the same stack and the hooks you want, for example
-   `python3 skills/scaffold/scripts/render_harness.py --blueprint-dir skills/scaffold/blueprints/<id>
-   --arch <arch> --level standard --hooks stop-verify,guard-harness --name tmp --out /tmp/hooks-demo`.
+1. From a clone of this repository, render the harness of your project into a throwaway folder, with the hooks you want:
+
+   ```bash
+   python3 skills/scaffold/scripts/inspect_project.py <project> --emit-harness /tmp/harness.json
+   python3 skills/scaffold/scripts/render_harness.py --harness-file /tmp/harness.json --level standard \
+     --hooks stop-verify,guard-harness --name tmp --out /tmp/hooks-demo
+   ```
+
 2. Copy `.claude/hooks/stop_verify.py` and/or `.claude/hooks/guard_harness.py` into your project.
    For `stop-verify` also create `.claude/verify-on-stop.on` (commit it). For `guard-harness` also
    copy `.claude/.gitignore`, so `.claude/harness-edit.on` is never committed.

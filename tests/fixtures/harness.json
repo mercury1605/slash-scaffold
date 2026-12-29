@@ -1,0 +1,130 @@
+{
+  "stackName": "FastAPI (Python 3.12+, uv, SQLModel)",
+  "devUrl": "http://127.0.0.1:8000",
+  "healthPath": "/api/health",
+  "commands": [
+    {
+      "name": "install",
+      "run": "uv sync",
+      "purpose": "Install dependencies from uv.lock"
+    },
+    {
+      "name": "dev",
+      "run": "uv run fastapi dev app/main.py",
+      "purpose": "Start the dev server with reload"
+    },
+    {
+      "name": "format",
+      "run": "uv run ruff format .",
+      "purpose": "Format code"
+    },
+    {
+      "name": "lint-fix",
+      "run": "uv run ruff check --fix .",
+      "purpose": "Lint and auto-fix safe issues"
+    },
+    {
+      "name": "add-dependency",
+      "run": "uv add <package>",
+      "purpose": "Add a runtime dependency (use --dev for dev tools)"
+    }
+  ],
+  "verify": [
+    {
+      "name": "format-check",
+      "run": "uv run ruff format --check .",
+      "healthy": "N files already formatted"
+    },
+    {
+      "name": "lint",
+      "run": "uv run ruff check .",
+      "healthy": "All checks passed!"
+    },
+    {
+      "name": "typecheck",
+      "run": "uv run mypy app tests",
+      "healthy": "Success: no issues found"
+    },
+    {
+      "name": "test",
+      "run": "uv run pytest",
+      "healthy": "N passed\", no failures"
+    }
+  ],
+  "formatFile": {
+    "run": "uv run ruff format {file}",
+    "extensions": [
+      ".py"
+    ]
+  },
+  "allow": [
+    "Bash(uv sync)",
+    "Bash(uv run ruff format *)",
+    "Bash(uv run ruff check *)",
+    "Bash(uv run mypy *)",
+    "Bash(uv run pytest)",
+    "Bash(uv run pytest *)",
+    "Bash(uv tree)",
+    "Bash(git status)",
+    "Bash(git diff *)",
+    "Bash(git log *)"
+  ],
+  "deny": [
+    "Bash(uv publish *)",
+    "Bash(docker compose down -v*)",
+    "Read(./.env)",
+    "Read(./.env.*)"
+  ],
+  "schemaChange": "Edit the SQLModel class. Tables are created on startup (`create_db_and_tables`); adding columns to an existing table needs Alembic migrations, which this project does not have yet.",
+  "testing": "pytest in `tests/`. API tests use the `client` fixture (FastAPI TestClient + in-memory SQLite); unit tests call services with a fake store. Every endpoint needs a happy-path test and a validation-failure test.",
+  "gotchas": [
+    "Never return SQLModel table objects from endpoints; convert them with `TaskRead.model_validate(...)`.",
+    "One session per request via `Depends(get_session)`; never create a module-level `Session`.",
+    "Use `def` endpoints for the synchronous database code; `async def` with blocking SQLAlchemy calls blocks the event loop.",
+    "A new table is only created if its model module is imported before `create_db_and_tables` runs (importing the router does that).",
+    "Do not silence mypy or Ruff with `# type: ignore` or `# noqa`; fix the types (for example `col(Task.id)` in `order_by`).",
+    "Tests must use the fixtures in `tests/conftest.py`, never the real database."
+  ],
+  "database": "SQLite file `app.db` (created on first start). Change with `DATABASE_URL`.",
+  "architecture": {
+    "name": "Layered",
+    "tree": "app/\n├── main.py\n├── core/                   # config.py, db.py, errors.py\n├── api/routes/             # health.py, tasks.py (HTTP only)\n├── services/               # task_service.py (business rules)\n├── repositories/           # task_repository.py (database access)\n├── models/                 # task.py (SQLModel tables)\n└── schemas/                # task.py (request/response models)\ntests/                      # test_health.py, test_tasks_api.py, test_task_service.py",
+    "rules": [
+      "`api → services → repositories → models`; `schemas` is used by `api` and `services`.",
+      "Lower layers never import upper layers (a repository never imports a service or a route).",
+      "Routes contain no business rules and no queries."
+    ],
+    "addFeature": "Add one file per layer: `models/<feature>.py`, `schemas/<feature>.py`, `repositories/<feature>_repository.py`, `services/<feature>_service.py`, `api/routes/<feature>.py`; register the router in `app/main.py`; add API and service tests in `tests/`.",
+    "units": "layers",
+    "unitList": [
+      {
+        "name": "api",
+        "paths": [
+          "app/api/"
+        ]
+      },
+      {
+        "name": "services",
+        "paths": [
+          "app/services/"
+        ]
+      },
+      {
+        "name": "repositories + models",
+        "paths": [
+          "app/repositories/",
+          "app/models/",
+          "app/schemas/"
+        ]
+      },
+      {
+        "name": "core (shared)",
+        "paths": [
+          "app/core/",
+          "app/main.py"
+        ]
+      }
+    ],
+    "diagram": "flowchart TD\n  client([HTTP client]) --> api[api/routes]\n  api --> services\n  services --> repositories\n  repositories --> models\n  repositories --> db[(Database)]\n  api -.validates with.-> schemas"
+  }
+}

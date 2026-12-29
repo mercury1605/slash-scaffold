@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RENDER = ROOT / "skills/scaffold/scripts/render_harness.py"
-BLUEPRINTS = ROOT / "skills/scaffold/blueprints"
+HARNESS_FILE = ROOT / "tests/fixtures/harness.json"
 OFFICIAL = "claude-plugins-official"
 
 _spec = importlib.util.spec_from_file_location("render_harness", RENDER)
@@ -74,11 +74,11 @@ class SkillDefaultsTests(unittest.TestCase):
 
 
 class RendererSnapshotTests(unittest.TestCase):
-    """The renderer must be deterministic and leave no template markers, for every blueprint and level."""
+    """The renderer must be deterministic and leave no template markers, at every level."""
 
-    def render(self, out: Path, blueprint: str, level: str, arch: str, db: str) -> None:
-        subprocess.run([sys.executable, str(RENDER), "--blueprint-dir", str(BLUEPRINTS / blueprint), "--arch", arch,
-                        "--db", db, "--level", level, "--name", "demo", "--today", "2026-01-01", "--out", str(out)],
+    def render(self, out: Path, level: str, *extra: str) -> None:
+        subprocess.run([sys.executable, str(RENDER), "--harness-file", str(HARNESS_FILE), "--level", level, "--team",
+                        "--name", "demo", "--today", "2026-01-01", "--out", str(out), *extra],
                        capture_output=True, text=True, check=True)
 
     @staticmethod
@@ -86,14 +86,12 @@ class RendererSnapshotTests(unittest.TestCase):
         return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
 
     def test_same_input_gives_identical_output_and_no_markers(self) -> None:
-        for bp in sorted(p.parent.name for p in BLUEPRINTS.glob("*/harness.json")):
-            data = json.loads((BLUEPRINTS / bp / "harness.json").read_text(encoding="utf-8"))
-            arch, db = sorted(data["architectures"])[0], sorted(data["database"])[0]
+        for extra in ((), ("--claude-md", "CLAUDE.md")):
             for level in ("minimal", "standard", "full"):
-                with self.subTest(blueprint=bp, level=level), tempfile.TemporaryDirectory() as tmp:
+                with self.subTest(level=level, extra=extra), tempfile.TemporaryDirectory() as tmp:
                     a, b = Path(tmp) / "a", Path(tmp) / "b"
-                    self.render(a, bp, level, arch, db)
-                    self.render(b, bp, level, arch, db)
+                    self.render(a, level, *extra)
+                    self.render(b, level, *extra)
                     first = self.tree(a)
                     self.assertEqual(first, self.tree(b))
                     for rel, content in first.items():

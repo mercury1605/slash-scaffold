@@ -1,39 +1,34 @@
 #!/usr/bin/env python3
-"""Render the AI-native harness (CLAUDE.md, docs, .claude/, specs/, team kit) for a scaffolded project.
+"""Render the AI-native harness (rules file, docs, .claude/, specs/, team kit) for an existing project.
 
-Deterministic, standard library only, Python 3.9+. Used by the /scaffold skill when python3 is
-available, and by scripts/verify-blueprint.sh in CI.
+Deterministic, standard library only, Python 3.9+.
 
-    python3 render_harness.py --blueprint-dir <skills/scaffold/blueprints/<id>> \
-        --arch modular-monolith --db sqlite --level standard [--team] [--roles review] --name my-app --out <project>
-
-    # retrofit or fallback: stack facts from a harness.json written by inspect_project.py or by Claude
-    python3 render_harness.py --harness-file <harness.json> --arch existing --db existing --no-slice ...
+    python3 inspect_project.py <project> --emit-harness <harness.json>
+    python3 render_harness.py --harness-file <harness.json> --level standard [--team] [--roles review] \
+        --name my-app --out <project> [--dry-run]
 
 Inputs:
-  <blueprint-dir>/harness.json   stack facts (commands, verify steps, architecture, gotchas)
-  ../harness/<part>/**           templates; parts: minimal, standard, full, team, review
+  <harness.json>         facts about the project (commands, verify steps, architecture, gotchas); see REQUIRED_KEYS
+  ../harness/<part>/**   templates; parts: minimal, standard, full, team, review, tools/<tool>
 
-An existing project (--arch existing) gets the instructions in .claude/rules/slash-scaffold.md, without the
-architecture part, and no CLAUDE.md: Claude Code stops reading AGENTS.md once a CLAUDE.md exists, while rules
+The instructions go in .claude/rules/slash-scaffold.md, without the architecture part, and there is no
+CLAUDE.md: Claude Code stops reading AGENTS.md once a CLAUDE.md exists, while rules
 files load next to it. A project whose CLAUDE.md came from slash-scaffold keeps it (detected in --out, or named
 with --claude-md), so the same text is never loaded twice.
 
 Templates use {{PLACEHOLDER}} values and block conditionals on their own lines:
-  <!-- if:standard --> ... <!-- endif -->   (tags: standard, full, team, review, slice, noslice, stopverify,
-                                            guardharness, claudemd or rules, jira, github; may nest)
-The `slice` tag is active unless --no-slice is given (then `noslice` is) (retrofit without the example slice), because
-some text points at the generated `tasks` golden slice.
+  <!-- if:standard --> ... <!-- endif -->   (tags: standard, full, team, review, formatter, health or
+                                            nohealth, stopverify, guardharness, claudemd or rules, jira,
+                                            github; may nest)
 
 Roles: --roles review (standard or full level only) adds the read-only `reviewer` subagent, its Bash guard
 hook (registered in settings.json; it acts only when the hook input's agent_type is `reviewer`, so it never
 limits the main session) and a Review log section in the spec template. --roles none (the default) renders
 exactly what it did before roles existed.
 
-Default skills: unless --no-default-skills (or --skills none) is given, .claude/settings.json (written at
-every level) also enables code-review, commit-commands, context7, skill-creator, ui-ux-pro-max and
-impeccable (or only those named in --skills, a comma list) as project-scope plugins (`enabledPlugins` plus `extraKnownMarketplaces`). Nothing is written to the
-user's global settings.
+Skills: --skills default enables code-review, commit-commands, context7, skill-creator, ui-ux-pro-max and
+impeccable in .claude/settings.json as project-scope plugins (`enabledPlugins` plus `extraKnownMarketplaces`);
+a comma list enables only those, and the default is none. Nothing is written to the user's global settings.
 
 Opt-in hooks (standard and full only): --hooks stop-verify,guard-harness copies the scripts from
 ../harness/hooks/ and registers them. stop-verify runs the /check commands when Claude ends a turn that
@@ -42,12 +37,12 @@ guard-harness blocks edits to .claude/settings*.json, hooks, agents, hook state 
 until a person creates .claude/harness-edit.on (git-ignored through .claude/.gitignore).
 Without --hooks no hook file is added.
 
-Team tools (existing projects, standard and full only): --tools jira,github adds the recipes of ../harness/tools/.
+Team tools (standard and full only): --tools jira,github adds the recipes of ../harness/tools/.
 Both add permission rules (reading is allowed or follows the user's mode, changing something asks first). jira also
 adds the Atlassian MCP server to .mcp.json and the /ticket skill. mcpAdds lists what .mcp.json needs. When the file exists
 that is a proposal, or nothing at all when git ignores the file: the user then adds it by hand.
 
-Retrofit safety: a file that already exists is never overwritten; the rendered version is written
+Safety: a file that already exists is never overwritten; the rendered version is written
 next to it as <file>.scaffold-proposed. For .claude/settings.json the proposal is the existing file
 with the new permission rules merged in. A file that already has the rendered content is left alone.
 The script prints one JSON object listing created and proposed paths, for scaffold.lock.json, plus
@@ -125,11 +120,10 @@ def ownership_table(arch: dict, units_title: str) -> str:
 
 REQUIRED_KEYS = {
     "stackName": str, "devUrl": str, "healthPath": str, "commands": list, "verify": list, "allow": list,
-    "deny": list, "secretFiles": list, "database": dict, "schemaChange": str, "testing": str, "gotchas": list,
-    "architectures": dict,
+    "deny": list, "database": str, "schemaChange": str, "testing": str, "gotchas": list, "architecture": dict,
 }
-# Optional keys: "formatFile" {"run": "<cmd with {file}>", "extensions": [..]}, "protectedPaths" [globs].
-# Existing projects only: "ask" [permission rules], "worktreeInclude" [lines for .worktreeinclude], "mcpIgnored" bool.
+# Optional keys: "formatFile" {"run": "<cmd with {file}>", "extensions": [..]}, "protectedPaths" [globs],
+# "ask" [permission rules], "worktreeInclude" [lines for .worktreeinclude], "mcpIgnored" bool.
 REQUIRED_ARCH_KEYS = {
     "name": str, "tree": str, "rules": list, "addFeature": str, "units": str, "unitList": list, "diagram": str,
 }
@@ -139,10 +133,8 @@ def validate(data: dict, source: Path) -> None:
     """Fail with a readable message when a (possibly hand- or Claude-written) harness.json is incomplete."""
     problems = [f"missing or not a {t.__name__}: {k}" for k, t in REQUIRED_KEYS.items() if not isinstance(data.get(k), t)]
     fmt = data.get("formatFile")
-    # One formatter, or a list of them (monorepo), each limited to its "cwd".
-    formatters = fmt if isinstance(fmt, list) else [] if fmt is None else [fmt]
-    if any(not (isinstance(f, dict) and "{file}" in str(f.get("run", "")) and isinstance(f.get("extensions"), list))
-           for f in formatters):
+    if fmt is not None and not (isinstance(fmt, dict) and "{file}" in str(fmt.get("run", ""))
+                                and isinstance(fmt.get("extensions"), list)):
         problems.append("formatFile needs 'run' (containing {file}) and an 'extensions' list")
     if not isinstance(data.get("protectedPaths", []), list):
         problems.append("protectedPaths must be a list of globs")
@@ -160,35 +152,16 @@ def validate(data: dict, source: Path) -> None:
     for i, cmd in enumerate(data.get("commands") or []):
         if not (isinstance(cmd, dict) and cmd.get("name") and cmd.get("run") and cmd.get("purpose")):
             problems.append(f"commands[{i}] needs 'name', 'run' and 'purpose'")
-    for arch_id, arch in (data.get("architectures") or {}).items():
-        problems += [f"architectures.{arch_id}: missing or not a {t.__name__}: {k}"
+    if isinstance(arch := data.get("architecture"), dict):
+        problems += [f"architecture: missing or not a {t.__name__}: {k}"
                      for k, t in REQUIRED_ARCH_KEYS.items() if not isinstance(arch.get(k), t)]
-        if not arch.get("units", "").endswith("s"):
-            problems.append(f"architectures.{arch_id}.units must be a plural noun such as 'modules' or 'layers'")
+        if not str(arch.get("units", "")).endswith("s"):
+            problems.append("architecture.units must be a plural noun such as 'modules' or 'layers'")
         for j, unit in enumerate(arch.get("unitList") or []):
             if not (isinstance(unit, dict) and unit.get("name") and isinstance(unit.get("paths"), list)):
-                problems.append(f"architectures.{arch_id}.unitList[{j}] needs 'name' and a 'paths' list")
+                problems.append(f"architecture.unitList[{j}] needs 'name' and a 'paths' list")
     if problems:
         raise SystemExit(f"{source}: invalid harness data:\n  - " + "\n  - ".join(problems))
-
-
-APPS = ("api", "web")
-APP_LABELS = {"api": "API", "web": "web app"}
-APP_BLUEPRINTS = {"api": ("fastapi", "nestjs-api"), "web": ("react-spa",)}
-# How each tool is pointed at an app folder without `cd`, so permission rules still match.
-APP_FLAGS = {"uv": "--directory", "npm": "--prefix"}
-
-
-def parse_apps(values: list[str]) -> dict[str, Path]:
-    apps = dict(value.split("=", 1) for value in values if "=" in value)
-    if len(values) != len(APPS) or set(apps) != set(APPS):
-        raise SystemExit("--app is given twice, for api and web: api=<blueprint-dir> web=<blueprint-dir>")
-    for folder in apps.values():
-        if not (Path(folder) / "harness.json").is_file():
-            raise SystemExit(f"{folder}: harness.json not found")
-    if any(Path(apps[app]).resolve().name not in APP_BLUEPRINTS[app] for app in APPS):
-        raise SystemExit("--app supported pairs: api=fastapi or api=nestjs-api, with web=react-spa")
-    return {app: Path(apps[app]) for app in APPS}
 
 
 def load_harness(path: Path) -> dict:
@@ -197,121 +170,12 @@ def load_harness(path: Path) -> dict:
     return data
 
 
-def in_app(command: str, app: str) -> str | None:
-    """`npm test` -> `npm --prefix apps/web test`; None for a tool we cannot point at a folder."""
-    tool, _, rest = command.partition(" ")
-    if command == "npm install":
-        rest = "ci"  # npm ignores --prefix for a bare install (ENOENT on Windows); ci honours it
-    return f"{tool} {APP_FLAGS[tool]} apps/{app} {rest}" if tool in APP_FLAGS else None
-
-
-def permission_in_app(rule: str, app: str) -> str | None:
-    command = in_app(rule[len("Bash("):-1], app) if rule.startswith("Bash(") else None
-    return f"Bash({command})" if command else None
-
-
-def compose(apps: dict[str, Path], arch_id: str) -> dict:
-    """One harness description for the repository root, built from each app's harness.json."""
-    parts = {app: load_harness(folder / "harness.json") for app, folder in apps.items()}
-    api, web = parts["api"], parts["web"]
-    commands, verify, allow, deny, secrets, protected, formatters, units = [], [], [], [], [], [], [], []
-    for app, data in parts.items():
-        if arch_id not in data["architectures"]:
-            raise SystemExit(f"{apps[app]}: no architecture {arch_id!r}")
-        for c in data["commands"]:
-            run = in_app(c["run"], app) or f"cd apps/{app} && {c['run']}"
-            commands.append({"name": f"{app}-{c['name']}", "run": run, "purpose": f"{app}: {c['purpose']}"})
-        for s in data["verify"]:
-            if not (run := in_app(s["run"], app)):
-                raise SystemExit(f"{apps[app]}: verify command {s['run']!r} cannot run from the repository root")
-            verify.append({**s, "name": f"{app}-{s['name']}", "run": run})
-        # Anything not pointed at an app (git) stays as it is; other tools are not pre-approved.
-        allow += [permission_in_app(rule, app) or (rule if rule.startswith("Bash(git ") else "")
-                  for rule in data["allow"]]
-        deny += data["deny"] + [p for rule in data["deny"] if (p := permission_in_app(rule, app))]
-        secrets += data["secretFiles"] + [f"apps/{app}/{p}" for p in data["secretFiles"]]
-        protected += [f"apps/{app}/{p.lstrip('/')}" for p in data.get("protectedPaths") or []]
-        if data.get("formatFile"):
-            formatters.append({**data["formatFile"], "cwd": f"apps/{app}"})
-        units += [{"name": f"{app} {u['name']}", "paths": [f"apps/{app}/{p}" for p in u["paths"]]}
-                  for u in data["architectures"][arch_id]["unitList"]]
-    arch = {
-        "name": api["architectures"][arch_id]["name"],
-        "tree": (f"apps/\n├── api/    # {api['stackName']}; see apps/api/CLAUDE.md\n"
-                 f"└── web/    # {web['stackName']}; see apps/web/CLAUDE.md"),
-        "rules": ["`apps/web` and `apps/api` never import each other's code; they share only the HTTP API.",
-                  "Each app follows the rules in its own `CLAUDE.md`."],
-        "addFeature": ("Add it to the API (see `apps/api/CLAUDE.md`), then to the web app "
-                       "(`apps/web/CLAUDE.md`), in one commit."),
-        "units": "parts",
-        "unitList": units,
-        "diagram": ("flowchart LR\n  user([Browser]) --> web[apps/web]\n  web -->|HTTP /api| api[apps/api]\n"
-                    "  api --> db[(SQLite)]"),
-    }
-    return {
-        "stackName": f"{api['stackName']} + {web['stackName']}",
-        "devUrl": api["devUrl"],
-        "healthPath": api["healthPath"],
-        "extraUrls": {"API health check": api["devUrl"] + api["healthPath"], "Web app": web["devUrl"],
-                      **api.get("extraUrls", {})},
-        "commands": commands,
-        "verify": verify,
-        "allow": [rule for rule in dict.fromkeys(allow) if rule],
-        "deny": list(dict.fromkeys(deny)),
-        "secretFiles": list(dict.fromkeys(secrets)),
-        "protectedPaths": protected,
-        "formatFile": formatters,
-        "database": {"sqlite": api["database"]["sqlite"]},
-        "schemaChange": ("See `apps/api/CLAUDE.md`; when the shape of a task changes, update the web app's "
-                         "Zod schema in the same commit."),
-        "testing": "Each app has its own tests; see the `CLAUDE.md` in its folder.",
-        "gotchas": [
-            "Read `apps/api/CLAUDE.md` or `apps/web/CLAUDE.md` before changing that app.",
-            "The web app reaches the API only over HTTP (`/api/tasks`): change the API, `HttpTaskStore` and "
-            "their tests together.",
-            "Run commands from the repository root in the forms listed above, so permission rules match.",
-        ],
-        "architectures": {arch_id: arch},
-    }
-
-
-def app_context_files(apps: dict[str, Path], arch_id: str, db: str, name: str, today: str,
-                      tags: set[str]) -> dict[str, str]:
-    """`apps/<app>/CLAUDE.md`: what only matters inside that app."""
-    template = HARNESS_DIR / "partials/app-claude.md"
-    files = {}
-    for app, folder in apps.items():
-        data = load_harness(folder / "harness.json")
-        app_db = db if db in data["database"] else next(iter(data["database"]))
-        values = build_values(data, arch_id, app_db, name, today) | {"APP": APP_LABELS[app]}
-        files[f"apps/{app}/CLAUDE.md"] = render(template.read_text(encoding="utf-8"), values, tags, template)
-    return files
-
-
-def compose_ci(apps: dict[str, Path]) -> str:
-    """One workflow from each blueprint's `verify` job, run inside its app folder.
-
-    No path filters: a required check skipped by a filter stays pending and blocks the pull request.
-    """
-    header, jobs = "", []
-    for app, folder in apps.items():
-        source = folder / "ci/.github/workflows/ci.yml"
-        head, _, job = source.read_text(encoding="utf-8").partition("\njobs:\n")
-        if not job.startswith("  verify:\n"):
-            raise SystemExit(f"{source}: expected a single `verify` job")
-        header = header or head
-        job = job.replace("  verify:\n", f"  {app}:\n    defaults:\n      run:\n        working-directory: apps/{app}\n", 1)
-        job = job.replace("cache: npm\n", f"cache: npm\n          cache-dependency-path: apps/{app}/package-lock.json\n")
-        jobs.append(job.rstrip("\n") + "\n")
-    return f"{header}\njobs:\n" + "\n".join(jobs)
-
-
 REVIEW_GUARD = ".claude/hooks/guard_reviewer_bash.py"
 ROLES = ("none", "review")
 
 
-def build_values(data: dict, arch_id: str, db: str, name: str, today: str) -> dict[str, str]:
-    arch = data["architectures"][arch_id]
+def build_values(data: dict, name: str, today: str) -> dict[str, str]:
+    arch = data["architecture"]
     dev = next((c["run"] for c in data["commands"] if c["name"] == "dev"), "")
     if dev:
         dev_line = f"- Dev server: `{dev}`" + (f" → {data['devUrl']}" if data["devUrl"] else "")
@@ -330,11 +194,10 @@ def build_values(data: dict, arch_id: str, db: str, name: str, today: str) -> di
         "PROJECT_NAME": name,
         "STACK_NAME": data["stackName"],
         "ARCH_NAME": arch["name"],
-        "DATABASE": data["database"][db],
+        "DATABASE": data["database"],
         "DEV_LINE": dev_line,
         "DEV_URL": data["devUrl"],
         "HEALTH_URL": data["devUrl"] + data["healthPath"],
-        "EXTRA_URLS": "\n".join(f"- {label}: {url}" for label, url in data.get("extraUrls", {}).items()),
         "COMMANDS_TABLE": commands_table(data["commands"], data["verify"]),
         "VERIFY_LIST": verify_list,
         "VERIFY_LIST_HEALTHY": numbered_commands(data["verify"], with_healthy=True) or verify_list,
@@ -388,7 +251,7 @@ def render(text: str, values: dict[str, str], tags: set[str], source: Path) -> s
         return values[key]
 
     text = PLACEHOLDER_RE.sub(sub, text)
-    # Drop blank lines left by empty values (e.g. EXTRA_URLS) and collapse runs of blank lines.
+    # Drop blank lines left by empty values (e.g. DEV_LINE) and collapse runs of blank lines.
     return re.sub(r"\n{3,}", "\n\n", text).rstrip("\n") + "\n"
 
 
@@ -626,7 +489,6 @@ def settings_json(data: dict, existing: Path | None = None, team: bool = False,
     """New settings, or the existing file with our rules merged in (nothing of the user's is removed)."""
     verify_tools = [f"Bash({s['run']})" for s in data["verify"]]
     allow = verify_tools + data["allow"]
-    deny = data["deny"] + [f"Read(./{p})" for p in data["secretFiles"]]
     before = text = None
     settings: dict = {"$schema": "https://json.schemastore.org/claude-code-settings.json"}
     if existing is not None and existing.exists():
@@ -636,7 +498,7 @@ def settings_json(data: dict, existing: Path | None = None, team: bool = False,
     if harness:
         permissions = settings.setdefault("permissions", {})
         permissions["allow"] = merge_rules(permissions.get("allow", []), allow)
-        permissions["deny"] = merge_rules(permissions.get("deny", []), deny)
+        permissions["deny"] = merge_rules(permissions.get("deny", []), data["deny"])
         if data.get("ask"):
             # On Windows Claude can also run a command through the PowerShell tool.
             ask = [r for rule in data["ask"] for r in (rule, re.sub(r"^Bash\(", "PowerShell(", rule))]
@@ -683,69 +545,45 @@ def write(out: Path, rel: str, content: str, result: dict[str, list[str]], dry_r
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--blueprint-dir", type=Path, help="blueprint folder containing harness.json")
-    source.add_argument("--harness-file", type=Path, help="any harness.json (retrofit or fallback)")
-    source.add_argument("--app", action="append", metavar="NAME=BLUEPRINT_DIR",
-                        help="monorepo layout: give twice, api=<dir> and web=<dir>")
-    parser.add_argument("--ci", action="store_true", help="monorepo layout: also write the GitHub Actions workflow")
-    parser.add_argument("--arch", required=True)
-    parser.add_argument("--db", default=None, help="database id (default: sqlite, or the only one the stack offers)")
+    parser.add_argument("--harness-file", required=True, type=Path, help="the harness.json of inspect_project.py")
     parser.add_argument("--level", choices=LEVELS, default="standard")
     parser.add_argument("--team", action="store_true", help="add the team kit (docs/team.md, GitHub templates)")
     parser.add_argument("--roles", choices=ROLES, default="none",
                         help="review: add the read-only reviewer subagent (standard or full level only)")
-    parser.add_argument("--skills", default="default",
-                        help="project-scope plugins to enable: default, none, or a comma list of "
+    parser.add_argument("--skills", default="none",
+                        help="project-scope plugins to enable: none, default (all), or a comma list of "
                              "code-review, commit-commands, context7, skill-creator, ui-ux-pro-max, impeccable")
-    parser.add_argument("--no-default-skills", action="store_true", help="same as --skills none")
     parser.add_argument("--hooks", default="none",
                         help="opt-in hooks (standard and full): none, or a comma list of " + ", ".join(OPTIONAL_HOOKS))
     parser.add_argument("--tools", default="none",
-                        help="existing project (standard and full): none, or a comma list of " + ", ".join(TOOLS))
-    parser.add_argument("--no-slice", action="store_true", help="the project has no generated tasks golden slice")
+                        help="standard and full: none, or a comma list of " + ", ".join(TOOLS))
     parser.add_argument("--claude-md", choices=("CLAUDE.md", ".claude/CLAUDE.md"),
-                        help=f"existing project: keep the instructions in this file instead of {RULES_FILE}")
+                        help=f"keep the instructions in this file instead of {RULES_FILE}")
     parser.add_argument("--name", required=True)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--dry-run", action="store_true", help="print the plan, change nothing")
     parser.add_argument("--today", default=dt.date.today().isoformat())
     args = parser.parse_args(argv)
 
-    apps = parse_apps(args.app) if args.app else {}
-    if apps:
-        if args.db not in (None, "sqlite"):
-            raise SystemExit("--app (monorepo layout) supports SQLite only; use --db sqlite")
-        data = compose(apps, args.arch)
-    else:
-        data = load_harness(args.harness_file or args.blueprint_dir / "harness.json")
-    if args.arch not in data["architectures"]:
-        parser.error(f"architecture {args.arch!r} not in {sorted(data['architectures'])}")
-    if args.db is None:
-        if "sqlite" not in data["database"] and len(data["database"]) != 1:
-            parser.error(f"--db is required: choose from {sorted(data['database'])}")
-        args.db = "sqlite" if "sqlite" in data["database"] else next(iter(data["database"]))
-    if args.db not in data["database"]:
-        parser.error(f"database {args.db!r} not in {sorted(data['database'])}")
-
+    data = load_harness(args.harness_file)
     level_index = LEVELS.index(args.level)
     hooks = parse_names(args.hooks, OPTIONAL_HOOKS, "hook")
     tools = parse_names(args.tools, TOOLS, "tool")
-    if tools and (level_index == 0 or args.arch != "existing"):
-        parser.error("--tools needs an existing project (--arch existing) and the standard or full harness")
+    if tools and level_index == 0:
+        parser.error("--tools needs the standard or full harness")
     if hooks and level_index == 0:
         parser.error("--hooks needs the standard or full harness")
     if args.roles == "review" and level_index == 0:
         parser.error("--roles review needs --level standard or full (it uses specs/ and the verifier)")
     review = ["review"] if args.roles == "review" else []
-    tags = set(LEVELS[1 : level_index + 1]) | ({"team"} if args.team else set()) | ({"noslice"} if args.no_slice else {"slice"})
+    tags = set(LEVELS[1 : level_index + 1]) | ({"team"} if args.team else set())
     tags |= {name.replace("-", "") for name in hooks}  # stopverify, guardharness
     tags |= set(review) | set(tools) | ({"formatter"} if data.get("formatFile") else set())
     tags.add("health" if data["devUrl"] else "nohealth")
     parts = list(LEVELS[: level_index + 1]) + (["team"] if args.team else []) + review
     parts += [f"tools/{tool}" for tool in tools]
-    values = build_values(data, args.arch, args.db, args.name, args.today)
-    claude_md = "CLAUDE.md" if args.arch != "existing" else args.claude_md or generated_claude_md(args.out)
+    values = build_values(data, args.name, args.today)
+    claude_md = args.claude_md or generated_claude_md(args.out)
     tool_rules, tool_values, mcp_adds, mcp_json = load_tools(tools, args.out) if tools else ({}, {}, {}, None)
     values.update(tool_values)
     tags.add("claudemd" if claude_md else "rules")
@@ -774,8 +612,6 @@ def main(argv: list[str] | None = None) -> int:
             text = src.read_text(encoding="utf-8")
             # Python hooks are copied verbatim: render() would collapse the blank lines ruff format expects.
             put(rel, text if src.suffix == ".py" else render(text, values, tags, src))
-    for rel, content in (app_context_files(apps, args.arch, args.db, args.name, args.today, tags) if apps else {}).items():
-        put(rel, content)
     for name in hooks:
         script = OPTIONAL_HOOKS[name][2]
         put(script, (HARNESS_DIR / "hooks" / Path(script).name).read_text(encoding="utf-8"))
@@ -784,9 +620,7 @@ def main(argv: list[str] | None = None) -> int:
     if "stop-verify" in hooks:
         put(VERIFY_ON_STOP_FLAG, "Delete this file to stop running the /check commands when Claude "
             "ends a turn (.claude/hooks/stop_verify.py).\n")
-    if apps and args.ci:
-        put(".github/workflows/ci.yml", compose_ci(apps))
-    plugins = [] if args.no_default_skills else parse_skills(args.skills)
+    plugins = parse_skills(args.skills)
     if data.get("worktreeInclude") and level_index >= 1:
         put(".worktreeinclude", "# Git-ignored files that Claude Code copies into each new worktree (.gitignore syntax).\n"
             + "".join(f"{line}\n" for line in data["worktreeInclude"]))

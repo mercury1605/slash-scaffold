@@ -1,7 +1,7 @@
 name: Fixture repositories
 
 # Runs the inspect and render scripts on the small projects in tests/fixtures/repos, twice each, then
-# check_harness.py and each project's own checks. Kept apart from blueprints.yml, which #75 removes.
+# check_harness.py and each project's own checks.
 on:
   pull_request:
     paths: ["skills/scaffold/harness/**", "skills/scaffold/scripts/**", "scripts/check_harness.py", "tests/**", ".github/workflows/fixtures.yml"]

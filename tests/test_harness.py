@@ -3,6 +3,8 @@
 Run: python3 -m unittest discover -s tests -v
 """
 
+import ast
+import importlib.util
 import json
 import os
 import shutil
@@ -15,17 +17,14 @@ from typing import Optional
 
 ROOT = Path(__file__).resolve().parent.parent
 RENDER = ROOT / "skills/scaffold/scripts/render_harness.py"
-BLUEPRINTS = ROOT / "skills/scaffold/blueprints"
+HARNESS_FILE = ROOT / "tests/fixtures/harness.json"  # the facts of a small FastAPI project
 
 
-def render(out: Path, blueprint: str = "fastapi", level: str = "standard", team: bool = False,
-           default_skills: bool = True, skills: Optional[str] = None) -> dict:
-    cmd = [sys.executable, str(RENDER), "--blueprint-dir", str(BLUEPRINTS / blueprint),
-           "--arch", "layered", "--db", "sqlite", "--level", level, "--name", "demo", "--out", str(out)]
+def render(out: Path, level: str = "standard", team: bool = False, skills: Optional[str] = "default") -> dict:
+    cmd = [sys.executable, str(RENDER), "--harness-file", str(HARNESS_FILE), "--claude-md", "CLAUDE.md",
+           "--level", level, "--name", "demo", "--out", str(out)]
     if team:
         cmd.append("--team")
-    if not default_skills:
-        cmd.append("--no-default-skills")
     if skills is not None:
         cmd += ["--skills", skills]
     return json.loads(subprocess.run(cmd, capture_output=True, text=True, check=True).stdout)
@@ -47,7 +46,7 @@ class HarnessTests(unittest.TestCase):
     def test_levels_add_the_expected_files(self) -> None:
         created = set(render(self.out, level="minimal")["created"])
         self.assertEqual(created, {"CLAUDE.md", ".claude/settings.json"})
-        self.assertEqual(set(render(Path(self._tmp.name) / "bare", level="minimal", default_skills=False)["created"]),
+        self.assertEqual(set(render(Path(self._tmp.name) / "bare", level="minimal", skills=None)["created"]),
                          {"CLAUDE.md"})
         standard = Path(self._tmp.name) / "standard"
         files = set(render(standard, level="standard")["created"])
@@ -115,7 +114,7 @@ class HarnessTests(unittest.TestCase):
             self.assertEqual(set(settings["extraKnownMarketplaces"]), {"ui-ux-pro-max-skill", "impeccable"})
             self.assertEqual("permissions" in settings, level != "minimal")
         off = Path(self._tmp.name) / "off"
-        render(off, level="standard", default_skills=False)
+        render(off, level="standard", skills=None)
         self.assertNotIn("enabledPlugins", json.loads((off / ".claude/settings.json").read_text(encoding="utf-8")))
 
     def test_skills_selection_enables_only_chosen_plugins(self) -> None:
@@ -130,8 +129,7 @@ class HarnessTests(unittest.TestCase):
         self.assertNotIn("extraKnownMarketplaces", settings)
         none = Path(self._tmp.name) / "none"
         self.assertEqual(render(none, level="minimal", skills="none")["created"], ["CLAUDE.md"])
-        bad = subprocess.run([sys.executable, str(RENDER), "--blueprint-dir", str(BLUEPRINTS / "fastapi"),
-                              "--arch", "layered", "--name", "demo", "--out", str(Path(self._tmp.name) / "bad"),
+        bad = subprocess.run([sys.executable, str(RENDER), "--harness-file", str(HARNESS_FILE), "--name", "demo", "--out", str(Path(self._tmp.name) / "bad"),
                               "--skills", "nope"], capture_output=True, text=True)
         self.assertNotEqual(bad.returncode, 0)
         self.assertIn("unknown skill", bad.stderr)
@@ -156,10 +154,11 @@ class HarnessTests(unittest.TestCase):
 
         for blocked in ("alembic upgrade head", "npx prisma migrate deploy", "vercel deploy --prod",
                         "terraform apply -auto-approve", "uv run alembic upgrade head", "python manage.py migrate",
-                        "npm publish", "kubectl apply -f x.yaml"):
+                        "npm publish", "kubectl apply -f x.yaml", "npm --prefix apps/web publish",
+                        "uv --directory apps/api publish", "npm --prefix=apps/web publish"):
             self.assertEqual(run(blocked), 2, blocked)
         for allowed in ("npm test", "uv run pytest", "alembic revision --autogenerate -m x", "git status",
-                        "ruff check .", "alembic history"):
+                        "ruff check .", "alembic history", "npm --prefix apps/web test"):
             self.assertEqual(run(allowed), 0, allowed)
         config = self.out / ".claude/hooks/config.json"
         data = json.loads(config.read_text(encoding="utf-8"))
@@ -262,23 +261,44 @@ class HarnessTests(unittest.TestCase):
             if path.is_file():
                 self.assertNotIn(b"\r\n", path.read_bytes(), str(path))
 
-    def test_database_is_only_guessed_when_unambiguous(self) -> None:
-        data = json.loads((BLUEPRINTS / "fastapi/harness.json").read_text(encoding="utf-8"))
-        del data["database"]["sqlite"]
-        self.out.mkdir(parents=True, exist_ok=True)
-        harness = self.out / "h.json"
-        harness.write_text(json.dumps(data), encoding="utf-8")
-        done = subprocess.run([sys.executable, str(RENDER), "--harness-file", str(harness), "--arch", "layered",
-                               "--name", "demo", "--out", str(self.out / "o")], capture_output=True, text=True)
-        self.assertEqual(done.returncode, 2, done.stderr)
-        self.assertIn("--db", done.stderr)
-
-    def test_blueprints_have_healthy_hints_and_valid_optional_keys(self) -> None:
-        for blueprint in ("fastapi", "nextjs-fullstack", "nestjs-api"):
-            data = json.loads((BLUEPRINTS / blueprint / "harness.json").read_text(encoding="utf-8"))
-            self.assertTrue(all(step.get("healthy") for step in data["verify"]), blueprint)
-        render(self.out, blueprint="nextjs-fullstack")
+    def test_healthy_hints_reach_the_definition_of_done(self) -> None:
+        render(self.out)
         self.assertIn("healthy output", (self.out / "CLAUDE.md").read_text(encoding="utf-8"))
+
+    def test_format_hook_uses_the_formatter_of_the_edited_app(self) -> None:
+        """A list of formatters, each with a folder: projects with a monorepo layout from 0.5.1 to 0.7.0 have one."""
+        render(self.out)
+        script = self.out / "mark.py"
+        script.write_text("import sys,os; open(sys.argv[1], 'w').write(os.path.basename(os.getcwd()))", encoding="utf-8")
+        run = f'"{Path(sys.executable).as_posix()}" "{script.as_posix()}" {{file}}'
+        config = {"formatFile": [{"run": run, "extensions": [ext], "cwd": f"apps/{app}"} for app, ext in (("api", ".py"), ("web", ".ts"))]}
+        (self.out / ".claude/hooks/config.json").write_text(json.dumps(config), encoding="utf-8")
+        for rel, expected in (("apps/api/a.py", "api"), ("apps/web/a.ts", "web"), ("a.py", "untouched"), ("apps/web/a.py", "untouched")):
+            target = self.out / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("untouched", encoding="utf-8")
+            self.assertEqual(run_hook(self.out, "format_on_edit.py", str(target)).returncode, 0, rel)
+            self.assertEqual(target.read_text(encoding="utf-8"), expected, rel)
+
+    def test_scripts_with_union_annotations_load_on_python_39(self) -> None:
+        for path in [*ROOT.glob("scripts/*.py"), *ROOT.glob("skills/**/*.py")]:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            annotations = [a.annotation for a in ast.walk(tree) if isinstance(a, ast.arg) and a.annotation]
+            annotations += [f.returns for f in ast.walk(tree) if isinstance(f, ast.FunctionDef) and f.returns]
+            union = any(isinstance(n, ast.BinOp) and isinstance(n.op, ast.BitOr)
+                        for a in annotations for n in ast.walk(a))
+            postponed = any(isinstance(n, ast.ImportFrom) and n.module == "__future__" for n in tree.body)
+            with self.subTest(path=path.name):
+                self.assertTrue(postponed or not union, f"{path.name} needs `from __future__ import annotations`")
+
+    @unittest.skipUnless(importlib.util.find_spec("yaml"), "check_harness.py needs pyyaml")
+    def test_every_level_passes_the_harness_check(self) -> None:
+        for level in ("standard", "full"):
+            for team in (False, True):
+                out = Path(self._tmp.name) / f"{level}-{team}"
+                render(out, level=level, team=team)
+                done = subprocess.run([sys.executable, str(ROOT / "scripts/check_harness.py"), str(out)], capture_output=True, text=True)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
 
 if __name__ == "__main__":

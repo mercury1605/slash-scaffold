@@ -16,7 +16,6 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "skills/scaffold/scripts"
-BLUEPRINTS = ROOT / "skills/scaffold/blueprints"
 sys.path.insert(0, str(SCRIPTS))
 
 import inspect_project  # noqa: E402
@@ -76,16 +75,16 @@ class InspectTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.dir = Path(self.tmp.name)
 
-    def test_empty_and_readme_only_are_greenfield(self) -> None:
+    def test_a_folder_with_only_a_readme_is_empty(self) -> None:
         write(self.dir, {"README.md": "# hi\n", "LICENSE": "MIT\n"})
         (self.dir / ".git").mkdir()
-        self.assertEqual(run("inspect_project.py", str(self.dir))["mode"], "greenfield")
+        self.assertEqual(run("inspect_project.py", str(self.dir))["mode"], "empty")
 
     def test_lock_file_means_already_scaffolded(self) -> None:
         write(self.dir, {"scaffold.lock.json": "{}", "package.json": "{}"})
         self.assertEqual(run("inspect_project.py", str(self.dir))["mode"], "already-scaffolded")
 
-    def test_nextjs_detection_commands_and_old_version_note(self) -> None:
+    def test_nextjs_detection_and_commands(self) -> None:
         write(self.dir, {"package.json": json.dumps(NEXT_PKG), "pnpm-lock.yaml": "", "tsconfig.json": "{}",
                          "src/app/page.tsx": "", "src/services/x.ts": "", "src/controllers/y.ts": ""})
         report = run("inspect_project.py", str(self.dir))
@@ -98,24 +97,17 @@ class InspectTests(unittest.TestCase):
         self.assertIsNone(report["commands"]["typecheck"])  # not defined in package.json: never invented
         self.assertEqual([v["name"] for v in report["verify"]], ["lint", "test", "build"])
         self.assertEqual(report["architecture"]["guess"], "layered")
-        self.assertTrue(report["stack"]["notes"], "Next.js 15 should warn that blueprint gotchas target 16")
 
-    def test_react_vite_uses_the_react_spa_blueprint(self) -> None:
+    def test_react_vite_detection(self) -> None:
         write(self.dir, {"package.json": vite_pkg()})
         report = run("inspect_project.py", str(self.dir))
-        self.assertEqual(report["stack"]["blueprint"], "react-spa")
-        self.assertEqual(report["stack"]["notes"], [])
+        self.assertEqual(report["stack"]["id"], "react-vite")
         self.assertEqual(report["devUrl"], "http://localhost:5173")
-
-    def test_older_vite_or_react_gets_a_note(self) -> None:
-        for versions in ({"vite": "^6.0.0"}, {"react": "^18.3.0"}):
-            write(self.dir, {"package.json": vite_pkg(**versions)})
-            self.assertTrue(run("inspect_project.py", str(self.dir))["stack"]["notes"], versions)
 
     def test_fastapi_detection(self) -> None:
         write(self.dir, {"pyproject.toml": PY_TOML, "uv.lock": "", "app/main.py": "", "app/modules/billing/router.py": ""})
         report = run("inspect_project.py", str(self.dir))
-        self.assertEqual(report["stack"]["blueprint"], "fastapi")
+        self.assertEqual(report["stack"]["id"], "fastapi")
         self.assertEqual(report["packageManager"], "uv")
         self.assertEqual(report["commands"]["dev"], "uv run fastapi dev app/main.py")
         self.assertEqual([v["run"] for v in report["verify"]],
@@ -375,16 +367,15 @@ class RetrofitRenderTests(unittest.TestCase):
     def retrofit(self, files: dict[str, str], *extra: str) -> dict:
         write(self.dir, files)
         run("inspect_project.py", str(self.dir), "--emit-harness", str(self.harness))
-        return run("render_harness.py", "--harness-file", str(self.harness), "--arch", "existing", "--db", "existing",
-                   "--level", "full", "--no-slice", "--name", "shop", "--out", str(self.dir), *extra)
+        return run("render_harness.py", "--harness-file", str(self.harness), "--level", "full",
+                   "--name", "shop", "--out", str(self.dir), *extra)
 
-    def test_react_vite_gotchas_do_not_describe_the_template(self) -> None:
+    def test_a_stack_adds_its_own_gotchas(self) -> None:
         write(self.dir, {"package.json": vite_pkg()})
         run("inspect_project.py", str(self.dir), "--emit-harness", str(self.harness))
         gotchas = " ".join(json.loads(self.harness.read_text(encoding="utf-8"))["gotchas"])
         self.assertIn("VITE_", gotchas)
-        for template_only in ("TaskStore", "oxlint", "erasableSyntaxOnly", "Zod"):
-            self.assertNotIn(template_only, gotchas)
+        self.assertIn("do not reformat", gotchas)
 
     def test_existing_files_are_never_overwritten(self) -> None:
         files = {"package.json": json.dumps(NEXT_PKG), "src/services/a.ts": "export {}\n",
@@ -393,8 +384,8 @@ class RetrofitRenderTests(unittest.TestCase):
         write(self.dir, files)
         before = snapshot(self.dir)
         run("inspect_project.py", str(self.dir), "--emit-harness", str(self.harness))
-        out = run("render_harness.py", "--harness-file", str(self.harness), "--arch", "existing", "--db", "existing",
-                  "--level", "full", "--no-slice", "--team", "--name", "shop", "--out", str(self.dir))
+        out = run("render_harness.py", "--harness-file", str(self.harness), "--level", "full",
+                  "--team", "--name", "shop", "--out", str(self.dir))
         after = snapshot(self.dir)
         for path, digest in before.items():
             self.assertEqual(after[path], digest, f"{path} was modified")
@@ -446,7 +437,7 @@ class RetrofitRenderTests(unittest.TestCase):
 
     def render(self, *extra: str) -> subprocess.CompletedProcess:
         return subprocess.run([sys.executable, str(SCRIPTS / "render_harness.py"), "--harness-file", str(self.harness),
-                               "--arch", "existing", "--db", "existing", "--no-slice", "--skills", "none", "--name", "shop",
+                               "--skills", "none", "--name", "shop",
                                "--out", str(self.dir), *extra], capture_output=True, text=True)
 
     def test_interview_answers_reach_the_plan_the_docs_and_the_hook(self) -> None:
@@ -616,8 +607,7 @@ class RetrofitRenderTests(unittest.TestCase):
         self.retrofit({"package.json": json.dumps(NEXT_PKG), "REVIEW.md": "# mine\n"})
         proposal = self.dir / "REVIEW.md.scaffold-proposed"
         proposal.write_text("stale")
-        run("render_harness.py", "--harness-file", str(self.harness), "--arch", "existing", "--db", "existing",
-            "--no-slice", "--name", "shop", "--out", str(self.dir))
+        run("render_harness.py", "--harness-file", str(self.harness), "--name", "shop", "--out", str(self.dir))
         self.assertEqual((self.dir / "REVIEW.md").read_text(), "# mine\n")
         self.assertNotEqual(proposal.read_text(), "stale")
 
@@ -650,27 +640,22 @@ class RetrofitRenderTests(unittest.TestCase):
 
 
 class ValidationTests(unittest.TestCase):
-    def test_incomplete_fallback_harness_is_rejected_with_a_clear_message(self) -> None:
+    def test_incomplete_harness_is_rejected_with_a_clear_message(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             bad = Path(tmp) / "harness.json"
             bad.write_text(json.dumps({"stackName": "Elixir Phoenix", "verify": [{"name": "test"}]}))
             proc = subprocess.run([sys.executable, str(SCRIPTS / "render_harness.py"), "--harness-file", str(bad),
-                                   "--arch", "x", "--db", "y", "--name", "n", "--out", str(Path(tmp) / "out")],
+                                   "--name", "n", "--out", str(Path(tmp) / "out")],
                                   capture_output=True, text=True)
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn("invalid harness data", proc.stderr)
             self.assertIn("verify[0] needs 'name' and 'run'", proc.stderr)
             self.assertFalse((Path(tmp) / "out").exists(), "nothing may be written for invalid input")
 
-    def test_shipped_blueprints_are_valid(self) -> None:
-        for stack in ("fastapi", "nextjs-fullstack", "nestjs-api", "react-spa"):
-            with tempfile.TemporaryDirectory() as tmp:
-                run("render_harness.py", "--blueprint-dir", str(BLUEPRINTS / stack), "--arch", "layered", "--db", "none",
-                    "--level", "full", "--team", "--name", "n", "--out", tmp)
 
 
 class LockFileTests(unittest.TestCase):
-    RUN = {"mode": "retrofit", "project": "shop", "choices": {"stack": "nextjs", "harness": "standard"},
+    RUN = {"project": "shop", "choices": {"stack": "nextjs", "harness": "standard"},
            "verify": {"status": "passed", "results": [{"step": "lint", "command": "npm run lint", "exitCode": 0, "attempts": 1}]},
            "files": {"created": ["CLAUDE.md"], "proposed": []}}
 
@@ -685,7 +670,7 @@ class LockFileTests(unittest.TestCase):
             lock = json.loads((out / "scaffold.lock.json").read_text())
             self.assertEqual(lock["lockVersion"], 1)
             self.assertEqual(lock["generator"]["name"], "slash-scaffold")
-            self.assertIn("database", lock["choices"])  # missing optional choices become null
+            self.assertIn("packageManager", lock["choices"])  # missing optional choices become null
             (out / "scaffold.lock.json").write_text("mine")
             self.assertEqual(self.lock(out, self.RUN).returncode, 0)
             self.assertEqual((out / "scaffold.lock.json").read_text(), "mine")

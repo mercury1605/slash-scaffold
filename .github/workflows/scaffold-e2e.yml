@@ -19,17 +19,7 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { mode: greenfield, stack: fastapi, architecture: modular-monolith }
-          - { mode: greenfield, stack: fastapi, architecture: layered }
-          - { mode: greenfield, stack: nextjs-fullstack, architecture: modular-monolith }
-          - { mode: greenfield, stack: nextjs-fullstack, architecture: layered }
-          - { mode: greenfield, stack: nestjs-api, architecture: modular-monolith }
-          - { mode: retrofit, stack: nextjs-fullstack, architecture: layered }
-    name: ${{ matrix.mode }} / ${{ matrix.stack }} / ${{ matrix.architecture }}
+    name: create-next-app project
     env:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       E2E_BUDGET: ${{ inputs.budget || '4' }}
@@ -58,17 +48,12 @@ jobs:
         if: steps.key.outputs.present == 'true'
         env:
           E2E_DIR: ${{ runner.temp }}/e2e
-        run: |
-          if [ "${{ matrix.mode }}" = retrofit ]; then
-            scripts/e2e-scaffold.sh retrofit
-          else
-            scripts/e2e-scaffold.sh greenfield "${{ matrix.stack }}" "${{ matrix.architecture }}" sqlite
-          fi
+        run: scripts/e2e-scaffold.sh
       - name: Keep Claude's transcript
         if: always() && steps.key.outputs.present == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: transcript-${{ matrix.mode }}-${{ matrix.stack }}-${{ matrix.architecture }}
+          name: transcript
           path: ${{ runner.temp }}/e2e/*.json
           if-no-files-found: ignore
           retention-days: 14

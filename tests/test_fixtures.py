@@ -50,8 +50,7 @@ def scaffold(project: Path, *extra: str) -> tuple:
     """What /scaffold runs in an existing repository, with every option on."""
     harness = project.with_suffix(".harness.json")
     report = run("inspect_project.py", project, "--emit-harness", harness)
-    result = run("render_harness.py", "--harness-file", harness, "--arch", "existing", "--db", "existing",
-                 "--no-slice", "--name", project.name, "--today", "2026-01-01", "--out", project, *EVERYTHING, *extra)
+    result = run("render_harness.py", "--harness-file", harness, "--name", project.name, "--today", "2026-01-01", "--out", project, *EVERYTHING, *extra)
     return report, result
 
 
@@ -62,7 +61,7 @@ def two_runs(name: str, tmp: Path) -> dict:
     _, plan = scaffold(project, "--dry-run")
     after_plan = snapshot(project)
     report, first = scaffold(project)
-    lock = {"mode": "retrofit", "choices": {"harness": "full"}, "files": first}
+    lock = {"choices": {"harness": "full"}, "files": first}
     subprocess.run([sys.executable, str(SCRIPTS / "write_lock.py"), "--out", str(project)], input=json.dumps(lock),
                    capture_output=True, text=True, check=True)
     after_first = snapshot(project)
@@ -151,13 +150,13 @@ class FixtureTests(unittest.TestCase):
         # The emitted harness.json is the one from the second run, when docs/, specs/ and the rest exist.
         project = self.runs["local-settings"]["project"]
         emitted = json.loads(project.with_suffix(".harness.json").read_text(encoding="utf-8"))
-        units = emitted["architectures"]["existing"]["unitList"]
+        units = emitted["architecture"]["unitList"]
         self.assertEqual([unit["name"] for unit in units], ["server", "test"])
 
     def test_the_projects_own_docs_stay_in_the_tree(self) -> None:
         project = self.runs["existing-config"]["project"]
         emitted = json.loads(project.with_suffix(".harness.json").read_text(encoding="utf-8"))
-        tree = emitted["architectures"]["existing"]["tree"]
+        tree = emitted["architecture"]["tree"]
         self.assertIn("guide.md", tree)
         self.assertNotIn("architecture.md", tree)
 

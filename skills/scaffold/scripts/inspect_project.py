@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Silent inspection for /scaffold (Step 0). Read-only: never writes inside the project.
 
-    python3 inspect_project.py [<project-dir>] [--emit-harness <path>] [--blueprints-dir <dir>]
+    python3 inspect_project.py [<project-dir>] [--emit-harness <path>]
 
 Prints one JSON object describing the folder:
 
-  mode            greenfield | retrofit | already-scaffolded
-  stack           detected stack: id, name, language, blueprint (matching blueprint id or null),
-                  frameworkVersion, notes
+  mode            empty (no code yet) | retrofit (an existing project) | already-scaffolded
+  stack           detected stack: id, name, language, frameworkVersion
   packageManager  npm | pnpm | yarn | bun | uv | poetry | pip | go | cargo | maven | gradle | null
   commands        {dev, install, format-check, lint, typecheck, test, build}: commands that already
                   exist in the project (package.json scripts, pyproject tools, Makefile targets, GitHub Actions,
@@ -24,9 +23,8 @@ Prints one JSON object describing the folder:
   harnessFiles    existing AI/team files (CLAUDE.md, AGENTS.md, .claude/settings.json, ...)
   tools           versions of git, node, npm, pnpm, python3, uv, docker (null when missing)
 
-With --emit-harness, also writes a harness.json (same format as blueprints/<id>/harness.json) for
-the existing project, so render_harness.py can generate a retrofit harness whose commands are the
-project's real commands. Standard library only, Python 3.9+.
+With --emit-harness, also writes a harness.json for render_harness.py, whose commands are the project's
+real commands. Standard library only, Python 3.9+.
 """
 
 from __future__ import annotations
@@ -45,7 +43,7 @@ try:  # Python 3.11+
 except ModuleNotFoundError:  # pragma: no cover - Python 3.9/3.10
     tomllib = None
 
-GREENFIELD_OK = {".git", "README.md", "README", "LICENSE", "LICENSE.md", "LICENSE.txt", ".gitignore", ".DS_Store"}
+EMPTY_OK = {".git", "README.md", "README", "LICENSE", "LICENSE.md", "LICENSE.txt", ".gitignore", ".DS_Store"}
 IGNORED_DIRS = {
     ".git", "node_modules", ".venv", "venv", "env", "__pycache__", ".next", "dist", "build", "out",
     "target", ".mypy_cache", ".ruff_cache", ".pytest_cache", ".turbo", "coverage", ".idea", ".vscode",
@@ -143,11 +141,6 @@ def read_toml(path: Path) -> dict:
     return {"_raw": text}  # Python < 3.11: fall back to substring checks
 
 
-def major(version: str | None) -> int | None:
-    m = re.search(r"\d+", version or "")
-    return int(m.group(0)) if m else None
-
-
 def is_harness(path: Path, root: Path) -> bool:
     """A file /scaffold writes, or a folder that holds nothing else."""
     if path == root / ".claude" or path.name.endswith(".scaffold-proposed"):
@@ -192,7 +185,7 @@ def detect_mode(root: Path) -> str:
     if (root / "scaffold.lock.json").exists():
         return "already-scaffolded"
     names = {p.name for p in root.iterdir()}
-    return "greenfield" if names <= GREENFIELD_OK else "retrofit"
+    return "empty" if names <= EMPTY_OK else "retrofit"
 
 
 def detect_node(root: Path) -> dict | None:
@@ -227,31 +220,21 @@ def detect_node(root: Path) -> dict | None:
         "test": first("test", "test:unit") if "no test specified" not in scripts.get("test", "") else None,
         "build": first("build"),
     }
-    notes: list[str] = []
     dev_url = ""
     if "next" in deps:
-        version = deps["next"]
-        stack = {"id": "nextjs", "name": "Next.js", "frameworkVersion": version}
-        version_major = major(version)
-        if version_major is not None and version_major < 16:
-            notes.append(f"Next.js {version}: the nextjs-fullstack blueprint targets Next.js 16, so its gotchas may not apply.")
-        blueprint, dev_url = "nextjs-fullstack", "http://localhost:3000"
+        stack = {"id": "nextjs", "name": "Next.js", "frameworkVersion": deps["next"]}
+        dev_url = "http://localhost:3000"
     elif "@nestjs/core" in deps:
-        stack, blueprint = {"id": "nestjs", "name": "NestJS", "frameworkVersion": deps["@nestjs/core"]}, None
+        stack = {"id": "nestjs", "name": "NestJS", "frameworkVersion": deps["@nestjs/core"]}
     elif "vite" in deps and "react" in deps:
         stack = {"id": "react-vite", "name": "React + Vite", "frameworkVersion": deps["vite"]}
-        blueprint, dev_url = "react-spa", "http://localhost:5173"
-        for label, dep, target in (("Vite", "vite", 8), ("React", "react", 19)):
-            version_major = major(deps[dep])
-            if version_major is not None and version_major < target:
-                notes.append(f"{label} {deps[dep]}: the react-spa blueprint targets {label} {target}, so its gotchas may not apply.")
+        dev_url = "http://localhost:5173"
     elif "express" in deps:
-        stack, blueprint = {"id": "express", "name": "Express", "frameworkVersion": deps["express"]}, None
+        stack = {"id": "express", "name": "Express", "frameworkVersion": deps["express"]}
     else:
-        stack, blueprint = {"id": "node", "name": "Node.js", "frameworkVersion": None}, None
+        stack = {"id": "node", "name": "Node.js", "frameworkVersion": None}
     language = "TypeScript" if "typescript" in deps or (root / "tsconfig.json").exists() else "JavaScript"
-    return {**stack, "language": language, "blueprint": blueprint, "notes": notes, "packageManager": pm,
-            "commands": commands, "devUrl": dev_url}
+    return {**stack, "language": language, "packageManager": pm, "commands": commands, "devUrl": dev_url}
 
 
 def detect_python(root: Path) -> dict | None:
@@ -301,23 +284,23 @@ def detect_python(root: Path) -> dict | None:
         "build": None,
     }
     if has("fastapi"):
-        stack, blueprint, dev_url = {"id": "fastapi", "name": "FastAPI"}, "fastapi", "http://127.0.0.1:8000"
+        stack, dev_url = {"id": "fastapi", "name": "FastAPI"}, "http://127.0.0.1:8000"
         for entry in ("app/main.py", "main.py", "src/main.py"):
             if (root / entry).exists():
                 commands["dev"] = f"{prefix if pm != 'pip' else ''}fastapi dev {entry}"
                 break
     elif has("django"):
-        stack, blueprint, dev_url = {"id": "django", "name": "Django"}, None, "http://127.0.0.1:8000"
+        stack, dev_url = {"id": "django", "name": "Django"}, "http://127.0.0.1:8000"
         if (root / "manage.py").exists():
             commands["dev"] = f"{prefix if pm != 'pip' else ''}python manage.py runserver"
             commands["test"] = commands["test"] or "python manage.py test"
     elif has("flask"):
-        stack, blueprint, dev_url = {"id": "flask", "name": "Flask"}, None, "http://127.0.0.1:5000"
+        stack, dev_url = {"id": "flask", "name": "Flask"}, "http://127.0.0.1:5000"
         commands["dev"] = f"{prefix if pm != 'pip' else ''}flask run"
     else:
-        stack, blueprint, dev_url = {"id": "python", "name": "Python"}, None, ""
-    return {**stack, "frameworkVersion": None, "language": "Python", "blueprint": blueprint, "notes": [],
-            "packageManager": pm, "commands": commands, "devUrl": dev_url}
+        stack, dev_url = {"id": "python", "name": "Python"}, ""
+    return {**stack, "frameworkVersion": None, "language": "Python", "packageManager": pm,
+            "commands": commands, "devUrl": dev_url}
 
 
 def detect_other(root: Path) -> dict | None:
@@ -347,11 +330,9 @@ def detect_other(root: Path) -> dict | None:
 def detect_stack(root: Path) -> dict:
     found = detect_node(root) or detect_python(root) or detect_other(root)
     if found is None:
-        return {"id": None, "name": None, "language": None, "blueprint": None, "frameworkVersion": None, "notes": [],
+        return {"id": None, "name": None, "language": None, "frameworkVersion": None,
                 "packageManager": None, "commands": {k: None for k in ["install", "dev", *VERIFY_ORDER]}, "devUrl": ""}
-    found.setdefault("blueprint", None)
     found.setdefault("frameworkVersion", None)
-    found.setdefault("notes", [])
     return found
 
 
@@ -591,7 +572,7 @@ def inspect(root: Path) -> dict:
     facts = git_facts(root)
     return {
         "mode": detect_mode(root),
-        "stack": {k: stack[k] for k in ("id", "name", "language", "blueprint", "frameworkVersion", "notes")},
+        "stack": {k: stack[k] for k in ("id", "name", "language", "frameworkVersion")},
         "packageManager": stack["packageManager"],
         "commands": commands,
         "verify": verify,
@@ -656,7 +637,15 @@ GENERIC_GOTCHAS = [
 ]
 
 
-def emit_harness(report: dict, root: Path, blueprints_dir: Path | None) -> dict:
+STACK_GOTCHAS = {
+    "react-vite": [
+        "Vite exposes environment variables to the browser only when they start with `VITE_`, and everything in them is public: never put a secret in a `VITE_` variable. Read them with `import.meta.env.VITE_X`.",
+        "Code bundled by Vite runs in the browser: keep secrets out of it and do not trust it for authorization. Anything that must be enforced belongs on a server.",
+    ],
+}
+
+
+def emit_harness(report: dict, root: Path) -> dict:
     stack = report["stack"]
     commands = report["commands"]
     arch_guess = report["architecture"]["guess"]
@@ -671,12 +660,6 @@ def emit_harness(report: dict, root: Path, blueprints_dir: Path | None) -> dict:
         {"name": "everything", "paths": ["./"]}
     ]
 
-    gotchas = list(GENERIC_GOTCHAS)
-    if stack["blueprint"] and blueprints_dir and not stack["notes"]:
-        bp = read_json(blueprints_dir / stack["blueprint"] / "harness.json")
-        # A blueprint whose gotchas describe its own template lists the portable ones separately.
-        gotchas = bp.get("retrofitGotchas", bp.get("gotchas", [])) + gotchas[:1]
-
     named = [
         ("install", "Install dependencies"),
         ("dev", "Start the dev server"),
@@ -686,32 +669,28 @@ def emit_harness(report: dict, root: Path, blueprints_dir: Path | None) -> dict:
         "stackName": stack_label or "Existing project",
         "devUrl": report["devUrl"],
         "healthPath": "",
-        "extraUrls": {},
         "commands": [{"name": n, "run": commands[n], "purpose": p} for n, p in named if commands.get(n)],
         "verify": report["verify"],
         "allow": ["Bash(git status)", "Bash(git diff *)", "Bash(git log *)"],
         "ask": ["Bash(git push *)"],
         # A bare name matches at any depth; `!` reopens the templates and has to come last.
         "deny": ["Read(.env)", "Read(.env.*)", *(f"Read(!.env{suffix})" for suffix in ENV_TEMPLATES)],
-        "secretFiles": [],
         "formatFile": format_file(root, commands["format-check"] or "", report["signals"]["ciCommands"]),
         "protectedPaths": report["protectedPaths"],
         "worktreeInclude": report["worktreeInclude"],
         "mcpIgnored": is_ignored(root, ".mcp.json"),
-        "database": {"existing": "Use the project's existing database setup and configuration."},
+        "database": "Use the project's existing database setup and configuration.",
         "schemaChange": "Follow the migration approach already used in this repository; never change a production database by hand.",
         "testing": "Follow the existing test layout and tools. Every behaviour change needs a test that fails without it.",
-        "gotchas": gotchas,
-        "architectures": {
-            "existing": {
-                "name": text["name"],
-                "tree": tree(root),
-                "rules": text["rules"],
-                "addFeature": text["addFeature"],
-                "units": text["units"],
-                "unitList": unit_list,
-                "diagram": "flowchart LR\n  user([User or client]) --> app[" + (stack["name"] or "Application") + "]\n  app --> data[(Data)]",
-            }
+        "gotchas": STACK_GOTCHAS.get(stack["id"], []) + GENERIC_GOTCHAS,
+        "architecture": {
+            "name": text["name"],
+            "tree": tree(root),
+            "rules": text["rules"],
+            "addFeature": text["addFeature"],
+            "units": text["units"],
+            "unitList": unit_list,
+            "diagram": "flowchart LR\n  user([User or client]) --> app[" + (stack["name"] or "Application") + "]\n  app --> data[(Data)]",
         },
     }
 
@@ -720,7 +699,6 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("project", nargs="?", default=".", type=Path)
     parser.add_argument("--emit-harness", type=Path, help="write a harness.json for the existing project here")
-    parser.add_argument("--blueprints-dir", type=Path, default=Path(__file__).resolve().parent.parent / "blueprints")
     args = parser.parse_args(argv)
 
     root = args.project.resolve()
@@ -730,7 +708,7 @@ def main(argv: list[str] | None = None) -> int:
             report["warnings"].append("No lint, test or build commands found: the definition of done will be empty. "
                                       "Suggest adding them before relying on /check.")
         args.emit_harness.parent.mkdir(parents=True, exist_ok=True)
-        args.emit_harness.write_text(json.dumps(emit_harness(report, root, args.blueprints_dir), indent=2) + "\n",
+        args.emit_harness.write_text(json.dumps(emit_harness(report, root), indent=2) + "\n",
                                      encoding="utf-8")
     json.dump(report, sys.stdout, indent=2)
     sys.stdout.write("\n")

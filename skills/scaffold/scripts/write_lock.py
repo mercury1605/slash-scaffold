@@ -5,13 +5,9 @@
 
 run.json (stdin) holds what /scaffold learned during the run; every key is optional except `choices`:
 
-  {"mode": "greenfield|retrofit", "project": "my-app",
-   "blueprint": {"id": "fastapi", "version": "1", "status": "stable", "source": "blueprint"},
-   "choices": {"stack": "...", "architecture": "...", "team": "...", "database": "...",
-               "packageManager": "...", "quality": "...", "depth": "...", "harness": "...", "extras": [], "skills": "...",
-               "layout": "single|monorepo", "hooks": ["stop-verify", "guard-harness"], "roles": "none|review",
-               "tools": ["jira", "github"]},  (tools: existing projects only)
-   "apps": {"api": "fastapi", "web": "react-spa"},  (monorepo only)
+  {"project": "my-app",
+   "choices": {"stack": "...", "team": "solo|team", "packageManager": "...", "harness": "...", "skills": "...",
+               "hooks": ["stop-verify", "guard-harness"], "roles": "none|review", "tools": ["jira", "github"]},
    "toolchain": {"python": "3.13.1"}, "commands": {"dev": "..."},
    "verify": {"status": "passed|failed|skipped",
               "results": [{"step": "lint", "command": "...", "exitCode": 0, "attempts": 1}],
@@ -33,7 +29,7 @@ import json
 import sys
 from pathlib import Path
 
-CHOICE_KEYS = ["stack", "architecture", "team", "database", "packageManager", "quality", "depth", "harness", "extras", "skills", "layout", "hooks", "roles", "tools"]
+CHOICE_KEYS = ["stack", "team", "packageManager", "harness", "skills", "hooks", "roles", "tools"]
 VERIFY_STATUS = {"passed", "failed", "skipped"}
 # Oldest Claude Code the generated hooks and settings are documented for (docs/claude-code-paths.md).
 MIN_CLAUDE_CODE = "2.1.295"
@@ -81,9 +77,6 @@ def build(run: dict, now: str, root: Path) -> dict:
         problems.append(f"choices.roles must be none or review, got {choices['roles']!r}")
     if choices.get("roles") == "review" and choices.get("harness") == "minimal":
         problems.append("choices.roles review needs harness standard or full, not minimal")
-    mode = run.get("mode", "greenfield")
-    if mode not in ("greenfield", "retrofit"):
-        problems.append(f"mode must be greenfield or retrofit, got {mode!r}")
     if problems:
         raise SystemExit("invalid run.json:\n  - " + "\n  - ".join(problems))
     return {
@@ -91,10 +84,8 @@ def build(run: dict, now: str, root: Path) -> dict:
         "generator": {"name": "slash-scaffold", "version": plugin_version()},
         "claudeCode": {"minVersion": MIN_CLAUDE_CODE},
         "generatedAt": now,
-        "mode": mode,
+        "mode": "retrofit",  # up to 0.7.0 also "greenfield", for a project that slash-scaffold created
         "project": {"name": run.get("project")},
-        "blueprint": run.get("blueprint") or {"id": None, "version": None, "status": "experimental", "source": "fallback"},
-        **({"apps": run["apps"]} if run.get("apps") else {}),
         "choices": {key: choices.get(key) for key in CHOICE_KEYS} | {k: v for k, v in choices.items() if k not in CHOICE_KEYS},
         "toolchain": run.get("toolchain") or {},
         "commands": run.get("commands") or {},

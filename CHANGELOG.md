@@ -27,6 +27,14 @@
   issues, pull requests and CI runs with `gh` and asks before changing them. `jira` adds the Atlassian MCP server to
   `.mcp.json`, asks before the tools that change something, and adds `/ticket PROJ-123`, which reads a ticket and
   drafts a spec. The Jira part is not tested against a real Jira site. `/scaffold upgrade` keeps the choice.
+- **Removed:** `/scaffold` no longer creates projects (#75). The blueprints, the monorepo layout, the sample `tasks` slice,
+  the first commit and the arguments `stack`, `arch`, `db`, `pm`, `layout`, `quality`, `depth` and `extras` are gone. In an
+  empty folder it now says how to create a project with the framework's own tool, then to run it again. Projects made by
+  earlier versions keep working and can still be upgraded; the old code is in tag `v0.7.0`.
+- Fix: an existing FastAPI, Next.js or React + Vite project no longer gets notes about code that only our templates had,
+  such as `TaskRead` (#75).
+- `render_harness.py` enables plugins only when `--skills` names them, and no longer takes `--blueprint-dir`, `--app`,
+  `--ci`, `--arch`, `--db`, `--no-slice` or `--no-default-skills` (#75).
 - `/scaffold upgrade` no longer needs the blueprints (#75): it inspects the project, also one that slash-scaffold
   created, and keeps the commands of its generated check list. Such a project now gets the same `ask` rule for
   `git push` as an existing one.
