@@ -63,7 +63,7 @@ def read_lock(project: Path) -> dict:
     path = project / "scaffold.lock.json"
     if not path.exists():
         raise SystemExit("no scaffold.lock.json here: this project was not scaffolded by slash-scaffold. "
-                         "Use /scaffold without `upgrade` instead.")
+                         "Run plain /scaffold first.")
     try:
         lock = json.loads(path.read_text(encoding="utf-8"))
     except ValueError as exc:

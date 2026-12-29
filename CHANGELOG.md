@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- `/scaffold doctor` (#76, #61): a read-only check of the harness. It reports hooks that cannot work, a Claude Code older than
+  `claudeCode.minVersion`, waiting proposals, and generated files that were edited or deleted.
+- `/scaffold remove` (#76): shows a plan, asks, then deletes the generated files that still match their hash in
+  `scaffold.lock.json`. Edited files, files without a hash (made before 0.8.0) and hooks that your settings still register stay.
+- `render_harness.py` reports a `.claude/settings.json` or `.mcp.json` of yours that needs nothing as `alreadyMerged` instead of
+  `unchanged`, so a run without a lock file no longer records it as created by `/scaffold` (#76).
+
 ## 0.8.0 - 2026-12-29
 
 - **Removed:** `/scaffold` no longer creates projects (#75). The blueprints, the monorepo layout, the sample `tasks` slice,

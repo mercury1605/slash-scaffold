@@ -46,7 +46,8 @@ Safety: a file that already exists is never overwritten; the rendered version is
 next to it as <file>.scaffold-proposed. For .claude/settings.json the proposal is the existing file
 with the new permission rules merged in. A file that already has the rendered content is left alone.
 The script prints one JSON object listing created and proposed paths, for scaffold.lock.json, plus
-unchanged paths when there are any. --dry-run prints the same lists without writing anything, plus
+unchanged paths when there are any, and alreadyMerged: a settings.json or .mcp.json of the user that already has
+everything we would add. That file is not ours, so it never goes in the lock as created. --dry-run prints the same lists without writing anything, plus
 settingsDiff (what the settings.json proposal changes in the user's file) and the gotchas, ask and
 protectedPaths of the harness.json, so the plan shows whether the user's answers are in it.
 """
@@ -597,6 +598,13 @@ def main(argv: list[str] | None = None) -> int:
     def put(rel: str, content: str) -> None:
         write(args.out, rel, content, result, args.dry_run)
 
+    def put_merged(rel: str, content: str, fresh: str) -> None:
+        """`fresh` is what we write into a project without this file."""
+        put(rel, content)
+        if rel in result.get("unchanged", []) and content != fresh:
+            result["unchanged"].remove(rel)
+            result.setdefault("alreadyMerged", []).append(rel)
+
     for part in parts:
         root = HARNESS_DIR / part
         for src in sorted(p for p in root.rglob("*") if p.is_file()):
@@ -629,11 +637,12 @@ def main(argv: list[str] | None = None) -> int:
             result["mcpAdds"] = mcp_adds
         # A git-ignored .mcp.json can hold tokens, and git would not ignore a copy of it.
         if mcp_json and not (data.get("mcpIgnored") and (args.out / ".mcp.json").exists()):
-            put(".mcp.json", mcp_json)
+            put_merged(".mcp.json", mcp_json, load_tools(tools, HARNESS_DIR)[3])  # no .mcp.json there
         with_tools = {**data, **{key: data.get(key, []) + rules for key, rules in tool_rules.items()}}
-        settings = settings_json(with_tools, args.out / ".claude/settings.json", args.team, plugins,
-                                 harness=level_index >= 1, hooks=hooks, roles=review)
-        put(".claude/settings.json", settings)
+        settings, fresh = (settings_json(with_tools, existing, args.team, plugins, harness=level_index >= 1,
+                                         hooks=hooks, roles=review)
+                           for existing in (args.out / ".claude/settings.json", None))
+        put_merged(".claude/settings.json", settings, fresh)
         if args.dry_run and ".claude/settings.json.scaffold-proposed" in result["proposed"]:
             result["settingsDiff"] = settings_diff(args.out / ".claude/settings.json", settings)
     if level_index >= 1:

@@ -604,7 +604,7 @@ class RetrofitRenderTests(unittest.TestCase):
         settings = self.dir / ".claude/settings.json"
         settings.write_text(json.dumps(json.loads(settings.read_text(encoding="utf-8")), indent=4), encoding="utf-8")
         plan = json.loads(self.render("--level", "full", "--dry-run").stdout)
-        self.assertIn(".claude/settings.json", plan["unchanged"])
+        self.assertEqual(plan["alreadyMerged"], [".claude/settings.json"])
         self.assertNotIn("settingsDiff", plan)
 
     def test_rerun_only_overwrites_own_proposals(self) -> None:

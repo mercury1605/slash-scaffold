@@ -4,6 +4,9 @@ Use `/slash-scaffold:scaffold upgrade` to bring a project scaffolded with an old
 (0.1.x to 0.7.0) up to the current harness: hooks, `verifier` subagent, `REVIEW.md`, `specs/`,
 `/check`, and so on. It never touches your application code.
 
+`/slash-scaffold:scaffold doctor` tells you, without changing anything, whether an upgrade is worth it: hooks that do not work, a
+Claude Code that is too old, and a harness older than the plugin.
+
 ## Before you start
 
 1. Update the plugin: `/plugin marketplace update`, then Update in `/plugin`, then `/reload-plugins`.
@@ -97,3 +100,6 @@ To add them to an existing project by hand:
 The upgrade only adds files, so rolling back is `git restore .` plus removing untracked files
 (`git clean -n` first to preview). The lock file gains an `upgrades` entry; reverting the commit
 or the file removes it.
+
+To take the whole harness out, use `/slash-scaffold:scaffold remove`. It deletes only files whose hash is in the lock file and
+still matches. Versions before 0.8.0 recorded no hashes, so it lists their files for you to delete by hand.

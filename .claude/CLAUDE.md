@@ -32,7 +32,7 @@ Claude Code plugin that adds a `/scaffold` skill (`/slash-scaffold:scaffold`). I
 ## Decisions so far
 
 - `/scaffold` only sets up existing repositories (#69, 0.8.0). In an empty folder it explains how to create a project first. It never commits, except the first commit of a new context hub.
-- It never overwrites existing files (`*.scaffold-proposed`, merged settings).
+- It never overwrites existing files (`*.scaffold-proposed`, merged settings). `/scaffold remove` deletes only files that match their hash in the lock.
 - Verify (the project's own checks, compared with a baseline) must pass before `/scaffold` reports done.
 - Defaults must run on a laptop with nothing extra (no Docker, no cloud accounts).
 

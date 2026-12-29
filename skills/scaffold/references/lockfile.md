@@ -1,7 +1,7 @@
 # `scaffold.lock.json`
 
 Written at the project root at the end of every run, including failed ones. It records what was
-generated and how it was checked, so that a later run can resume or upgrade it (`/scaffold upgrade`). It contains no secrets and should be committed.
+generated and how it was checked, so that a later run can resume or upgrade it (`/scaffold upgrade`), check it (`/scaffold doctor`) or take it out again (`/scaffold remove`). It contains no secrets and should be committed.
 
 ## Example
 
@@ -74,7 +74,7 @@ generated and how it was checked, so that a later run can resume or upgrade it (
 | `verify.baseline` | array \| null | The results of the existing checks before any change. |
 | `files.created` | string[] | Paths created by this run, relative to the project root. List files, not every file under generated dependency folders. |
 | `files.proposed` | string[] | `*.scaffold-proposed` paths. |
-| `files.hashes` | object | SHA-256 per created file when the lock was written, computed with LF line endings. A different hash later means the file changed since then: edited, or replaced by an accepted proposal. Missing in older locks. |
+| `files.hashes` | object | SHA-256 per created file when the lock was written, computed with LF line endings. A different hash later means the file changed since then: edited, or replaced by an accepted proposal. `/scaffold remove` deletes only files that still match. Missing in older locks. |
 
 `/scaffold upgrade` updates the file in place: `generator.version`, `claudeCode`, `choices.harness` and the file lists
 are refreshed, and an optional `upgrades` array gets one entry per upgrade

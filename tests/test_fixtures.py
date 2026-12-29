@@ -104,7 +104,7 @@ class FixtureTests(unittest.TestCase):
             self.assertTrue(data["plan"]["dryRun"])
             for key in ("created", "proposed"):
                 self.assertEqual(data["plan"][key], data["first"][key])
-            for key in ("created", "proposed", "unchanged"):
+            for key in ("created", "proposed", "unchanged", "alreadyMerged"):
                 self.assertEqual(data["second_plan"].get(key), data["second"].get(key))
             self.assertEqual("settingsDiff" in data["plan"],
                              ".claude/settings.json.scaffold-proposed" in data["first"]["proposed"])

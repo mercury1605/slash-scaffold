@@ -31,9 +31,9 @@ the PR that makes it stale.
 
 ## Plan, in recommended order
 
-The redesign of #69. Done: #71 to #75.
+The redesign of #69. Done: #71 to #75, and the doctor and remove part of #76 (`maintain_project.py`, replaces #61).
 
-1. #76: doctor, remove, docs watch (replaces #61).
+1. #76: the weekly docs watch.
 2. #77: opt-in agents pack (replaces the role list of #42, narrows #66).
 
 Around it: #53, #54, #55 and #59 are re-scoped to the new direction. #34 (its draft PR #36 is closed) and #48 are deferred.

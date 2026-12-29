@@ -87,7 +87,7 @@ short form `/scaffold` works too.
 
 ### Your files stay yours
 
-`/scaffold` **never overwrites, moves or deletes your files**, and never adds dependencies, tests or CI.
+`/scaffold` **never overwrites, moves or deletes your files** (`/scaffold remove` deletes only its own, unchanged ones), and never adds dependencies, tests or CI.
 
 - The instructions go in `.claude/rules/slash-scaffold.md`. Claude Code loads it next
   to your own `CLAUDE.md` or `AGENTS.md`, so neither is changed or replaced.
@@ -124,8 +124,17 @@ generated earlier are left alone, even if you edited them (a hook script that di
 proposal), and files you deleted stay deleted.
 Your own checks then run to confirm nothing broke. Raise the
 harness level with `--level full` or add the team kit with `--team`. A plain `/scaffold` in such a project asks whether to
-upgrade, continue or stop.
+upgrade, check it, continue or stop.
 See [docs/upgrading.md](docs/upgrading.md) for the full walkthrough.
+
+### Checking or removing the harness (`/scaffold doctor`, `/scaffold remove`)
+
+- `/slash-scaffold:scaffold doctor` changes nothing. It reports hooks that cannot work (missing script, broken settings,
+  not registered), a Claude Code that is too old, proposals still waiting, and which generated files you edited or
+  deleted since. It does not judge what your `CLAUDE.md` says: Claude Code's own `/doctor` does that.
+- `/slash-scaffold:scaffold remove` shows a plan, asks, then deletes the generated files that still have the content we wrote.
+  Files you edited stay, and so do files from a version before 0.8.0, which recorded no hashes. It does not change
+  a `.claude/settings.json` or `.mcp.json` of your own: it lists the entries that match ours, for you to take out.
 
 ### Services in separate repositories (experimental context hub)
 
@@ -166,7 +175,7 @@ skills/scaffold/
 ├── SKILL.md      # orchestrator: inspect → interview → dry run → generate → verify → lock file
 ├── references/   # interview script, rules for your files, lock file format, context hub
 ├── harness/      # templates: rules file, docs, .claude/, specs/, team kit, Jira and GitHub recipes
-└── scripts/      # inspect_project.py, render_harness.py, write_lock.py, upgrade_project.py, hub.py (stdlib only)
+└── scripts/      # inspect_project.py, render_harness.py, write_lock.py, upgrade_project.py, maintain_project.py, hub.py (stdlib only)
 ```
 
 ## Contributing
