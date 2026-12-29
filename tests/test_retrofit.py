@@ -125,6 +125,74 @@ class InspectTests(unittest.TestCase):
         self.assertEqual(report["stack"]["id"], "go")
         self.assertEqual(report["commands"]["test"], "go test ./...")
 
+    def test_signals_list_configuration_without_reading_secrets(self) -> None:
+        write(self.dir, {
+            "package.json": json.dumps({"scripts": {}, "devDependencies": {"prettier": "^3"}}),
+            ".env": "TOKEN=do-not-print\n", "apps/web/.env.local": "", ".envrc": "",
+            "db/migrations/001.sql": "", "vendor/lib/.env": "", "src/__generated__/api.ts": "", "node_modules/x/.env": "",
+            "src/__pycache__/a.pyc": "",
+            ".github/workflows/ci.yml": "      - run: |\n          set -e\n          for a in x y; do\n"
+                                        "            tool --name \\\n              $a\n          done\n",
+            ".claude/worktrees/copy/.env": "", "CLAUDE.local.md": "", ".mcp.json": "{}", ".worktreeinclude": "",
+        })
+        report = run("inspect_project.py", str(self.dir))
+        signals = report["signals"]
+        self.assertEqual(signals["envFiles"], [".env", "apps/web/.env.local"])
+        self.assertEqual(signals["migrations"], ["db/migrations"])
+        self.assertEqual(signals["generatedDirs"], ["node_modules", "src/__generated__", "vendor"])
+        self.assertEqual(signals["formatters"], ["prettier"])
+        self.assertEqual(signals["ciCommands"], ["tool --name $a"])
+        self.assertEqual(signals["truncated"], [])
+        self.assertEqual(report["harnessFiles"], ["CLAUDE.local.md", ".mcp.json", ".worktreeinclude", ".github/workflows"])
+        self.assertNotIn("do-not-print", json.dumps(report))
+        self.assertNotIn("tree", report)
+
+    def test_report_size_stays_within_budget(self) -> None:
+        files = {f"pkg{i:03}/{name}": "" for i in range(200) for name in (".env.local", "migrations/1.sql", "dist/a.js")}
+        files["Makefile"] = "".join(f"target-{i}:\n\techo\n" for i in range(200))
+        files[".github/workflows/ci.yml"] = "".join(f"      - run: tool {i} {'x' * 500}\n" for i in range(200))
+        write(self.dir, files)
+        report = run("inspect_project.py", str(self.dir))
+        self.assertLess(len(json.dumps(report, indent=2)), 10_000)
+        self.assertEqual(report["signals"]["truncated"],
+                         ["generatedDirs", "envFiles", "migrations", "ciCommands", "makeTargets"])
+
+    def verify_of(self, files: dict[str, str]) -> list[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            return [v["run"] for v in run("inspect_project.py", str(write(Path(tmp), files)))["verify"]]
+
+    def test_checks_are_never_invented(self) -> None:
+        toml = '[project]\nname = "x"\n'
+        self.assertEqual(self.verify_of({"pyproject.toml": toml, "tests/test_a.py": "import unittest\n"}), [])
+        for declared in ({"requirements-dev.txt": "pytest==8\n"}, {"pytest.ini": "[pytest]\n"}, {"tests/conftest.py": ""},
+                         {"setup.cfg": "[tool:pytest]\n"}):
+            self.assertEqual(self.verify_of({"pyproject.toml": toml, **declared}), ["python -m pytest"], declared)
+
+    def test_java_uses_the_wrapper_only_when_it_exists(self) -> None:
+        self.assertEqual(self.verify_of({"pom.xml": ""}), ["mvn test", "mvn -DskipTests package"])
+        self.assertEqual(self.verify_of({"pom.xml": "", "mvnw": ""}), ["./mvnw test", "./mvnw -DskipTests package"])
+        self.assertEqual(self.verify_of({"build.gradle.kts": ""}), ["gradle test", "gradle build -x test"])
+
+    def test_makefile_targets_fill_missing_checks(self) -> None:
+        makefile = "SRC := src\nMODE ::= x\n.PHONY: lint test\nlint fmt: deps\n\truff .\ntest::\n\tpytest\nbuild:\n\tdocker build .\n"
+        self.assertEqual(self.verify_of({"Makefile": makefile}), ["make lint", "make test", "make build"])
+        # The project's own scripts win, and `make build` is often a container build: not a check for a known stack.
+        package = json.dumps({"scripts": {"lint": "eslint ."}})
+        self.assertEqual(self.verify_of({"Makefile": makefile, "package.json": package}), ["npm run lint", "make test"])
+
+    def test_ci_commands_fill_missing_checks(self) -> None:
+        def ci(*steps: str) -> dict[str, str]:
+            return {"pyproject.toml": '[project]\nname = "x"\n',
+                    ".github/workflows/ci.yml": "jobs:\n  t:\n    steps:\n" + "".join(steps)}
+
+        self.assertEqual(self.verify_of(ci("      - run: |\n          pip install pytest mypy\n          mypy src\n\n",
+                                           "      - name: Test\n        run: python -m unittest discover -s tests\n")),
+                         ["mypy src", "python -m unittest discover -s tests"])
+        for unsafe in ("run: pip install pytest", "run: echo pytest", "run: pytest ${{ matrix.args }}", "run: pytest || true",
+                       "run: |\n          cd api\n          pytest", "run: pytest\n        working-directory: api",
+                       "run: ruff check --fix ."):
+            self.assertEqual(self.verify_of(ci(f"      - {unsafe}\n")), [], unsafe)
+
     def test_inspection_is_read_only(self) -> None:
         write(self.dir, {"package.json": json.dumps(NEXT_PKG), "src/a.ts": ""})
         before = snapshot(self.dir)

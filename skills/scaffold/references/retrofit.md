@@ -19,7 +19,10 @@ what it reports: the stack, the package manager, the project's own check command
 harness files and an architecture guess with evidence. Rules:
 
 - The `verify` list contains only commands that already exist in the project (a `lint` script, a
-  configured `ruff`, ...). Never invent a check the project does not have.
+  configured `ruff`, a `make test` target, a check that GitHub Actions runs, ...) or that the toolchain
+  itself provides (`go test ./...`, `cargo test`). Never invent a check the project does not have.
+- `signals` holds paths, names and CI command lines. Never open the `.env*` files it lists. A list named in
+  `signals.truncated` was cut: look at the folder yourself when the rest matters.
 - If there is no test command, say so in the pre-flight and offer the "Quality gates" scope. Do not
   add tests, linters or CI to a project unless the user selected that scope.
 - A matching blueprint is used only for its stack gotchas, and only when the framework version is

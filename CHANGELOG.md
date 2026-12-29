@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Inspector (#72): `inspect_project.py` reports `signals` (generated and vendored folders, `.env*` file names,
+  migrations, CI commands, Makefile targets, formatters) within a size limit, and no longer prints a folder tree.
+  Checks missing from the project's own config are taken from the Makefile, then from GitHub Actions.
+- Fix (retrofit): no invented checks. A `tests/` folder alone no longer means `pytest`, and Maven or Gradle
+  projects without a wrapper use `mvn` or `gradle`.
 - `scripts/audit_tokens.py` (#52): offline token report for a Claude Code transcript, per turn, tool and
   subagent, with `--compare`. Usage and a first baseline in `docs/token-audit.md`.
 - Fix (retrofit): a second run no longer writes a `*.scaffold-proposed` copy of a file that already has the

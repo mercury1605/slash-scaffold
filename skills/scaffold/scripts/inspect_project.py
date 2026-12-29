@@ -12,10 +12,12 @@ Prints one JSON object describing the folder:
   commands        {dev, install, format-check, lint, typecheck, test, build}: commands that already
                   exist in the project (from package.json scripts, pyproject tools, ...), or null
   verify          ordered list of {name, run} built from those commands
+  signals         configuration facts within a size limit: generatedDirs (generated, vendored and build
+                  folders), envFiles (never their content), migrations, ciCommands (GitHub Actions `run`
+                  lines), makeTargets, formatters, truncated (the lists cut to keep this report small)
   architecture    {guess: modular-monolith | layered | unknown, evidence: [...]}
   harnessFiles    existing AI/team files (CLAUDE.md, AGENTS.md, .claude/settings.json, ...)
   tools           versions of git, node, npm, pnpm, python3, uv, docker (null when missing)
-  tree            the top two levels of the project, without dependency and build folders and harness files
 
 With --emit-harness, also writes a harness.json (same format as blueprints/<id>/harness.json) for
 the existing project, so render_harness.py can generate a retrofit harness whose commands are the
@@ -26,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -42,6 +45,13 @@ IGNORED_DIRS = {
     ".git", "node_modules", ".venv", "venv", "env", "__pycache__", ".next", "dist", "build", "out",
     "target", ".mypy_cache", ".ruff_cache", ".pytest_cache", ".turbo", "coverage", ".idea", ".vscode",
 }
+# Caches are left out: there is one in every Python package, and nobody edits them.
+GENERATED_DIRS = {d for d in IGNORED_DIRS if "cache" not in d and d not in (".git", ".idea", ".vscode")} | {
+    "vendor", "third_party", "generated", "__generated__",
+}
+MIGRATION_DIRS = {"migrations", "migrate", "alembic"}
+SIGNAL_LIMIT = 15  # entries per list, so the report stays small in a large repository
+SIGNAL_DEPTH = 4
 HARNESS_DIR = Path(__file__).resolve().parent.parent / "harness"
 # Files /scaffold itself writes: listing them as project structure would change the next run's output.
 HARNESS_FILES = {"scaffold.lock.json"} | {
@@ -52,11 +62,26 @@ HARNESS_FILES = {"scaffold.lock.json"} | {
 MODULAR_DIRS = {"modules", "features", "domains", "slices"}
 LAYERED_DIRS = {"controllers", "routes", "routers", "services", "repositories", "repository", "models", "handlers"}
 HARNESS_CANDIDATES = [
-    "CLAUDE.md", "AGENTS.md", ".claude/settings.json", ".claude/settings.local.json", ".claude/commands",
+    "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".mcp.json", ".worktreeinclude",
+    ".claude/rules", ".claude/settings.json", ".claude/settings.local.json", ".claude/commands",
     ".claude/skills", ".claude/agents", ".claude/hooks", "docs/architecture.md", "specs", "intent", "REVIEW.md", ".github/workflows", ".github/pull_request_template.md",
     ".github/ISSUE_TEMPLATE", "CONTRIBUTING.md", ".cursorrules", ".github/copilot-instructions.md",
 ]
+SHELL_SYNTAX = re.compile(r"#|(?:for|while|do|done|if|then|elif|else|fi|case|esac|set|export|echo)\b|\w+=")
 VERIFY_ORDER = ["format-check", "lint", "typecheck", "test", "build"]
+MAKE_CHECKS = {
+    "format-check": ("format-check", "fmt-check", "check-format"), "lint": ("lint",),
+    "typecheck": ("typecheck", "type-check"), "test": ("test",), "build": ("build",),
+}
+CI_RUNNER = r"(?:(?:uv|poetry|pipenv) run |npx |pnpm exec |yarn |python3? -m |\./)*"
+CI_CHECKS = {
+    "format-check": r"(?:ruff format|black|prettier|cargo fmt)\b.*--check\b",
+    "lint": r"(?:ruff check|flake8|pylint|eslint|golangci-lint run|cargo clippy)\b",
+    "typecheck": r"(?:mypy|pyright|tsc)\b",
+    "test": r"(?:pytest|unittest|tox)\b",
+}
+# Not a plain check: shell syntax, CI expressions, or a command that changes files.
+CI_UNSAFE = re.compile(r"[$&|;<>`\\]|--(?:fix|write)\b")
 
 
 # ---------------------------------------------------------------- helpers
@@ -70,6 +95,13 @@ def tool_version(cmd: list[str]) -> str | None:
         return None
     m = re.search(r"\d+\.\d+(\.\d+)?", out.stdout + out.stderr)
     return m.group(0) if m else None
+
+
+def read_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
 
 
 def read_json(path: Path) -> dict:
@@ -204,11 +236,13 @@ def detect_node(root: Path) -> dict | None:
 
 def detect_python(root: Path) -> dict | None:
     pyproject = read_toml(root / "pyproject.toml")
-    req = (root / "requirements.txt").read_text(encoding="utf-8") if (root / "requirements.txt").exists() else ""
+    req = read_text(root / "requirements.txt")
     if not pyproject and not req and not (root / "setup.py").exists():
         return None
     toml_text = pyproject["_raw"] if "_raw" in pyproject else json.dumps(pyproject)
-    raw = toml_text.lower() + "\n" + req.lower()
+    declared = [*root.glob("*requirements*.txt"), *root.glob("requirements/*.txt"),
+                *(root / name for name in ("setup.py", "setup.cfg", "Pipfile"))]
+    raw = "\n".join([toml_text, *map(read_text, declared)]).lower()
     tool = pyproject.get("tool", {}) if "_raw" not in pyproject else {}
 
     def has(name: str) -> bool:
@@ -222,7 +256,8 @@ def detect_python(root: Path) -> dict | None:
         pm, prefix, install = "pip", "python -m ", "pip install -r requirements.txt" if req else "pip install -e ."
     uses_ruff = "ruff" in tool or has("ruff")
     uses_mypy = "mypy" in tool or has("mypy")
-    uses_pytest = has("pytest") or "pytest" in tool or (root / "tests").is_dir()
+    uses_pytest = (has("pytest") or "pytest" in tool or "[tool:pytest]" in raw
+                   or any((root / name).exists() for name in ("pytest.ini", "conftest.py", "tests/conftest.py")))
     commands = {
         "install": install,
         "dev": None,
@@ -262,15 +297,17 @@ def detect_other(root: Path) -> dict | None:
                 "commands": {"install": "cargo fetch", "dev": "cargo run", "format-check": "cargo fmt --check",
                              "lint": "cargo clippy -- -D warnings", "typecheck": None, "test": "cargo test",
                              "build": "cargo build"}}
-    for wrapper, pm, cmds in (
-        ("mvnw", "maven", {"test": "./mvnw test", "build": "./mvnw -DskipTests package"}),
-        ("gradlew", "gradle", {"test": "./gradlew test", "build": "./gradlew build -x test"}),
+    for wrapper, pm, test, build in (
+        ("mvnw", "maven", "test", "-DskipTests package"),
+        ("gradlew", "gradle", "test", "build -x test"),
     ):
         if (root / wrapper).exists() or (root / ("pom.xml" if pm == "maven" else "build.gradle")).exists() \
                 or (pm == "gradle" and (root / "build.gradle.kts").exists()):
+            tool = f"./{wrapper}" if (root / wrapper).exists() else wrapper[:-1]  # mvn, gradle
             return {"id": "java-" + pm, "name": f"Java ({pm.capitalize()})", "language": "Java", "packageManager": pm,
                     "devUrl": "", "commands": {"install": None, "dev": None, "format-check": None, "lint": None,
-                                               "typecheck": None, **cmds}}
+                                               "typecheck": None, "test": f"{tool} {test}",
+                                               "build": f"{tool} {build}"}}
     return None
 
 
@@ -283,6 +320,83 @@ def detect_stack(root: Path) -> dict:
     found.setdefault("frameworkVersion", None)
     found.setdefault("notes", [])
     return found
+
+
+def make_targets(root: Path) -> list[str]:
+    text = next((read_text(root / n) for n in ("GNUmakefile", "makefile", "Makefile") if (root / n).is_file()), "")
+    names = [name for line in re.findall(r"^([^\s:#=][^:=#]*)::?(?!=|:=)", text, re.M) for name in line.split()]
+    return [name for name in dict.fromkeys(names) if re.fullmatch(r"[A-Za-z0-9][\w.-]*", name)]
+
+
+def ci_commands(root: Path) -> list[tuple[str, bool]]:
+    """(command, runs in the repository root) for each `run:` line of the GitHub Actions workflows.
+
+    ponytail: line-based, because the standard library has no YAML parser; other CI systems are not read.
+    """
+    found: dict[str, bool] = {}
+    for path in sorted((root / ".github/workflows").glob("*.y*ml")):
+        text = read_text(path)
+        lines = text.splitlines()
+        for i, line in enumerate(lines):
+            m = re.match(r"(\s*(?:-\s+)?)run:\s*(.*)$", line)
+            if not m:
+                continue
+            script = m.group(2).strip()
+            if script[:1] in ("|", ">"):
+                block = []
+                for following in lines[i + 1:]:
+                    if following.strip() and len(following) - len(following.lstrip()) <= len(m.group(1)):
+                        break
+                    block.append(following.strip())
+                script = (" " if script[0] == ">" else "\n").join(block)
+            elif len(script) > 1 and script[0] == script[-1] and script[0] in "'\"":
+                script = script[1:-1]
+            commands = [c.strip() for c in re.sub(r"\s*\\\n", " ", script).split("\n")]
+            in_root = "working-directory" not in text and not any(c.startswith("cd ") for c in commands)
+            for command in commands:
+                if command and not SHELL_SYNTAX.match(command):
+                    found.setdefault(command, in_root)
+    return list(found.items())
+
+
+def fill_commands(commands: dict, known_stack: bool, targets: list[str], ci: list[tuple[str, bool]]) -> None:
+    """Take checks the stack's own files do not define from the Makefile, then from CI. Nothing is invented."""
+    for name in VERIFY_ORDER:
+        if commands.get(name):
+            continue
+        # `make build` often builds a container image, so it only counts when there is no other manifest.
+        target = next((t for t in MAKE_CHECKS[name] if t in targets), None) if name != "build" or not known_stack else None
+        pattern = CI_CHECKS.get(name)
+        commands[name] = f"make {target}" if target else next(
+            (c for c, in_root in ci if pattern and in_root and not CI_UNSAFE.search(c) and re.match(CI_RUNNER + pattern, c)),
+            None)
+
+
+def find_formatters(root: Path, format_check: str | None) -> list[str]:
+    pkg = read_json(root / "package.json")
+    deps = {**pkg.get("dependencies", {}), **pkg.get("devDependencies", {})}
+    found = [name for name, dep, config in (("prettier", "prettier", ".prettierrc*"), ("biome", "@biomejs/biome", "biome.json*"))
+             if dep in deps or any(root.glob(config))]
+    return found + [name for name in ("ruff", "black", "gofmt", "cargo fmt") if name in (format_check or "")]
+
+
+def find_signals(root: Path, commands: dict, targets: list[str], ci: list[tuple[str, bool]]) -> dict:
+    generated, env_files, migrations = [], [], []
+    for folder, dirs, files in os.walk(root):
+        here = Path(folder)
+        generated += [rel(here / d, root) for d in dirs if d in GENERATED_DIRS]
+        migrations += [rel(here / d, root) for d in dirs if d in MIGRATION_DIRS]
+        env_files += [rel(here / f, root) for f in files if f == ".env" or f.startswith(".env.")]
+        deep = len(here.relative_to(root).parts) >= SIGNAL_DEPTH
+        # .claude can hold worktrees: whole copies of the repository
+        dirs[:] = [] if deep else [d for d in dirs if d not in GENERATED_DIRS | IGNORED_DIRS | {".claude"}]
+    lists = {
+        "generatedDirs": sorted(generated), "envFiles": sorted(env_files), "migrations": sorted(migrations),
+        "ciCommands": [c if len(c) <= 120 else c[:119] + "…" for c, _ in ci], "makeTargets": targets,
+        "formatters": find_formatters(root, commands["format-check"]),
+    }
+    return {**{key: values[:SIGNAL_LIMIT] for key, values in lists.items()},
+            "truncated": [key for key, values in lists.items() if len(values) > SIGNAL_LIMIT]}
 
 
 def detect_architecture(root: Path) -> dict:
@@ -307,6 +421,8 @@ def rel(path: Path, root: Path) -> str:
 def inspect(root: Path) -> dict:
     stack = detect_stack(root)
     commands = stack.pop("commands")
+    targets, ci = make_targets(root), ci_commands(root)
+    fill_commands(commands, stack["id"] is not None, targets, ci)
     verify = [{"name": name, "run": commands[name]} for name in VERIFY_ORDER if commands.get(name)]
     return {
         "mode": detect_mode(root),
@@ -314,6 +430,7 @@ def inspect(root: Path) -> dict:
         "packageManager": stack["packageManager"],
         "commands": commands,
         "verify": verify,
+        "signals": find_signals(root, commands, targets, ci),
         "devUrl": stack.get("devUrl", ""),
         "architecture": detect_architecture(root),
         "harnessFiles": [p for p in HARNESS_CANDIDATES if (root / p).exists()],
@@ -326,7 +443,6 @@ def inspect(root: Path) -> dict:
             "uv": tool_version(["uv", "--version"]),
             "docker": tool_version(["docker", "--version"]),
         },
-        "tree": tree(root),
     }
 
 
@@ -414,7 +530,7 @@ def emit_harness(report: dict, root: Path, blueprints_dir: Path | None) -> dict:
         "architectures": {
             "existing": {
                 "name": text["name"],
-                "tree": report["tree"],
+                "tree": tree(root),
                 "rules": text["rules"],
                 "addFeature": text["addFeature"],
                 "units": text["units"],

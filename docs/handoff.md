@@ -36,8 +36,8 @@ the PR that makes it stale.
 
 The redesign, in the order set by #69 (#71, the fixture repositories, is done):
 
-1. #72: more signals in `inspect_project.py`, dry-run by default. Do #78 (a repository with only `AGENTS.md`)
-   with it, and add that fixture then.
+1. #72, in three PRs: the inspector signals (first, done), then #78 (a repository with only `AGENTS.md`, plus its
+   fixture), then dry-run by default, file hashes in the lock and a single interview wave for existing projects.
 2. #73: core pack (rules file, permissions, `.worktreeinclude`, `/check`).
 3. #74: Jira and GitHub recipes.
 4. #75: delete the blueprints, only after the fixtures are green on `main`.
