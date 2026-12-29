@@ -4,17 +4,20 @@ Written 2026-12-12 for Claude Code CLI sessions on the maintainer's machine. Rea
 first (commands, CI, decisions, conventions), then this file. When a section here goes stale, update it in
 the PR that makes it stale.
 
-## State on 2026-12-18
+## State on 2026-12-28
 
-- **Since 0.7.0 (unreleased):** hub `url` and service page filling (#58, #64), `log_event` (#47).
-- **Version:** 0.7.0 in `.claude-plugin/plugin.json` (context hub #38, hook set wave 1 #44, reviewer
-  subagent #41; the maintainer tested them before the release). The maintainer creates the GitHub releases
-  and tags: `v0.7.0` goes on the merge commit of the release PR. `v0.6.0` is published and includes 0.5.1,
-  which has no release or tag of its own.
-- **Open:** #48 (custom metrics.json and static HTML report), #42
-  (agent team, extends #41) and the token cost issues #52 (audit script), #53 (cheaper defaults), #54
-  (trim-output hook) and #55 (slimmer SKILL.md), not yet placed in the order. #34 (Codex and Antigravity) is deferred, with draft PR #36 on
-  `feat/agents-option`; it needs a new release number before it can merge. Claude Code comes first.
+- **Direction changed on 2026-12-24 (#69):** `/scaffold` will configure existing repositories for agent work
+  instead of generating projects. Blueprints and the greenfield flow go away in 0.8.0. Everything below about
+  blueprints describes what is still on `main`.
+- **Since 0.7.0 (unreleased):** hub `url` and service page filling (#58, #64), `log_event` (#47), fixture
+  repositories (#71).
+- **Version:** 0.7.0 in `.claude-plugin/plugin.json`, published. The maintainer creates the GitHub releases and
+  tags.
+- **In review:** the token audit script (#52, PR #68).
+- **#70 is answered** (results in the issue): a project skill named `verify` hides the bundled one, rules in
+  `.claude/rules/` are followed as well as CLAUDE.md, and safety hooks need `onFailure: "block"`, because a
+  crashing hook otherwise lets the edit through. Live checks must run in a normal folder: Claude Code does
+  not load CLAUDE.md or rules from a session scratchpad.
 - **Blueprints:** all four are stable. The verify matrix has 20 combinations (`react-spa` runs only with
   database `none`) and 2 monorepo pairs.
 - **Hooks:** wave 1 of the hook set (#44) adds opt-in `stop_verify.py` and `guard_harness.py`
@@ -32,29 +35,27 @@ the PR that makes it stale.
 
 ## Plan, in recommended order
 
-### Metrics (#47, #48) and agent roles (#42)
+The redesign, in the order set by #69:
 
-The agreed order (maintainer, 2026-12-12, from `plans/next-steps-2026-12.md`) was #38, #44, #47, #41.
-#38, #44, #41 and #47 are done.
+1. #71: fixture repositories that replace the blueprint matrix as the main test (`tests/test_fixtures.py`).
+2. #72: more signals in `inspect_project.py`, dry-run by default. Do #78 (a repository with only `AGENTS.md`)
+   with it, and add that fixture then.
+3. #73: core pack (rules file, permissions, `.worktreeinclude`, `/check`).
+4. #74: Jira and GitHub recipes.
+5. #75: delete the blueprints, only after the fixtures are green on `main`.
+6. #76: doctor, remove, docs watch (replaces #61).
+7. #77: opt-in agents pack (replaces the role list of #42, narrows #66).
 
-- #48 depends on #47, and comes only once there is real data.
-- #42 is the agent-team roadmap, opened in stages after #41, each stage measured before the next.
-- #34 and draft PR #36 (Codex and Antigravity) stay deferred and need a new release number.
+Around it: #53 and #59 are re-scoped to the new direction, #54 comes after #73, #55 after #75. #34 (its
+draft PR #36 is closed) and #48 are deferred. The authentication add-on and a fifth blueprint fall away with
+the blueprints.
 
-### 3. Authentication add-on (needs an issue first)
+Known limits found with the fixtures:
 
-Authentication is listed under "Out of scope" in `docs/roadmap.md`, and CONTRIBUTING requires an issue before
-larger changes to the interview or safety rules. Open a design issue first. Suggested shape: email and password
-sessions for `nestjs-api` and `fastapi`, enabled with `extras=auth`, default off, with tests and a note that
-secrets never go into `VITE_` variables. Do not implement before the issue is agreed.
-
-### 4. Fifth blueprint (optional)
-
-Candidates: Django (Python teams used to a batteries-included web framework) or a Vue SPA next to the React one.
-Follow `docs/blueprint-spec.md` and `skills/scaffold/blueprints/_template.md`: seven sections, a `harness.json`,
-reference files in `<id>/`, a `render.sh` (or the FastAPI-style branch in `scripts/verify-blueprint.sh`), a CI
-matrix entry (and the `for stack in ...` loops in `blueprints.yml`), and keep it `experimental` until CI is green
-for every listed combination. `tests/test_blueprints.py` lists the expected blueprint ids; update it.
+- #79: ruff's default settings reject the generated hook scripts, so `/verify` can fail in a Python project that uses
+  ruff. The `python` fixture excludes `.claude` until this is fixed.
+- `docs/architecture.md` and `lessons/README.md` contain the date of the run, so a retrofit run on a later day
+  still proposes them.
 
 ## Conventions and lessons
 

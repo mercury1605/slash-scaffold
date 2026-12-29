@@ -1,0 +1,10 @@
+{
+  "name": "node-ts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node src/greet.ts",
+    "lint": "node --check src/greet.ts",
+    "test": "node --test"
+  }
+}

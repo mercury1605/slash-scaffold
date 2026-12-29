@@ -33,7 +33,7 @@ harness files and an architecture guess with evidence. Rules:
 For every file you want to produce:
 
 1. If the path does **not** exist, create it and add it to `files.created` in the lock file.
-2. If the path **exists**, write your full proposed version to `<path>.scaffold-proposed` next to
+2. If the path **exists** with different content, write your full proposed version to `<path>.scaffold-proposed` next to
    it (for example `CLAUDE.md.scaffold-proposed`, `package.json.scaffold-proposed`) and add it to
    `files.proposed`. Do not edit the original.
 3. If `<path>.scaffold-proposed` also exists from an earlier run, overwrite only that proposed

@@ -4,6 +4,11 @@
 
 - `scripts/audit_tokens.py` (#52): offline token report for a Claude Code transcript, per turn, tool and
   subagent, with `--compare`. Usage and a first baseline in `docs/token-audit.md`.
+- Fix (retrofit): a second run no longer writes a `*.scaffold-proposed` copy of a file that already has the
+  same content (listed as `unchanged`), and the files the harness writes (in `docs/`, `specs/`, `intent/`, ...)
+  are no longer listed as project structure, modules or code owners.
+- Tests (#71): small fixture repositories in `tests/fixtures/repos/`, inspected and rendered twice by
+  `tests/test_fixtures.py`. The new `fixtures.yml` workflow also runs their own checks on Linux and Windows.
 - Observability (#47): the standard and full harness add `log_event.py`, which writes tool calls, subagent
   stops, failed turns, session ends, blocks and Stop-verify results to `.claude/logs/hooks.jsonl` (local,
   git-ignored; no prompts, commands or output; rotated at 5 MB). `/metrics` now summarises it.
