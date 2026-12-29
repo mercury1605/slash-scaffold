@@ -35,7 +35,7 @@ This also keeps Claude honest: anything it writes reaches `main` only as a revie
 
 ## Pull requests
 
-1. Run `/verify` (or the commands in `{{INSTRUCTIONS_FILE}}`) before opening the PR.
+1. Run `/check` (or the commands in `{{INSTRUCTIONS_FILE}}`) before opening the PR.
 2. Fill in the pull request template; link the spec or issue.
 3. Request a review from the owner of every {{UNIT_SINGULAR}} you touched.
 4. Merge only when CI is green and at least one teammate approved.

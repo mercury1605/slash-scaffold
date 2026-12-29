@@ -56,8 +56,8 @@ Cả hai đều có sẵn "lát cắt mẫu" `tasks` (CRUD kèm test): cả nhó
 ### Mức harness cho Claude
 
 - **Minimal**: `CLAUDE.md` ghi lệnh, định nghĩa "xong", quy tắc kiến trúc.
-- **Standard**: thêm hook chặn sửa `.env` và lockfile, subagent `verifier`, `REVIEW.md`, thư mục `specs/`, và các lệnh `/plan-feature`, `/verify`, `/metrics`.
-  Hai hook tùy chọn (mặc định tắt, `hooks=stop-verify,guard-harness`): chạy `/verify` khi Claude kết thúc một lượt có sửa file, và chặn Claude sửa settings, hook, agent và lệnh verify của chính nó (chỉ chặn công cụ Edit/Write, chưa chặn lệnh Bash: đây là lớp cản, chưa phải ranh giới an toàn). Cần Claude Code 2.1.295 trở lên.
+- **Standard**: thêm hook chặn sửa `.env` và lockfile, subagent `verifier`, `REVIEW.md`, thư mục `specs/`, và hai lệnh `/plan-feature`, `/check`.
+  Hai hook tùy chọn (mặc định tắt, `hooks=stop-verify,guard-harness`): chạy `/check` khi Claude kết thúc một lượt có sửa file, và chặn Claude sửa settings, hook, agent và lệnh verify của chính nó (chỉ chặn công cụ Edit/Write, chưa chặn lệnh Bash: đây là lớp cản, chưa phải ranh giới an toàn). Cần Claude Code 2.1.295 trở lên.
 - **Full**: thêm `intent/` và `/capture-intent` để đi từ ý tưởng đến spec rồi đến code.
 - **Reviewer** (`roles=review`, tùy chọn, chỉ với Standard hoặc Full): thêm subagent `reviewer` chỉ đọc, review diff so với spec và trả về `pass` hoặc `needs-changes`, tối đa 2 vòng.
 - **Team kit** (chọn thêm khi làm nhóm): bảng phân công, `CODEOWNERS`, mẫu PR và issue, hook chặn lệnh deploy/migration, `/postmortem`.
@@ -79,7 +79,7 @@ Dự án tạo bằng bản cũ có thể nâng cấp bằng `/slash-scaffold:sc
 1. `/capture-intent` (mức Full): biến ý tưởng thô thành một file intent.
 2. `/plan-feature`: Claude lập kế hoạch trước khi code và lưu thành spec trong `specs/`.
 3. Cài đặt tính năng, sao chép cách làm của lát cắt `tasks`.
-4. `/verify`: chạy mọi kiểm tra; subagent `verifier` kiểm tra lại với ngữ cảnh mới.
+4. `/check`: chạy mọi kiểm tra; subagent `verifier` kiểm tra lại với ngữ cảnh mới.
 5. Mở pull request. `REVIEW.md` và mẫu PR cho người review biết cần xem gì.
 
 ## 5. Làm việc theo nhóm 3 đến 5 người
@@ -95,6 +95,5 @@ Dự án tạo bằng bản cũ có thể nâng cấp bằng `/slash-scaffold:sc
 
 ## 6. Mẹo
 
-- Chạy `/metrics` để xem nhịp commit, kích thước commit và tỉ lệ commit có chạm test (đọc từ git).
 - Commit file `scaffold.lock.json`: nó ghi lại lựa chọn và phiên bản công cụ để nâng cấp sau này.
 - Gặp lỗi hoặc muốn một nền tảng mới? Mở issue trên GitHub.

@@ -81,7 +81,7 @@ MAKE_CHECKS = {
     "format-check": ("format-check", "fmt-check", "check-format"), "lint": ("lint",),
     "typecheck": ("typecheck", "type-check"), "test": ("test",), "build": ("build",),
 }
-# A CI command is pre-approved and run by /verify, so only these exact forms count: a known checker with plain
+# A CI command is pre-approved and run by /check, so only these exact forms count: a known checker with plain
 # paths and harmless flags. Anything else is listed under signals and left for the user to decide.
 CI_RUNNER = r"(?:(?:uv|poetry|pipenv) run |npx |pnpm exec |yarn |python3? -m )?"
 CI_ARGS = (r"(?: +(?:(?!\S*\.\.)[\w.][\w./-]*|-[vqxst]+|--(?:check|diff|strict|noEmit|verbose|quiet|cov(?:=[\w./-]+)?"
@@ -431,6 +431,34 @@ def find_formatters(root: Path, format_check: str | None) -> list[str]:
     return found + [name for name in ("ruff", "black", "gofmt", "cargo fmt") if name in (format_check or "")]
 
 
+RUFF_FORMAT = re.compile(r"ruff-format|\[(?:tool\.ruff\.)?format|\bruff format --check(?: \.)?$", re.M)
+NODE_FORMAT = re.compile(r"(?:npx )?(?:(prettier) (?:(?:--check|-c) \.|\. (?:--check|-c))|(biome) (?:format|check|ci)(?: \.)?)")
+
+
+def format_file(root: Path, format_check: str, ci: list[str]) -> dict | None:
+    """The format hook's command, or None. The hook rewrites the whole edited file, so it needs a project that checks
+    the format of everything, with nothing but the tool's own config: no other flags or folders."""
+    python = re.fullmatch(r"((?:(?:uv|poetry|pdm|pipenv) run |python3? -m )?(ruff format|black)) --check(?: \.)?", format_check)
+    if python and python[2] == "black":
+        # Black formats a file named on the command line even when the config excludes it.
+        return None if "exclude" in read_text(root / "pyproject.toml") else {"run": f"{python[1]} {{file}}", "extensions": [".py"]}
+    if python:
+        # The inspector suggests this check for every project with Ruff; many only lint with it.
+        files = ("pyproject.toml", "ruff.toml", ".ruff.toml", ".pre-commit-config.yaml")
+        used = RUFF_FORMAT.search("\n".join([read_text(root / name) for name in files] + ci))
+        return {"run": f"{python[1]} --force-exclude {{file}}", "extensions": [".py"]} if used else None
+    if "gofmt -l ." in format_check:
+        return {"run": "gofmt -w {file}", "extensions": [".go"]}
+    pkg = read_json(root / "package.json")
+    if not format_check.startswith("make "):  # `npm run format:check`: look at the script itself
+        format_check = str((pkg.get("scripts") or {}).get(format_check.split(" ")[-1], format_check))
+    node = NODE_FORMAT.fullmatch(format_check)
+    if node and ("prettier" if node[1] else "@biomejs/biome") in node_deps(pkg):
+        tool = "prettier --write" if node[1] else "biome format --write"
+        return {"run": f"npx --no-install {tool} {{file}}", "extensions": [".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"]}
+    return None
+
+
 def walk_signals(root: Path) -> tuple[list[str], list[str], list[str]]:
     """Paths of the generated folders, `.env*` files and migration folders."""
     generated, env_files, migrations = [], [], []
@@ -664,6 +692,7 @@ def emit_harness(report: dict, root: Path, blueprints_dir: Path | None) -> dict:
         # A bare name matches at any depth; `!` reopens the templates and has to come last.
         "deny": ["Read(.env)", "Read(.env.*)", *(f"Read(!.env{suffix})" for suffix in ENV_TEMPLATES)],
         "secretFiles": [],
+        "formatFile": format_file(root, commands["format-check"] or "", report["signals"]["ciCommands"]),
         "protectedPaths": report["protectedPaths"],
         "worktreeInclude": report["worktreeInclude"],
         "database": {"existing": "Use the project's existing database setup and configuration."},
@@ -696,7 +725,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.emit_harness:
         if not report["verify"]:
             report["warnings"].append("No lint, test or build commands found: the definition of done will be empty. "
-                                      "Suggest adding them before relying on /verify.")
+                                      "Suggest adding them before relying on /check.")
         args.emit_harness.parent.mkdir(parents=True, exist_ok=True)
         args.emit_harness.write_text(json.dumps(emit_harness(report, root, args.blueprints_dir), indent=2) + "\n",
                                      encoding="utf-8")

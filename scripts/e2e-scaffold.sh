@@ -39,7 +39,7 @@ check_lock() { # check_lock <mode>
 }
 
 check_harness() {
-  for f in CLAUDE.md docs/architecture.md .claude/settings.json .claude/skills/verify/SKILL.md .claude/skills/plan-feature/SKILL.md; do
+  for f in CLAUDE.md docs/architecture.md .claude/settings.json .claude/skills/check/SKILL.md .claude/skills/plan-feature/SKILL.md; do
     [ -f "$PROJECT/$f" ] || [ -f "$PROJECT/$f.scaffold-proposed" ] || fail "missing $f"
   done
   uv run -q --no-project --with pyyaml python "$ROOT/scripts/check_harness.py" "$PROJECT"

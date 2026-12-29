@@ -117,7 +117,7 @@ blueprint must make clear which parts belong to the skeleton.
 
 Ship the data as `<id>/harness.json`; the shared templates in `skills/scaffold/harness/` turn it
 into `CLAUDE.md`, `docs/architecture.md`, `.claude/settings.json`, the `/plan-feature` and
-`/verify` skills, `specs/` and the team kit. Keys (see `fastapi/harness.json` for a full example):
+`/check` skills, `specs/` and the team kit. Keys (see `fastapi/harness.json` for a full example):
 `stackName`, `devUrl`, `healthPath`, `extraUrls`, `commands[]` (`name`, `run`, `purpose`; include
 one named `dev`), `verify[]` (`name`, `run`, in order; must equal section 7 minus install and
 smoke), `allow[]`, `deny[]`, `secretFiles[]`, `database{sqlite,none,postgres}`, `schemaChange`,
@@ -141,7 +141,7 @@ Content the orchestrator puts into the generated project's harness:
 
 ### 7. Verify Commands (new, mandatory)
 
-The commands the orchestrator runs in Step 6, and which `/verify` in the generated project runs.
+The commands the orchestrator runs in Step 6, and which `/check` in the generated project runs.
 
 - An ordered table with columns **step**, **command** (per package manager if different),
   **timeout**, and **pass condition** (normally exit code 0).

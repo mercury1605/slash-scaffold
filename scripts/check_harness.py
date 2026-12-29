@@ -8,10 +8,11 @@ allow sample edits correctly, settings.json only points at hook scripts that exi
 instructions file (CLAUDE.md, or .claude/rules/slash-scaffold.md in an existing project) stays short, a
 full harness has its intent skill and files, SKILL.md frontmatter is valid YAML with name and description,
 .claude/settings.json is valid and pre-approves every verify command, and every command that
-/verify runs is also listed there.
+/check runs is also listed there.
 
 Hook config lint (warnings only, the exit code is unchanged): settings.json parses, hook events are
-known Claude Code events, there are no `prompt` or `agent` hooks, safety hooks have a `timeout`,
+known Claude Code events, there are no `prompt` or `agent` hooks, safety hooks have a `timeout`
+and `onFailure: "block"`,
 commands use no `jq` or bash-only syntax, and the number of hooks stays small. The event list and
 docs links are in docs/claude-code-paths.md.
 """
@@ -107,8 +108,11 @@ def lint_hooks(hooks: object) -> None:
                 label = m.group(1) if m else command[:60]
                 if hook.get("type") in ("prompt", "agent"):
                     warnings.append(f"settings.json: {event} has a {hook['type']!r} hook; use command hooks")
-                if any(name in command for name in SAFETY_HOOKS) and "timeout" not in hook:
-                    warnings.append(f"settings.json: {event} safety hook has no timeout: {label}")
+                if any(name in command for name in SAFETY_HOOKS):
+                    if "timeout" not in hook:
+                        warnings.append(f"settings.json: {event} safety hook has no timeout: {label}")
+                    if hook.get("onFailure") != "block":
+                        warnings.append(f"settings.json: {event} safety hook lets the call through when it fails: {label}")
                 if BASHISM.search(command):
                     warnings.append(f"settings.json: {event} hook uses jq or bash-only syntax: {label}")
                 if m and not resolve(m.group(1)).exists():
@@ -132,10 +136,6 @@ if (root / ".claude/hooks/protect_paths.py").exists() or (root / ".claude/hooks/
             compile(script.read_text(encoding="utf-8"), str(script), "exec")
         except SyntaxError as exc:
             errors.append(f"{script}: {exc}")
-    metrics = resolve(".claude/scripts/git_metrics.py")
-    if metrics.exists():
-        if subprocess.run([sys.executable, str(metrics), "--json"], cwd=root, capture_output=True).returncode != 0:
-            errors.append("git_metrics.py fails")
     if run_hook(".claude/hooks/protect_paths.py", ".env") != 2:
         errors.append("protect_paths hook does not block editing .env")
     if run_hook(".claude/hooks/protect_paths.py", ".env.example") != 0:

@@ -46,16 +46,7 @@ TEST_GLOBS = [
 ]
 
 
-def log_block(hook: str, code: str) -> None:
-    with contextlib.suppress(BaseException):  # logging must never change the decision, not even by exiting
-        sys.dont_write_bytecode = True  # no __pycache__ in .claude/hooks
-        import log_event
-
-        log_event.append(event="Block", hook=hook, reason=code)
-
-
-def block(message: str, code: str) -> None:
-    log_block("protect_paths", code)
+def block(message: str) -> None:
     sys.stderr.write(message + "\n")
     sys.exit(2)
 
@@ -86,28 +77,25 @@ def main() -> None:
     ):
         block(
             f"Blocked: {rel} holds secrets. Edit .env.example for new settings and ask the user to "
-            "change their real .env themselves.",
-            "secrets-file",
+            "change their real .env themselves."
         )
     if name in {lock.lower() for lock in LOCKFILES}:
         block(
             f"Blocked: {rel} is a lockfile. Change dependencies with the package manager "
-            "(for example `uv add`, `npm install`) and let it rewrite the lockfile.",
-            "lockfile",
+            "(for example `uv add`, `npm install`) and let it rewrite the lockfile."
         )
 
     config_file = project / ".claude/hooks/config.json"
     if config_file.exists():
         try:
-            protected = json.loads(config_file.read_text(encoding="utf-8")).get("protected", [])
-        except ValueError:
+            protected = json.loads(config_file.read_text(encoding="utf-8")).get("protected")
+        except (ValueError, AttributeError):  # a broken list must not block every edit
             protected = []
-        for pattern in protected:
-            if fnmatch.fnmatchcase(rel_lower, pattern.lower()):
+        for pattern in protected if isinstance(protected, list) else []:
+            if isinstance(pattern, str) and fnmatch.fnmatchcase(rel_lower, pattern.lower()):
                 block(
                     f"Blocked: {rel} matches the protected path {pattern!r} in .claude/hooks/config.json. "
-                    "Ask the user to approve the change or edit that list.",
-                    "protected-path",
+                    "Ask the user to approve the change or edit that list."
                 )
 
     if (project / ".claude/guard-tests.on").exists() and any(
@@ -116,8 +104,7 @@ def main() -> None:
         block(
             f"Blocked: {rel} is a test file and the test guard is on (.claude/guard-tests.on exists). "
             "Fix the code, not the test. If the test itself is wrong, ask the user to delete "
-            ".claude/guard-tests.on first.",
-            "test-guard",
+            ".claude/guard-tests.on first."
         )
 
 

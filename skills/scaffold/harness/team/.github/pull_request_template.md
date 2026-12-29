@@ -4,7 +4,7 @@
 
 ## How was it tested?
 
-- [ ] All checks in `{{INSTRUCTIONS_FILE}}` → "Definition of done" pass locally (or `/verify`)
+- [ ] All checks in `{{INSTRUCTIONS_FILE}}` → "Definition of done" pass locally (or `/check`)
 - [ ] New or changed behaviour has tests (happy path and validation failure)
 
 ## Checklist

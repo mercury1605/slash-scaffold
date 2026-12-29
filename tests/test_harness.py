@@ -185,6 +185,23 @@ class HarnessTests(unittest.TestCase):
                                     text=True, capture_output=True, env=env)
             self.assertEqual(result.returncode, 0, script)
 
+    def test_a_config_with_the_wrong_structure_does_not_block_everything(self) -> None:
+        """The safety hooks block when they crash, so a crash here would lock the user out."""
+        render(self.out, team=True)
+        config = self.out / ".claude/hooks/config.json"
+        env = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.out)}
+        for text in ("[]", "null", "{", '{"protected": null, "blockedCommands": null}', '{"protected": "*", "blockedCommands": "."}',
+                     '{"protected": [1, "vendor/*"], "blockedCommands": [1, "make ship"]}'):
+            config.write_text(text, encoding="utf-8")
+            last = "vendor" in text  # the valid entries next to a broken one still count
+            for script, tool_input, code in (("protect_paths.py", {"file_path": "a.py"}, 0), ("protect_paths.py", {"file_path": ".env"}, 2),
+                                             ("protect_paths.py", {"file_path": "vendor/a.js"}, 2 if last else 0),
+                                             ("block_deploy.py", {"command": "ls"}, 0), ("block_deploy.py", {"command": "npm publish"}, 2),
+                                             ("block_deploy.py", {"command": "make ship"}, 2 if last else 0)):
+                done = subprocess.run([sys.executable, str(self.out / ".claude/hooks" / script)], text=True, capture_output=True,
+                                      input=json.dumps({"tool_input": tool_input}), env=env)
+                self.assertEqual(done.returncode, code, (text, script, tool_input, done.stderr))
+
     def test_format_hook_runs_the_configured_command(self) -> None:
         render(self.out)
         marker = self.out / "formatted.txt"
@@ -255,29 +272,6 @@ class HarnessTests(unittest.TestCase):
                                "--name", "demo", "--out", str(self.out / "o")], capture_output=True, text=True)
         self.assertEqual(done.returncode, 2, done.stderr)
         self.assertIn("--db", done.stderr)
-
-    def test_git_metrics_script(self) -> None:
-        if not shutil.which("git"):
-            self.skipTest("git not installed")
-        render(self.out)
-        script = self.out / ".claude/scripts/git_metrics.py"
-        run = lambda *a: subprocess.run(a, cwd=self.out, capture_output=True, text=True, check=True)  # noqa: E731
-        empty = run(sys.executable, str(script))
-        self.assertIn("No git metrics", empty.stdout)
-        run("git", "init", "-q", "-b", "main")
-        run("git", "config", "user.name", "Test"); run("git", "config", "user.email", "t@example.com")  # noqa: E702
-        (self.out / "app.py").write_text("x = 1\n", encoding="utf-8")
-        (self.out / "test_app.py").write_text("assert True\n", encoding="utf-8")
-        run("git", "add", "app.py", "test_app.py")
-        run("git", "commit", "-q", "-m", "feat: add app", "-m", "Co-Authored-By: Claude <noreply@anthropic.com>")
-        (self.out / "app.py").write_text("x = 2\n", encoding="utf-8")
-        run("git", "commit", "-q", "-am", "quick change")
-        metrics = json.loads(run(sys.executable, str(script), "--json").stdout)
-        self.assertEqual(metrics["commits"], 2)
-        self.assertEqual(metrics["commits_touching_tests_pct"], 50.0)
-        self.assertEqual(metrics["claude_coauthored_pct"], 50.0)
-        self.assertEqual(metrics["conventional_subjects_pct"], 50.0)
-        self.assertIn("Commits: 2", run(sys.executable, str(script)).stdout)
 
     def test_blueprints_have_healthy_hints_and_valid_optional_keys(self) -> None:
         for blueprint in ("fastapi", "nextjs-fullstack", "nestjs-api"):

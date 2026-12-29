@@ -1,11 +1,11 @@
 ---
-name: verify
+name: check
 description: Run this project's full check sequence ({{VERIFY_NAMES}}) and report the result. Use before saying any change is done.
 allowed-tools:
 {{VERIFY_ALLOWED_TOOLS}}
 ---
 
-# Verify
+# Check
 
 Run these commands from the project root, in order, and stop at the first failure:
 
@@ -18,7 +18,7 @@ Then report in this shape:
 
 Rules:
 
-- Do not change any file while running `/verify`. If the user then asks you to fix a failure,
+- Do not change any file while running `/check`. If the user then asks you to fix a failure,
   fix the code, not the check: never delete or skip tests, add `skip`/`only`, add lint-disable or
   type-ignore comments, or loosen compiler, linter or test settings.
-- Formatting failures may be fixed by running the formatter, then re-running `/verify`.
+- Formatting failures may be fixed by running the formatter, then re-running `/check`.

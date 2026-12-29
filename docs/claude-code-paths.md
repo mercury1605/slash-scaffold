@@ -9,8 +9,7 @@ harness uses.
 Generated projects are documented for **Claude Code 2.1.295 or later**. The version is written to
 `scaffold.lock.json` (`claudeCode.minVersion`, from `MIN_CLAUDE_CODE` in
 `skills/scaffold/scripts/write_lock.py`) and to the generated `CLAUDE.md` (standard and full harness).
-2.1.295 is the first version with `onFailure` on command hooks, which later hook waves plan to use; the
-hooks shipped today use only `type`, `command`, `timeout` and `matcher`. Change all three places together.
+2.1.295 is the first version with `onFailure` on command hooks, which the safety hooks use. Change all three places together.
 
 ## Docs
 
@@ -27,10 +26,8 @@ hooks shipped today use only `type`, `command`, `timeout` and `matcher`. Change 
 | `.worktreeinclude` | Git-ignored files that Claude Code copies into new worktrees. Existing projects only. |
 | `.claude/hooks/*.py`, `.claude/hooks/config.json` | Hook scripts and their settings. |
 | `.claude/agents/*.md` | Subagents (`verifier`). |
-| `.claude/skills/*/SKILL.md` | Project skills (`/verify`, `/plan-feature`, ...). |
+| `.claude/skills/*/SKILL.md` | Project skills (`/check`, `/plan-feature`). |
 | `.claude/state/` | Hook state (`verify.stamp`), ignored by git. |
-| `.claude/logs/hooks.jsonl` | Local hook log read by `/metrics`; the folder ignores itself in git. |
-| `.claude/hook-log.off` | A person creates it to stop all hook logging. |
 | `.claude/*.on` | On-switches a person creates: `guard-tests.on`, `verify-on-stop.on` (commit it to turn the Stop gate on for everyone), `harness-edit.on` (local only, ignored by `.claude/.gitignore`). |
 
 ## Hooks
@@ -38,19 +35,21 @@ hooks shipped today use only `type`, `command`, `timeout` and `matcher`. Change 
 Every hook is a `command` hook that runs a Python script through the launcher in `hook_command()`
 (`render_harness.py`), so it works from Git Bash on Windows without `python3`. Exit code 2 blocks and
 sends stderr to Claude.
+Safety hooks set `onFailure: "block"`, so a crash or a timeout blocks the call. Without Python they exit 0 with a
+`systemMessage` warning, so a teammate without Python can still work; the reviewer's guard blocks the reviewer instead.
+`onFailure` has no effect on `Stop` hooks.
 
 | Script | Event, matcher | Default | Kind |
 | --- | --- | --- | --- |
 | `protect_paths.py` | `PreToolUse`, `Edit\|Write\|MultiEdit` | standard, full | safety, `timeout` 30 |
-| `format_on_edit.py` | `PostToolUse`, `Edit\|Write\|MultiEdit` | standard, full | quality |
-| `log_event.py` | `PostToolUse` (`async`), `SubagentStop`, `StopFailure`, `SessionEnd`, no matcher | standard, full | logging, fails silently, `timeout` 30; blocking hooks call it to record a block |
+| `format_on_edit.py` | `PostToolUse`, `Edit\|Write\|MultiEdit` | standard, full, only with a formatter (`formatFile`) | quality |
 | `block_deploy.py` | `PreToolUse`, `Bash` | team kit | safety, `timeout` 30 |
 | `guard_harness.py` | `PreToolUse`, `Edit\|Write\|MultiEdit` | `--hooks guard-harness` | safety, fails closed, `timeout` 30 |
 | `stop_verify.py` | `Stop` | `--hooks stop-verify` | quality, fails open, `timeout` 300 |
 | `guard_reviewer_bash.py` | `PreToolUse`, `Bash` | `--roles review` | safety, acts only when the input's `agent_type` is `reviewer` (only read-only git), fails closed for the reviewer even without Python, `timeout` 30 |
 
 `scripts/check_harness.py` warns (without failing) when a settings file uses an event outside the list
-below, a `prompt` or `agent` hook, a safety hook without `timeout`, `jq` or bash-only syntax, or more
+below, a `prompt` or `agent` hook, a safety hook without `timeout` or `onFailure: "block"`, `jq` or bash-only syntax, or more
 than 10 hooks.
 
 Known gaps, planned for wave 2 (`guard_bash`): `protect_paths.py` and `guard_harness.py` do not see

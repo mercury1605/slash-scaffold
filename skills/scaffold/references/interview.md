@@ -169,7 +169,7 @@ Start the message with the one-line inspection summary, then ask.
 1. **Harness level** (header `AI harness`)
    - "Standard (Recommended)": CLAUDE.md, `docs/architecture.md`, `REVIEW.md`, `specs/`,
      `.claude/settings.json` with safe pre-approved commands, guardrail hooks, a `verifier`
-     subagent, and the `/plan-feature` and `/verify` project skills.
+     subagent, and the `/plan-feature` and `/check` project skills.
    - "Minimal": just CLAUDE.md with commands, folder map and gotchas.
    - "Full, spec-driven": Standard plus `intent/` and `/capture-intent`, so an idea becomes an
      intent, then a spec, then code, all committed. Several people (or several Claude sessions)
@@ -197,10 +197,10 @@ Start the message with the one-line inspection summary, then ask.
    `none`; every group: `default`). With `--yes` use `default`.
 4. **Extra hooks** (header `Hooks`, `multiSelect: true`): only for the standard or full harness, and
    only when `hooks` is not in `$ARGUMENTS`. Both are off unless selected; say so in the question text.
-   - "Verify on stop": when Claude ends a turn that changed files, run the `/verify` checks and send
+   - "Verify on stop": when Claude ends a turn that changed files, run the `/check` commands and send
      it back on a failure. Slower turns (up to 5 minutes); best when the checks are quick.
    - "Protect harness files": block Claude from editing `.claude/settings*.json`, hooks, agents,
-     hook state and the `/verify` checks until you create `.claude/harness-edit.on`. Covers the Edit
+     hook state and the `/check` skill until you create `.claude/harness-edit.on`. Covers the Edit
      and Write tools only, not shell commands.
    Pass the selection as `--hooks stop-verify,guard-harness` (nothing selected: `none`). With `--yes`
    use `none`.

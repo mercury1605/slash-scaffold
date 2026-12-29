@@ -8,7 +8,6 @@ Extend the list in .claude/hooks/config.json under "blockedCommands" (regular ex
 against the whole command). Opt out for one command by running it yourself in your own terminal.
 """
 
-import contextlib
 import json
 import os
 import re
@@ -36,14 +35,6 @@ DEFAULT_PATTERNS = [
 ]
 
 
-def log_block(hook: str, code: str) -> None:
-    with contextlib.suppress(BaseException):  # logging must never change the decision, not even by exiting
-        sys.dont_write_bytecode = True  # no __pycache__ in .claude/hooks
-        import log_event
-
-        log_event.append(event="Block", hook=hook, reason=code)
-
-
 def main() -> None:
     try:
         payload = json.load(sys.stdin)
@@ -59,17 +50,16 @@ def main() -> None:
     config_file = project / ".claude/hooks/config.json"
     if config_file.exists():
         try:
-            extra = json.loads(config_file.read_text(encoding="utf-8")).get("blockedCommands", [])
-            patterns += [p for p in extra if isinstance(p, str)]
-        except ValueError:
-            pass
+            extra = json.loads(config_file.read_text(encoding="utf-8")).get("blockedCommands")
+        except (ValueError, AttributeError):  # a broken list must not block every command
+            extra = []
+        patterns += [p for p in extra if isinstance(p, str)] if isinstance(extra, list) else []
     for pattern in patterns:
         try:
             matched = re.search(pattern, command)
         except re.error:
             continue
         if matched:
-            log_block("block_deploy", "deploy-command")
             sys.stderr.write(
                 f"Blocked: `{matched.group(0)}` deploys, publishes or migrates a shared system. "
                 "Prepare the change (code, migration file, tests) and tell the user the exact "

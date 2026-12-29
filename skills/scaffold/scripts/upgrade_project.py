@@ -40,6 +40,7 @@ import argparse
 import datetime as dt
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -119,23 +120,10 @@ def plan_render(lock: dict, project: Path, tmp: Path, level: str | None, team: b
     return {"level": level, "team": team, "out": out, "roles": roles}
 
 
-def modernize_hook_commands(settings: dict, render_harness) -> None:
-    """Swap the hook command 0.2.0 wrote (plain `python3 ...`) for the current launcher-picking one.
-
-    Only the exact command slash-scaffold generated is replaced, so hooks the user added or edited
-    are untouched, and merge_hooks then finds the new command already registered.
-    """
-    legacy = {f'python3 "$CLAUDE_PROJECT_DIR/{script}"': render_harness.hook_command(script)
-              for _, _, script in render_harness.HOOKS}
-    for groups in (settings.get("hooks") or {}).values():
-        for group in groups:
-            for hook in group.get("hooks", []):
-                if hook.get("command") in legacy:
-                    hook["command"] = legacy[hook["command"]]
-
-
 # Code we ship and fix between releases, opt-in hooks included: a newer copy is offered, never applied.
-GENERATED_CODE = (".claude/hooks/", ".claude/scripts/", ".claude/skills/metrics/")
+GENERATED_CODE = ".claude/hooks/"
+OLD_VERIFY = ".claude/skills/verify/SKILL.md"
+CHECK = ".claude/skills/check/SKILL.md"
 
 
 def is_generated_code(rel: str) -> bool:
@@ -172,19 +160,34 @@ def merged_settings(project: Path, rendered: Path, team: bool = False, roles: li
         raise SystemExit(f"{existing}: not valid JSON ({exc}); fix it before upgrading") from exc
     merged = json.loads(json.dumps(current))
     render_harness = load_module("render_harness")
-    modernize_hook_commands(merged, render_harness)
     # The minimal level renders neither rules nor hook scripts, so it must not register any.
     if "permissions" in fresh:
         perms = merged.setdefault("permissions", {})
         for key in fresh["permissions"]:  # allow, deny and, in an existing project, ask
             perms[key] = render_harness.merge_rules(perms.get(key, []), fresh["permissions"][key])
     if "hooks" in fresh:
-        render_harness.merge_hooks(merged, team, roles=roles)
+        render_harness.merge_hooks(merged, team, roles=roles, formatter="PostToolUse" in fresh["hooks"])
     if "enabledPlugins" in fresh:
         render_harness.merge_plugins(merged, list(fresh["enabledPlugins"]))
     if merged == current:
         return ""
     return json.dumps(merged, indent=2) + "\n"
+
+
+def verify_warnings(project: Path, ours: set[str], has_check: bool, own_check: bool) -> list[str]:
+    """`/verify` was renamed to `/check` after 0.7.0. The old skill stays: we never delete a file."""
+    if not has_check or OLD_VERIFY not in ours or not (project / OLD_VERIFY).is_file():
+        return []
+    users = [rel for rel in sorted(ours - {OLD_VERIFY}) if rel.endswith((".md", ".py")) and (project / rel).is_file()
+             and re.search(r"`/verify`|skills/verify/", read_loose(project / rel))]
+    docs = [rel for rel in users if rel.endswith(".md")]
+    # The hooks read the check skill's commands, so the user's own skill with that name needs ours merged in.
+    first = f" First merge {CHECK}.scaffold-proposed into your own check skill." if own_check else ""
+    first += f" First change `/verify` to `/check` in: {', '.join(docs)}." if docs else ""
+    if docs != users:
+        first += " Accept the proposed hooks first too: the old ones run or protect the `/verify` skill."
+    return ["`/check` replaces our `/verify` skill, which hides the `/verify` that comes with Claude Code. You can delete "
+            f".claude/skills/verify/ (copy your own edits to the check skill).{first}"]
 
 
 def upgrade(project: Path, level: str | None, team: bool, dry_run: bool, today: str) -> dict:
@@ -196,6 +199,7 @@ def upgrade(project: Path, level: str | None, team: bool, dry_run: bool, today: 
         params = plan_render(lock, project, tmp, level, team)
         out: Path = params["out"]
         moved = (out / ".claude/rules/slash-scaffold.md").exists()
+        has_check = (out / CHECK).exists()
         for src in sorted(p for p in out.rglob("*") if p.is_file()):
             rel = src.relative_to(out).as_posix()
             target = project / rel
@@ -228,7 +232,7 @@ def upgrade(project: Path, level: str | None, team: bool, dry_run: bool, today: 
             else:
                 propose(target, rel, content, result, dry_run)
         # Opt-in hooks are not rendered again, but a project that has ours gets its newer version offered.
-        # "Ours" is the shipped docstring line: a user's own hook with the same file name is left alone.
+        # "Ours" is how the shipped docstring starts: a user's own hook with the same file name is left alone.
         for src in sorted((HERE.parent / "harness/hooks").glob("*.py")):
             rel = f".claude/hooks/{src.name}"
             target = project / rel
@@ -236,13 +240,15 @@ def upgrade(project: Path, level: str | None, team: bool, dry_run: bool, today: 
             if not target.exists():
                 continue
             current = read_loose(target)
-            if current != content and content.splitlines()[1] in current:
+            if current != content and content.splitlines()[1][:32] in current:
                 propose(target, rel, content, result, dry_run)
     from_version = (lock.get("generator") or {}).get("version", "unknown")
     to_version = load_module("write_lock").plugin_version()
     result.update({"fromVersion": from_version, "toVersion": to_version, "level": params["level"],
                    "team": params["team"], "roles": params["roles"], "dryRun": dry_run,
-                   "warnings": load_module("inspect_project").find_warnings(project.resolve())})
+                   "warnings": load_module("inspect_project").find_warnings(project.resolve())
+                   + verify_warnings(project, ours, has_check, f"{CHECK}.scaffold-proposed" in
+                                     result["proposed"] + result["kept"] + result["skipped"])})
     if not dry_run:
         update_lock(project, lock, result, today)
     return result

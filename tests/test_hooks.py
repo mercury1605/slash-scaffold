@@ -19,7 +19,6 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 RENDER = ROOT / "skills/scaffold/scripts/render_harness.py"
@@ -75,103 +74,11 @@ CASES = [
     ("guard_harness.py", edit(".claude/harness-edit.on"), 2),
     ("guard_harness.py", edit("README.md"), 0),
     ("guard_harness.py", edit("CLAUDE.md"), 0),
-    ("guard_harness.py", edit(".claude/skills/verify/SKILL.md"), 2),
+    ("guard_harness.py", edit(".claude/skills/check/SKILL.md"), 2),
     ("guard_harness.py", edit(".claude/verify-on-stop.on"), 2),
     ("guard_harness.py", edit(".claude/skills/plan-feature/SKILL.md"), 0),
     ("guard_harness.py", payload("PreToolUse", tool_name="Read", tool_input={}), 0),
 ]
-
-
-class LogTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.project = Path(self._tmp.name) / "demo"
-        render(self.project, "--team", "--hooks", "guard-harness")
-        self.log = self.project / ".claude/logs/hooks.jsonl"
-
-    def records(self) -> list:
-        return [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
-
-    def test_events_are_logged_without_commands_or_text(self) -> None:
-        secret = "s3cret-value"
-        events = [
-            payload("PostToolUse", tool_name="Bash", tool_input={"command": f"echo {secret}"}, duration_ms=7),
-            payload("PostToolUse", tool_input={"file_path": str(self.project / "app/main.py"), "content": secret},
-                    duration_ms=3),
-            payload("PostToolUse", tool_input={"file_path": str(self.project.parent / "outside.py")}),
-            {"hook_event_name": "StopFailure", "error": f"boom {secret}"},
-            {"hook_event_name": "SessionEnd", "reason": "other"},
-        ]
-        for data in events:
-            self.assertEqual(run_hook(self.project, "log_event.py", data).returncode, 0)
-        self.assertEqual(run_hook(self.project, "log_event.py", "not json").returncode, 0)
-        self.assertNotIn(secret, self.log.read_text(encoding="utf-8"))
-        records = self.records()
-        self.assertEqual([r.get("path") for r in records], [None, "app/main.py", None, None, None])
-        self.assertEqual(records[0]["duration_ms"], 7)
-        self.assertEqual(records[-1]["reason"], "other")
-        self.assertEqual((self.log.parent / ".gitignore").read_text(encoding="utf-8"), "*\n")
-
-    def test_blocks_are_logged_and_metrics_reads_them(self) -> None:
-        for script, data in (("protect_paths.py", edit(".env")), ("block_deploy.py", bash("npm publish")),
-                             ("guard_harness.py", edit(".claude/settings.json"))):
-            self.assertEqual(run_hook(self.project, script, data).returncode, 2)
-        self.assertEqual([(r["hook"], r["reason"]) for r in self.records()],
-                         [("protect_paths", "secrets-file"), ("block_deploy", "deploy-command"),
-                          ("guard_harness", "harness-file")])
-        self.assertFalse((self.project / ".claude/hooks/__pycache__").exists())
-        done = subprocess.run([sys.executable, str(self.project / ".claude/scripts/git_metrics.py"), "--json"],
-                              capture_output=True, text=True, cwd=self.project)
-        summary = json.loads(done.stdout)  # no commits here: the notice goes to stderr
-        self.assertEqual(summary["hooks"]["blocks"],
-                         {"protect_paths": 1, "block_deploy": 1, "guard_harness": 1})
-
-    def test_parallel_writers_lose_nothing(self) -> None:
-        code = ("import sys; sys.path.insert(0, sys.argv[1]); import log_event\n"
-                "for _ in range(100): log_event.append(sys.argv[2], event='PostToolUse')")
-        env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
-        writers = [subprocess.Popen([sys.executable, "-B", "-c", code, str(self.project / ".claude/hooks"),
-                                     str(self.project)], env=env) for _ in range(8)]
-        self.assertEqual([w.wait(timeout=120) for w in writers], [0] * 8)
-        self.assertEqual(len(self.records()), 800)
-
-    def test_the_off_file_stops_every_writer(self) -> None:
-        (self.project / ".claude/hook-log.off").touch()
-        self.assertEqual(run_hook(self.project, "log_event.py", payload("PostToolUse")).returncode, 0)
-        self.assertEqual(run_hook(self.project, "protect_paths.py", edit(".env")).returncode, 2)
-        self.assertFalse((self.project / ".claude/logs").exists())
-
-    def test_a_held_lock_drops_the_line_and_keeps_the_block(self) -> None:
-        spec = importlib.util.spec_from_file_location("held_log", self.project / ".claude/hooks/log_event.py")
-        module = importlib.util.module_from_spec(spec)
-        with mock.patch.object(sys, "dont_write_bytecode", True):
-            spec.loader.exec_module(module)
-        self.log.parent.mkdir()
-        with module.locked(self.log.with_name("hooks.lock")):
-            started = time.monotonic()
-            result = run_hook(self.project, "protect_paths.py", edit(".env"))
-        self.assertEqual(result.returncode, 2, result.stderr)
-        self.assertLess(time.monotonic() - started, 15)  # far below the 30 s hook timeout
-        self.assertFalse(self.log.exists())
-
-    def test_metrics_survives_damaged_lines_a_rotated_log_and_a_huge_window(self) -> None:
-        self.log.parent.mkdir()
-        good = '{"time": "2999-01-01T00:00:00+00:00", "event": "PostToolUse"}\n'
-        self.log.with_name("hooks.jsonl.1").write_text(good, encoding="utf-8")
-        self.log.write_text('{"time": "9999", "event": []}\n' + "[" * 100_000 + "\nnot json\n" + good,
-                            encoding="utf-8")
-        done = subprocess.run([sys.executable, str(self.project / ".claude/scripts/git_metrics.py"), "--json",
-                               "--days", "36500"], capture_output=True, text=True, cwd=self.project)
-        self.assertEqual(json.loads(done.stdout)["hooks"]["tool_calls"], 2, done.stderr)
-
-    def test_a_foreign_log_module_cannot_turn_a_block_into_an_allow(self) -> None:
-        (self.project / ".claude/hooks/log_event.py").write_text("raise SystemExit(0)\n", encoding="utf-8")
-        self.assertEqual(run_hook(self.project, "protect_paths.py", edit(".env")).returncode, 2)
-
-    def test_a_block_still_blocks_when_the_log_cannot_be_written(self) -> None:
-        (self.project / ".claude/logs").write_text("a file, not a folder", encoding="utf-8")
-        self.assertEqual(run_hook(self.project, "protect_paths.py", edit(".env")).returncode, 2)
 
 
 class HookTableTests(unittest.TestCase):
@@ -246,10 +153,9 @@ class RendererHookOptionTests(unittest.TestCase):
 
     def test_default_render_keeps_the_same_file_set(self) -> None:
         self.assertEqual(sorted(render(self.tmp / "a")["created"]), [
-            ".claude/agents/verifier.md", ".claude/hooks/config.json", ".claude/hooks/format_on_edit.py", ".claude/hooks/log_event.py",
-            ".claude/hooks/protect_paths.py", ".claude/scripts/git_metrics.py", ".claude/settings.json",
-            ".claude/skills/metrics/SKILL.md", ".claude/skills/plan-feature/SKILL.md",
-            ".claude/skills/verify/SKILL.md", "CLAUDE.md", "REVIEW.md", "docs/architecture.md", "specs/README.md",
+            ".claude/agents/verifier.md", ".claude/hooks/config.json", ".claude/hooks/format_on_edit.py",
+            ".claude/hooks/protect_paths.py", ".claude/settings.json",
+            ".claude/skills/check/SKILL.md", ".claude/skills/plan-feature/SKILL.md", "CLAUDE.md", "REVIEW.md", "docs/architecture.md", "specs/README.md",
             "specs/_template.md"])
         self.assertEqual(render(self.tmp / "b", "--hooks", "none")["created"], render(self.tmp / "c")["created"])
         settings = (self.tmp / "a/.claude/settings.json").read_text(encoding="utf-8")
@@ -300,21 +206,44 @@ class RendererHookOptionTests(unittest.TestCase):
         render(self.tmp / "plain")
         self.assertFalse((self.tmp / "plain/.claude/.gitignore").exists())
 
-    def test_merge_hooks_adds_the_timeout_to_an_already_registered_safety_hook(self) -> None:
+    def test_merge_hooks_updates_the_hooks_an_earlier_version_registered(self) -> None:
         spec = importlib.util.spec_from_file_location("render_harness_t", RENDER)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        command = module.hook_command(".claude/hooks/protect_paths.py")
-        settings = {"hooks": {"PreToolUse": [{"matcher": "Edit|Write|MultiEdit",
-                                              "hooks": [{"type": "command", "command": command}]}]}}
+        for script in ("protect_paths.py", "guard_harness.py", "block_deploy.py", "guard_reviewer_bash.py"):
+            rel = f".claude/hooks/{script}"
+            # As 0.2.0 and 0.3.0 to 0.7.0 wrote them, and today's command as the user may have changed it.
+            released = module.hook_command(rel, module.SKIPPED)
+            self.assertTrue(released.endswith('else echo "slash-scaffold hook skipped: Python 3 not found" >&2; exit 1; fi'))
+            for command in (f'python3 "$CLAUDE_PROJECT_DIR/{rel}"', released, module.hook_command(rel)):
+                settings = {"hooks": {"PreToolUse": [{"matcher": "x", "hooks": [{"type": "command", "command": command}]}]}}
+                module.merge_hooks(settings, team=True, roles=["review"])
+                entries = [h for g in settings["hooks"]["PreToolUse"] for h in g["hooks"] if script in h["command"]]
+                self.assertEqual(entries, [module.hook_entry(rel)])
+        own = {"type": "command", "command": module.hook_command(rel), "timeout": 5, "onFailure": "continue"}
+        settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [dict(own)]}]}}
         module.merge_hooks(settings)
-        entries = [h for g in settings["hooks"]["PreToolUse"] for h in g["hooks"] if h["command"] == command]
-        self.assertEqual(len(entries), 1)
-        self.assertEqual(entries[0]["timeout"], 30)
+        self.assertEqual(settings["hooks"]["PreToolUse"][0]["hooks"], [own])
         format_hook = [h for g in settings["hooks"]["PostToolUse"] for h in g["hooks"]][0]
         self.assertNotIn("timeout", format_hook)
+        self.assertNotIn("onFailure", format_hook)
 
-    def test_stop_verify_reads_the_same_commands_as_verify(self) -> None:
+    def test_without_python_a_safety_hook_warns_and_does_not_block(self) -> None:
+        shell = shutil.which("bash") or shutil.which("sh")
+        if not shell:
+            self.skipTest("no POSIX shell on this machine")
+        render(self.tmp / "p", "--team", "--hooks", "guard-harness")
+        settings = json.loads((self.tmp / "p/.claude/settings.json").read_text(encoding="utf-8"))
+        hooks = [h for g in settings["hooks"]["PreToolUse"] for h in g["hooks"]]
+        self.assertEqual(len(hooks), 3)
+        for hook in hooks:
+            self.assertEqual(hook["onFailure"], "block")
+            command = hook["command"].replace("python3 python py", "no-such-python")
+            done = subprocess.run([shell, "-c", command], input="{}", text=True, capture_output=True)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertIn("Python 3 not found", json.loads(done.stdout)["systemMessage"])
+
+    def test_stop_verify_reads_the_same_commands_as_check(self) -> None:
         out = self.tmp / "shared"
         render(out, "--hooks", "stop-verify")
         spec = importlib.util.spec_from_file_location("stop_verify", out / ".claude/hooks/stop_verify.py")
@@ -347,6 +276,7 @@ class HookLintTests(unittest.TestCase):
         settings = json.loads(path.read_text(encoding="utf-8"))
         hooks = settings["hooks"]
         hooks["PreToolUse"][0]["hooks"][0].pop("timeout")
+        hooks["PreToolUse"][0]["hooks"][0].pop("onFailure")
         hooks["OnSave"] = [{"hooks": [{"type": "command", "command": "true"}]}]
         hooks["Stop"] = [{"hooks": [{"type": "prompt", "prompt": "check"}]}]
         hooks["PostToolUse"].append({"hooks": [{"type": "command", "command": "jq -r .tool_input | cat"}]})
@@ -354,8 +284,8 @@ class HookLintTests(unittest.TestCase):
         path.write_text(json.dumps(settings), encoding="utf-8")
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stdout)
-        for expected in ("no timeout: .claude/hooks/protect_paths.py", "unknown hook event 'OnSave'",
-                         "'prompt' hook", "jq or bash-only", "18 hooks"):
+        for expected in ("no timeout: .claude/hooks/protect_paths.py", "when it fails: .claude/hooks/protect_paths.py", "unknown hook event 'OnSave'",
+                         "'prompt' hook", "jq or bash-only", "15 hooks"):
             self.assertIn(expected, result.stdout)
         path.write_text("{not json", encoding="utf-8")
         self.assertIn("not a valid JSON object", self.check().stdout)
@@ -377,10 +307,10 @@ class StopVerifyTests(unittest.TestCase):
         self.counter = Path(self._tmp.name) / "runs.txt"  # outside the project, so it does not change git status
 
     def checks(self, *commands: str) -> None:
-        """Replace the /verify commands (the hook's source) with these."""
-        skill = self.project / ".claude/skills/verify/SKILL.md"
+        """Replace the /check commands (the hook's source) with these."""
+        skill = self.project / ".claude/skills/check/SKILL.md"
         tools = "\n".join(f"  - {json.dumps(f'Bash({c})')}" for c in commands)
-        skill.write_text(f"---\nname: verify\ndescription: d\nallowed-tools:\n{tools}\n---\n\n# Verify\n",
+        skill.write_text(f"---\nname: check\ndescription: d\nallowed-tools:\n{tools}\n---\n\n# Check\n",
                          encoding="utf-8")
 
     def python(self, code: str) -> str:
@@ -397,7 +327,7 @@ class StopVerifyTests(unittest.TestCase):
         return len(self.counter.read_text(encoding="utf-8")) if self.counter.exists() else 0
 
     def test_clean_tree_before_the_first_run_is_not_checked(self) -> None:
-        self.assertEqual(self.stop().returncode, 0)  # the rendered /verify commands (uv ...) are never run
+        self.assertEqual(self.stop().returncode, 0)  # the rendered /check commands (uv ...) are never run
         self.assertFalse((self.project / ".claude/state").exists())
 
     def test_failure_blocks_and_explains(self) -> None:
