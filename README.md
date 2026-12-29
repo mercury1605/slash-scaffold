@@ -134,7 +134,8 @@ See [docs/upgrading.md](docs/upgrading.md) for the full walkthrough.
   deleted since. It does not judge what your `CLAUDE.md` says: Claude Code's own `/doctor` does that.
 - `/slash-scaffold:scaffold remove` shows a plan, asks, then deletes the generated files that still have the content we wrote.
   Files you edited stay, and so do files from a version before 0.8.0, which recorded no hashes. It does not change
-  a `.claude/settings.json` or `.mcp.json` of your own: it lists the entries that match ours, for you to take out.
+  a `.claude/settings.json` or `.mcp.json` of your own: it lists the entries that match ours, for you to take out
+  (not the approval rules you gave in the interview).
 
 ### Services in separate repositories (experimental context hub)
 

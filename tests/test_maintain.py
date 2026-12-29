@@ -5,6 +5,7 @@ Run: python3 -m unittest discover -s tests -v
 
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -22,7 +23,16 @@ import write_lock  # noqa: E402
 PROTECT = ".claude/hooks/protect_paths.py"
 CONFIG = ".claude/hooks/config.json"
 SETTINGS = ".claude/settings.json"
+LOCAL = ".claude/settings.local.json"
 LOCK = "scaffold.lock.json"
+
+
+def link_folder(link: Path, target: Path) -> None:
+    """A link that needs no special rights: a junction on Windows, a symlink elsewhere."""
+    if os.name == "nt":
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True, capture_output=True)
+    else:
+        link.symlink_to(target, target_is_directory=True)
 
 
 def snapshot(base: Path) -> dict[str, str]:
@@ -113,6 +123,8 @@ class DoctorTests(MaintainTests):
         self.write(PROTECT, good[PROTECT])
         self.write(CONFIG, "{")
         only(f"{CONFIG} cannot be read")
+        self.write(CONFIG, '{"protected": "src/*"}')
+        only("`protected` is not a list")
         self.write(CONFIG, good[CONFIG])
         for broken in ("{", "[]"):
             self.write(SETTINGS, broken)
@@ -143,6 +155,37 @@ class DoctorTests(MaintainTests):
         self.scaffold()
         self.assertEqual(self.doctor()["problems"], [])
 
+    def test_other_ways_to_name_a_script(self) -> None:
+        self.scaffold()
+        for hook in ({"command": f"python {PROTECT}"}, {"command": f'python "$CLAUDE_PROJECT_DIR"/{PROTECT}'},
+                     {"command": 'python "%CLAUDE_PROJECT_DIR%\\.claude\\hooks\\protect_paths.py"'},
+                     {"command": "python", "args": ["${CLAUDE_PROJECT_DIR}/" + PROTECT]},
+                     {"command": f"python $(git rev-parse --show-toplevel)/{PROTECT}"}):
+            entry = {"type": "command", "timeout": 30, "onFailure": "block", **hook}
+            self.edit_settings(lambda s, e=entry: s["hooks"].update(PreToolUse=[{"matcher": "Edit|Write", "hooks": [e]}]))
+            with self.subTest(hook=hook):
+                self.assertEqual(self.doctor()["problems"], [])
+                self.assertEqual(sorted(self.remove()["held"]), [CONFIG, PROTECT])
+        for command in (f"python ~/{PROTECT}", f"python /home/me/{PROTECT}", f'python "C:/Users/My Name/{PROTECT}"'):
+            self.assertEqual(maintain_project.hook_scripts({"command": command}), [])
+
+    def test_local_settings_count(self) -> None:
+        hook = {"type": "command", "command": 'python "$CLAUDE_PROJECT_DIR/.claude/hooks/gone.py"'}
+        self.scaffold()
+        self.write(LOCAL, json.dumps({"hooks": {"Stop": [{"hooks": [hook]}]}}))
+        self.assertIn("gone.py, which does not exist", self.doctor()["problems"][0])
+
+    def test_odd_locks_are_refused_without_a_traceback(self) -> None:
+        self.scaffold()
+        good = self.read(LOCK)
+        for lock in ([], {**good, "generator": "0.8.0"}, {**good, "files": ["x"]}, {**good, "claudeCode": "2"}):
+            self.write(LOCK, json.dumps(lock))
+            for command in ("doctor", "remove"):
+                done = subprocess.run([sys.executable, str(SCRIPTS / "maintain_project.py"), command, str(self.dir)],
+                                      capture_output=True, text=True)
+                self.assertIn("unknown format", done.stderr)
+                self.assertNotIn("Traceback", done.stderr)
+
     def test_versions(self) -> None:
         self.scaffold()
         self.assertIn("2.1.9 is older than", self.doctor("2.1.9")["problems"][0])
@@ -160,14 +203,22 @@ class DoctorTests(MaintainTests):
                 self.dir = Path(tmp)
                 for rel, content in json.loads(source.read_text(encoding="utf-8")).items():
                     self.write(rel, content)
+                # The lock lists the application that slash-scaffold generated too: never ours to report or delete.
+                self.write("src/app/main.py", "app = 1\n")
+                self.edit_lock(lambda lock: lock["files"]["created"].extend(["src/app/main.py", "tests/test_gone.py"]))
                 before = snapshot(self.dir)
                 files = self.doctor()["files"]
                 self.assertIn(".claude/skills/verify/SKILL.md", files["noHash"])
-                # The lock lists the application that slash-scaffold generated too: never ours to report or delete.
-                self.assertFalse([rel for rel in files["noHash"] + files["missing"] if rel.endswith((".toml", ".ts", ".tsx"))
-                                  or "src/" in rel or "tests/" in rel])
+                self.assertEqual({rel for rel in before if rel.endswith("CLAUDE.md")}, {rel for rel in files["noHash"] if rel.endswith("CLAUDE.md")})
+                self.assertFalse({"src/app/main.py", "tests/test_gone.py"} & {*files["noHash"], *files["missing"]})
                 self.assertEqual(self.remove("--apply")["deleted"], [])
                 self.assertEqual(snapshot(self.dir), before)
+                # After an upgrade only the files the upgrade added have a hash.
+                created = json.loads(self.script("upgrade_project.py", str(self.dir)))["created"]
+                done = self.remove("--apply")
+                self.assertEqual(set(done["deleted"]) | set(done["held"]), set(created))
+                self.assertEqual({rel: digest for rel, digest in snapshot(self.dir).items() if rel in before and rel != LOCK},
+                                 {rel: digest for rel, digest in before.items() if rel != LOCK})
 
 
 class RemoveTests(MaintainTests):
@@ -207,12 +258,89 @@ class RemoveTests(MaintainTests):
         self.assertEqual((sorted(done["held"]), done["lockDeleted"]), ([CONFIG, PROTECT], False))
         self.assertTrue((self.dir / PROTECT).is_file())
         self.assertEqual((self.dir / SETTINGS).read_bytes(), mine)
-        self.assertEqual(done["leftovers"]["hooks"], [f"PreToolUse: {PROTECT}"])
+        self.assertEqual(done["leftovers"]["hooks"], [f"{SETTINGS}: PreToolUse: {PROTECT}"])
         self.assertIn("Bash(npm run lint)", done["leftovers"]["permissions.allow"])
         self.assertNotIn("Bash(make)", done["leftovers"]["permissions.allow"])
         self.edit_settings(lambda settings: settings.pop("hooks"))
         self.assertTrue(self.remove("--apply")["lockDeleted"])
         self.assertEqual(set(snapshot(self.dir)), {"package.json", "docs/mine.md", SETTINGS})
+
+    def test_local_broken_and_utf16_settings_hold_the_hooks(self) -> None:
+        self.scaffold()
+        settings = (self.dir / SETTINGS).read_text(encoding="utf-8")
+        self.write(LOCAL, settings)
+        plan = self.remove()
+        self.assertIn(SETTINGS, plan["delete"])
+        self.assertEqual((sorted(plan["held"]), plan["leftovers"]["hooks"]), ([CONFIG, PROTECT], [f"{LOCAL}: PreToolUse: {PROTECT}"]))
+        (self.dir / LOCAL).unlink()
+        for content in ((settings + "}").encode("utf-8"), settings.encode("utf-16")):
+            (self.dir / SETTINGS).write_bytes(content)
+            self.assertEqual(sorted(self.remove()["held"]), [CONFIG, PROTECT])
+
+    def test_a_failure_leaves_no_hook_without_its_script(self) -> None:
+        self.scaffold()
+        unlink = Path.unlink
+
+        def fail(path: Path, *args: object, **kwargs: object) -> None:
+            if path.name == "config.json":
+                raise PermissionError("in use")
+            unlink(path, *args, **kwargs)
+
+        with mock.patch.object(Path, "unlink", fail), self.assertRaisesRegex(SystemExit, "config.json .in use"):
+            maintain_project.remove(self.dir, True)
+        self.assertFalse((self.dir / SETTINGS).exists())
+        self.assertTrue((self.dir / PROTECT).exists() and (self.dir / LOCK).exists())
+        self.assertTrue(self.remove("--apply")["lockDeleted"])
+
+    def test_links_of_the_user_stay(self) -> None:
+        for link, target in (("docs", "documentation"), (".claude", "cfg")):
+            with self.subTest(link=link), tempfile.TemporaryDirectory() as tmp:
+                self.dir = Path(tmp) / "shop"
+                self.write("package.json", "{}")
+                (self.dir / target).mkdir()
+                link_folder(self.dir / link, self.dir / target)
+                self.scaffold()
+                done = self.remove("--apply")
+                self.assertTrue(done["edited"])
+                self.assertFalse([rel for rel in done["deleted"] if rel.startswith(link + "/")])
+                self.assertTrue((self.dir / link).is_dir())
+
+    def test_other_spellings_of_a_path_are_not_deleted(self) -> None:
+        self.write(SETTINGS, "{}")
+        self.scaffold()
+        (self.dir / f"{SETTINGS}.scaffold-proposed").replace(self.dir / SETTINGS)
+        good = self.read(LOCK)
+        for odd in ("./" + PROTECT, PROTECT.replace("/", "\\"), PROTECT.upper()):
+            lock = json.loads(json.dumps(good).replace(json.dumps(PROTECT), json.dumps(odd)))
+            self.write(LOCK, json.dumps(lock))
+            with self.subTest(path=odd):
+                self.assertNotIn(odd, self.remove()["delete"])
+        good["files"]["created"].append("REVIEW.md")  # listed twice
+        self.write(LOCK, json.dumps(good))
+        self.assertEqual(self.remove("--apply")["deleted"].count("REVIEW.md"), 1)
+
+    def test_a_second_run_counts(self) -> None:
+        before = snapshot(self.dir)
+        self.scaffold("--level", "minimal")
+        self.scaffold("--level", "standard")
+        self.assertTrue((self.dir / f"{LOCK}.scaffold-proposed").is_file())
+        report = self.doctor()
+        self.assertIn("A second run", report["suggestions"][0])
+        self.assertGreater(report["files"]["unchanged"], 5)
+        for proposal in report["files"]["proposals"]:
+            (self.dir / proposal).unlink()
+        self.assertTrue(self.remove("--apply")["lockDeleted"])
+        self.assertEqual(snapshot(self.dir), before)
+
+    def test_leftovers_name_plugins_servers_and_the_hub(self) -> None:
+        self.write(SETTINGS, "{}")
+        self.write(".mcp.json", '{"mcpServers": {"db": {"command": "db"}}}')
+        self.scaffold("--tools", "jira", "--skills", "context7", tools=["jira"], skills=["context7"], hub="../hub")
+        for rel in (SETTINGS, ".mcp.json"):
+            (self.dir / f"{rel}.scaffold-proposed").replace(self.dir / rel)
+        plan = self.remove()
+        self.assertEqual((plan["leftovers"]["enabledPlugins"], plan["leftovers"]["mcpServers"], plan["hub"]),
+                         (["context7@claude-plugins-official"], ["atlassian"], "../hub"))
 
     def test_the_config_stays_with_an_edited_hook(self) -> None:
         self.write(SETTINGS, "{}")

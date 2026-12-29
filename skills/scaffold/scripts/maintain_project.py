@@ -7,19 +7,20 @@
 Both read scaffold.lock.json and compare every created file with its recorded hash (LF line endings):
 
   unchanged   same content as when it was written
-  edited      changed since then, by hand or by accepting a proposal
+  edited      changed since then, by hand or by accepting a proposal; also a file behind a link
   missing     deleted
   noHash      created by a version that recorded no hash (up to 0.7.0), so nobody can tell
 
 A project that slash-scaffold created itself (mode greenfield, up to 0.7.0) also has its application in
-the lock. Only the harness files are looked at there.
+the lock. Only the harness files are looked at there. A second /scaffold run records its files in
+scaffold.lock.json.scaffold-proposed; both lists count.
 
 doctor is read-only. `problems` holds what does not work: settings that do not parse, a registered hook without
 its script, a hook of ours that is not registered, registered under another event or without its safety
-fields, and a Claude Code older than claudeCode.minVersion. `suggestions` holds the rest.
+fields, and a Claude Code older than claudeCode.minVersion. It does not check matchers. `suggestions` holds the rest.
 
 remove prints the plan; only --apply deletes. It deletes unchanged files, then the folders this leaves empty, and
-the lock file when nothing of ours is left. It never deletes or changes a file that is edited, has no
+the lock files when nothing of ours is left. It never deletes or changes a file that is edited, has no
 hash, or is a proposal. `held` lists hook files that a settings file still mentions: a registered hook without its script
 blocks every edit, so the user takes the entries in `leftovers` out of the settings first and runs it again.
 
@@ -46,15 +47,27 @@ SETTINGS = ".claude/settings.json"
 SETTINGS_FILES = (SETTINGS, ".claude/settings.local.json")
 HOOK_CONFIG = ".claude/hooks/config.json"
 LOCK = "scaffold.lock.json"
+SECOND_LOCK = LOCK + ".scaffold-proposed"  # write_lock.py never overwrites the first
 # Script -> the event it belongs to.
 EVENTS = {script: event for event, _, script in [
     *render_harness.HOOKS, *render_harness.TEAM_HOOKS, *render_harness.OPTIONAL_HOOKS.values(),
     *render_harness.ROLE_HOOKS.values()]}
 
 
+def read_locks(project: Path) -> dict:
+    """The lock, with the files of a second run added."""
+    lock = upgrade_project.read_lock(project)
+    if (project / SECOND_LOCK).is_file():
+        second = upgrade_project.read_lock(project, SECOND_LOCK)["files"]
+        files = lock["files"]
+        for key in ("created", "proposed"):
+            files[key] = (files.get(key) or []) + (second.get(key) or [])
+        files["hashes"] = {**(files.get("hashes") or {}), **(second.get("hashes") or {})}
+    return lock
+
+
 def lock_paths(lock: dict, key: str) -> list[str]:
-    paths = (lock.get("files") or {}).get(key) or []
-    return [rel for rel in paths if isinstance(rel, str)]
+    return [rel for rel in dict.fromkeys(lock["files"].get(key) or []) if isinstance(rel, str)]
 
 
 def harness_files(lock: dict) -> list[str]:
@@ -65,11 +78,13 @@ def harness_files(lock: dict) -> list[str]:
     parts = [*(render_harness.HARNESS_DIR / part for part in (*render_harness.LEVELS, "team", "review")),
              *(render_harness.TOOLS_DIR / tool for tool in render_harness.TOOLS)]
     shipped = {path.relative_to(part).as_posix() for part in parts for path in part.rglob("*") if path.is_file()}
-    return [rel for rel in created if rel.startswith(".claude/") or rel in shipped | {".mcp.json", ".worktreeinclude"}]
+    shipped |= {".mcp.json", ".worktreeinclude"}
+    return [rel for rel in created if rel.startswith(".claude/") or rel in shipped or re.fullmatch(r"apps/[^/]+/CLAUDE\.md", rel)]
 
 
 def compare(project: Path, lock: dict) -> dict[str, list[str]]:
-    recorded = (lock.get("files") or {}).get("hashes") or {}
+    root = project.resolve()
+    recorded = lock["files"].get("hashes") or {}
     created = harness_files(lock)
     current = write_lock.file_hashes(project, created)
     states: dict[str, list[str]] = {"unchanged": [], "edited": [], "missing": [], "noHash": []}
@@ -78,8 +93,12 @@ def compare(project: Path, lock: dict) -> dict[str, list[str]]:
             state = "missing"
         elif rel not in recorded:
             state = "noHash"
-        else:  # a file we cannot read, or outside the project, has no current hash and counts as edited
-            state = "unchanged" if current.get(rel) == recorded[rel] else "edited"
+        else:
+            # No current hash: we cannot read it, or it is outside the project. Another real path: a link of the user,
+            # or an entry we did not write in this form.
+            same = rel in current and current[rel] == recorded[rel]
+            plain = same and (root / rel).resolve().relative_to(root).as_posix().lower() == rel.lower()
+            state = "unchanged" if plain else "edited"
         states[state].append(rel)
     return states
 
@@ -103,10 +122,20 @@ def registered_hooks(settings: dict) -> list[tuple[str, dict, str]]:
         for group in groups if isinstance(groups, list) else []:
             hooks = group.get("hooks") if isinstance(group, dict) else None
             for hook in hooks if isinstance(hooks, list) else []:
-                command = str(hook.get("command", "")) if isinstance(hook, dict) else ""
-                for script in re.findall(r"CLAUDE_PROJECT_DIR\}?\"?/(\.claude/hooks/[\w./-]+\.py)", command):
-                    found.append((event, hook, script))
+                if isinstance(hook, dict):
+                    found += [(event, hook, script) for script in hook_scripts(hook)]
     return found
+
+
+def hook_scripts(hook: dict) -> list[str]:
+    args = hook.get("args")
+    text = " ".join(str(part) for part in [hook.get("command", ""), *(args if isinstance(args, list) else [])])
+    text = re.sub(r'"(\$\{?CLAUDE_PROJECT_DIR\}?)"', r"\1", text)
+    scripts = {}
+    for start, name in re.findall(r"""("[^"]*|'[^']*|[^\s"']*)\.claude[/\\]+hooks[/\\]+([\w.-]+\.py)""", text):
+        if not re.search(r"^[\"']?(/|[A-Za-z]:)|~|HOME|USERPROFILE", start):  # those are in the user's home
+            scripts[f".claude/hooks/{name}"] = None
+    return list(scripts)
 
 
 def version_tuple(text: str) -> tuple[int, ...]:
@@ -144,6 +173,8 @@ def hook_problems(project: Path, ours: list[str]) -> list[str]:
         if not (project / script).is_file():
             problems.append(f"A hook runs {script}, which does not exist: restore the file or remove the hook entry. "
                             "Until then it can block every tool call it matches.")
+    pending = f"{SETTINGS}.scaffold-proposed"
+    hint = f"accept {pending}" if (project / pending).exists() else "run /scaffold upgrade for a proposal"
     mine = [script for script in ours if script in EVENTS and (project / script).is_file()]
     for script in mine:
         try:
@@ -154,25 +185,24 @@ def hook_problems(project: Path, ours: list[str]) -> list[str]:
         wrong = sorted({event for event, _ in entries if event != EVENTS[script]})
         if not entries:
             if readable:
-                pending = f"{SETTINGS}.scaffold-proposed"
-                hint = f"accept {pending}" if (project / pending).exists() else "run /scaffold upgrade for a proposal"
-                problems.append(f"{script} is not registered in {SETTINGS}, so it never runs: {hint}, or delete the script.")
+                problems.append(f"{script} is not registered in {SETTINGS}, so it never runs: {hint}.")
         elif len(wrong) == len({event for event, _ in entries}):
             problems.append(f"{script} is registered under {', '.join(wrong)} instead of {EVENTS[script]}, so it does not work.")
         elif script in render_harness.BLOCK_ON_FAILURE and any(
                 hook.get("onFailure") != "block" or "timeout" not in hook for _, hook in entries):
             problems.append(f"{script} is registered without `onFailure: \"block\"` or a `timeout`, so a crash lets the call "
-                            "through: run /scaffold upgrade for a proposal.")
+                            f"through: {hint}.")
     if (project / HOOK_CONFIG).is_file():
         try:
-            read_settings(project, HOOK_CONFIG)
+            if not isinstance(read_settings(project, HOOK_CONFIG).get("protected", []), list):
+                raise ValueError("`protected` is not a list")
         except (OSError, ValueError) as exc:
             problems.append(f"{HOOK_CONFIG} cannot be read, so your protected paths are not protected: {exc}")
     return problems
 
 
 def doctor(project: Path, claude_version: str | None) -> dict:
-    lock = upgrade_project.read_lock(project)
+    lock = read_locks(project)
     files = compare(project, lock)
     ours = harness_files(lock)
     problems = hook_problems(project, ours)
@@ -190,6 +220,9 @@ def doctor(project: Path, claude_version: str | None) -> dict:
         suggestions.append(f"The harness is from {generator} and the plugin is {plugin}: /scaffold upgrade shows what is new.")
     elif version_tuple(generator) > version_tuple(plugin):
         suggestions.append(f"The harness is from {generator}, newer than this plugin ({plugin}): update the plugin.")
+    if (project / SECOND_LOCK).is_file():
+        suggestions.append(f"A second run recorded its files in {SECOND_LOCK}, which /scaffold upgrade does not read: "
+                           f"merge its `files` into {LOCK}, then delete it.")
     proposals = [rel for rel in lock_paths(lock, "proposed") if (project / rel).is_file()]
     if proposals:
         suggestions.append("Proposals are still waiting: merge what you want, then delete them.")
@@ -200,8 +233,17 @@ def doctor(project: Path, claude_version: str | None) -> dict:
 
 
 def leftovers(project: Path, lock: dict, deleted: list[str]) -> dict:
-    """What stays in config files that are not ours to change. A rule can be the user's own: we also add the same one."""
+    """What stays in config files that are not ours to change. A rule can be the user's own: we also add the same one.
+    Rules from the interview are not in the list, because the lock does not record them."""
     found: dict = {}
+    created = set(harness_files(lock))
+    hooks = []
+    for rel in SETTINGS_FILES:
+        with contextlib.suppress(OSError, ValueError):  # doctor reports it, and `held` reads it as text
+            settings = {} if rel in deleted else read_settings(project, rel)
+            hooks += [f"{rel}: {event}: {script}" for event, _, script in registered_hooks(settings) if script in created]
+    if hooks:
+        found["hooks"] = hooks
     if SETTINGS not in deleted and (project / SETTINGS).is_file():
         try:
             settings = read_settings(project, SETTINGS)
@@ -212,14 +254,12 @@ def leftovers(project: Path, lock: dict, deleted: list[str]) -> dict:
         except (OSError, ValueError, SystemExit) as exc:
             found["warning"] = f"could not compare {SETTINGS} with ours: {exc}"
         else:
-            created = set(harness_files(lock))
-            hooks = [f"{event}: {script}" for event, _, script in registered_hooks(settings) if script in created]
             rules = settings.get("permissions") if isinstance(settings.get("permissions"), dict) else {}
             same = {f"permissions.{key}": [rule for rule in rules.get(key) or [] if rule in new]
                     for key, new in fresh.get("permissions", {}).items()}
             for key in ("enabledPlugins", "extraKnownMarketplaces"):
                 same[key] = [name for name in settings.get(key) or {} if name in fresh.get(key, {})]
-            found.update({key: value for key, value in {"hooks": hooks, **same}.items() if value})
+            found.update({key: value for key, value in same.items() if value})
     if ".mcp.json" not in deleted and "jira" in (lock["choices"].get("tools") or []):
         recipe = json.loads((render_harness.TOOLS_DIR / "jira/recipe.json").read_text(encoding="utf-8"))
         with contextlib.suppress(OSError, SystemExit):  # the user's own file, in whatever state
@@ -230,13 +270,14 @@ def leftovers(project: Path, lock: dict, deleted: list[str]) -> dict:
 
 
 def remove(project: Path, apply: bool) -> dict:
-    lock = upgrade_project.read_lock(project)
+    lock = read_locks(project)
     files = compare(project, lock)
     delete = files["unchanged"]
     text = "".join(upgrade_project.read_loose(project / rel) for rel in SETTINGS_FILES
-                   if rel not in delete and (project / rel).is_file())  # as text: broken JSON counts too
-    in_use = [rel for rel in harness_files(lock) if re.fullmatch(r"\.claude/hooks/.+\.py", rel)
-              and PurePosixPath(rel).name in text and (project / rel).is_file()]
+                   if rel not in delete and (project / rel).is_file())
+    text = text.replace("\0", "").lower()  # as text, so broken JSON and UTF-16 count too
+    in_use = [rel for rel in harness_files(lock) if re.fullmatch(r"\.claude/hooks/.+\.py", rel, re.I)
+              and PurePosixPath(rel).name.lower() in text and (project / rel).is_file()]
     # A hook that stays, also one the user edited, reads the config.
     held = [rel for rel in delete if rel in in_use or (in_use and rel == HOOK_CONFIG)]
     # Settings first: if a later step fails, no hook is registered without its script.
@@ -247,9 +288,9 @@ def remove(project: Path, apply: bool) -> dict:
               "lockDeleted" if apply else "deleteLock": not any(kept.values()),
               "leftovers": leftovers(project, lock, delete), "hub": lock["choices"].get("hub")}
     if apply:
-        for rel in delete + ([] if any(kept.values()) else [LOCK]):
+        for rel in delete + ([] if any(kept.values()) else [SECOND_LOCK, LOCK]):
             try:
-                (project / rel).unlink()
+                (project / rel).unlink(missing_ok=True)
             except OSError as exc:
                 raise SystemExit(f"stopped: could not delete {rel} ({exc}). Fix that and run it again; the files "
                                  "before it in the plan are already deleted.") from exc
