@@ -54,20 +54,26 @@ is corrected in the pre-flight ("Change something").
 
 1. **Gotchas** (header `Gotchas`): "What do Claude or new teammates keep getting wrong here?"
    - "Nothing yet (Recommended)": add them to `CLAUDE.md` later, when a mistake repeats.
-   - One option with a concrete candidate from the inspection, for example "Two package managers: use pnpm only".
-   The user types their own through "Other".
-2. **Never touch** (header `Never touch`, `multiSelect: true`): "Which files must Claude never edit?" Offer up
-   to 4 concrete paths: `signals.generatedDirs` that are committed (`vendor`, `src/__generated__`), or a
-   legacy folder. `.env` files and lockfiles are always blocked, so say so and do not offer them. Fewer than 2
-   candidates: offer "Nothing else" and the one candidate.
+   - A concrete candidate from the inspection, for example "Two package managers: use pnpm only". Without one:
+     "I'll describe one", then ask for it in plain text.
+   The user can also type their own through "Other".
+2. **Never touch** (header `Never touch`, `multiSelect: true`): "Which files must Claude never edit?" Offer
+   concrete paths: `signals.generatedDirs` that are committed (`vendor`, `src/__generated__`), or a legacy
+   folder. `.env` files and lockfiles are always blocked, so say so and do not offer them. One candidate: add
+   "Nothing else". No candidate: skip this question.
 3. **Ask first** (header `Ask first`, `multiSelect: true`): "Which steps need your approval?"
    - "Database migrations", when `signals.migrations` is not empty
    - "New dependencies"
    - "Deploy or release commands"
 
-Put the answers in the emitted `harness.json` before rendering: gotchas are appended to `gotchas`; never-touch
-paths become globs in `protectedPaths` (`vendor/*` also covers its subfolders), which the edit hook of the
-standard and full harness blocks; the approval steps become one more gotcha, "Ask the user before: ...".
+Put the answers in the emitted `harness.json` before rendering:
+
+- Gotchas: append them to `gotchas`.
+- Never touch: add globs to `protectedPaths`, which the edit hook of the standard and full harness blocks. Write
+  a folder as `vendor/*` (it covers subfolders; `vendor`, `vendor/` and `./vendor/*` match nothing) and a literal
+  `[` as `[[]`, for example `app/[[]locale]/legacy/*`. Also append the gotcha "Never edit: ...", because the
+  minimal harness has no hooks and an upgrade does not keep `protectedPaths`.
+- Ask first: append one gotcha, "Ask the user before: ...".
 
 Everything else takes the argument value or this default, is shown in the pre-flight and can be changed there:
 `harness=standard`, `team=solo`, `hooks=none`, `roles=none`, `skills=none` (plugins are third-party code, so an

@@ -42,7 +42,8 @@ next to it as <file>.scaffold-proposed. For .claude/settings.json the proposal i
 with the new permission rules merged in. A file that already has the rendered content is left alone.
 The script prints one JSON object listing created and proposed paths, for scaffold.lock.json, plus
 unchanged paths when there are any. --dry-run prints the same lists without writing anything, plus
-settingsDiff: what the settings.json proposal changes in the user's file.
+settingsDiff (what the settings.json proposal changes in the user's file) and the gotchas and
+protectedPaths of the harness.json, so the plan shows whether the user's answers are in it.
 """
 
 from __future__ import annotations
@@ -499,12 +500,18 @@ def settings_json(data: dict, existing: Path | None = None, team: bool = False,
     verify_tools = [f"Bash({s['run']})" for s in data["verify"]]
     allow = verify_tools + data["allow"]
     deny = data["deny"] + [f"Read(./{p})" for p in data["secretFiles"]]
+    before = text = None
     settings: dict = {"$schema": "https://json.schemastore.org/claude-code-settings.json"}
     if existing is not None and existing.exists():
         try:
-            settings = json.loads(existing.read_text(encoding="utf-8"))
+            text = existing.read_text(encoding="utf-8")
+            settings = json.loads(text)
         except ValueError as exc:
             raise SystemExit(f"{existing}: not valid JSON ({exc}); fix it before merging permissions") from exc
+        sections = ("permissions", "hooks", "extraKnownMarketplaces", "enabledPlugins")
+        if not isinstance(settings, dict) or any(not isinstance(settings.get(key, {}), dict) for key in sections):
+            raise SystemExit(f"{existing}: expected a JSON object, with objects for {', '.join(sections)}; fix it first")
+        before = json.loads(text)
     if harness:
         permissions = settings.setdefault("permissions", {})
         permissions["allow"] = list(dict.fromkeys(permissions.get("allow", []) + allow))
@@ -512,6 +519,8 @@ def settings_json(data: dict, existing: Path | None = None, team: bool = False,
         merge_hooks(settings, team, hooks, roles)
     if plugins:
         merge_plugins(settings, plugins)
+    if settings == before:
+        return text  # nothing to add: keep the user's formatting
     return json.dumps(settings, indent=2) + "\n"
 
 
@@ -529,6 +538,9 @@ def settings_diff(existing: Path, content: str) -> str:
 
 def write(out: Path, rel: str, content: str, result: dict[str, list[str]], dry_run: bool = False) -> None:
     target = out / rel
+    parent = next(path for path in target.parents if path.exists())
+    if not parent.is_dir():
+        raise SystemExit(f"{parent} is a file, but {rel} needs a folder there; rename it or leave this part out")
     proposed = target.with_name(target.name + ".scaffold-proposed")
     same = target.is_file() and target.read_text(encoding="utf-8", errors="replace") == content
     if same and not proposed.exists():  # a proposal from an earlier run is refreshed below, never left stale
@@ -638,7 +650,7 @@ def main(argv: list[str] | None = None) -> int:
         put(".claude/hooks/config.json", json.dumps(hook_config, indent=2) + "\n")
 
     if args.dry_run:
-        result["dryRun"] = True
+        result.update(dryRun=True, gotchas=data["gotchas"], protectedPaths=data.get("protectedPaths") or [])
     json.dump(result, sys.stdout, indent=2)
     sys.stdout.write("\n")
     return 0

@@ -66,8 +66,9 @@ def two_runs(name: str, tmp: Path) -> dict:
     subprocess.run([sys.executable, str(SCRIPTS / "write_lock.py"), "--out", str(project)], input=json.dumps(lock),
                    capture_output=True, text=True, check=True)
     after_first = snapshot(project)
+    _, second_plan = scaffold(project, "--dry-run")
     _, second = scaffold(project)
-    return {"project": project, "original": original, "plan": plan, "after_plan": after_plan, "report": report, "first": first, "second": second,
+    return {"second_plan": second_plan, "project": project, "original": original, "plan": plan, "after_plan": after_plan, "report": report, "first": first, "second": second,
             "after_first": after_first, "after_second": snapshot(project)}
 
 
@@ -104,6 +105,8 @@ class FixtureTests(unittest.TestCase):
             self.assertTrue(data["plan"]["dryRun"])
             for key in ("created", "proposed"):
                 self.assertEqual(data["plan"][key], data["first"][key])
+            for key in ("created", "proposed", "unchanged"):
+                self.assertEqual(data["second_plan"].get(key), data["second"].get(key))
             self.assertEqual("settingsDiff" in data["plan"],
                              ".claude/settings.json.scaffold-proposed" in data["first"]["proposed"])
 

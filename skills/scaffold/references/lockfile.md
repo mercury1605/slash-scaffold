@@ -83,7 +83,7 @@ version) upgrade the scaffold (`/scaffold upgrade`). It contains no secrets and 
 | `verify.baseline` | array \| null | Retrofit only: the results of the existing checks before any change. |
 | `files.created` | string[] | Paths created by this run, relative to the project root. List files, not every file under generated dependency folders. |
 | `files.proposed` | string[] | Retrofit only: `*.scaffold-proposed` paths. |
-| `files.hashes` | object | SHA-256 per created file when the lock was written, computed with LF line endings. Shows later whether a generated file was edited. Missing in older locks. |
+| `files.hashes` | object | SHA-256 per created file when the lock was written, computed with LF line endings. A different hash later means the file changed since then: edited, or replaced by an accepted proposal. Missing in older locks. |
 
 `/scaffold upgrade` updates the file in place: `generator.version`, `claudeCode`, `choices.harness` and the file lists
 are refreshed, and an optional `upgrades` array gets one entry per upgrade

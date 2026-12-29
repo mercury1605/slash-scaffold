@@ -113,7 +113,7 @@ All keys are listed in [`skills/scaffold/references/interview.md`](skills/scaffo
 2. **Interview.** Up to three clickable waves (one in retrofit), skipping anything you already passed as arguments.
 3. **Pre-flight.** Shows every choice, the exact CLI commands and the files it will create (and,
    in retrofit, the files that would become `*.scaffold-proposed`). Nothing is written until you
-   say Proceed.
+   confirm.
 4. **Generate.** Native CLI, architecture, production overlay (only what you chose), golden slice,
    harness, team kit and CI, copied from verified reference files rather than written from memory.
 5. **Verify.** Install, lint, type check, build and tests run in order. A failing step gets up to

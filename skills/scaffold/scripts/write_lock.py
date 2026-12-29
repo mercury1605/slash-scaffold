@@ -25,6 +25,7 @@ scaffold.lock.json.scaffold-proposed instead). Standard library only.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import hashlib
 import json
@@ -47,9 +48,12 @@ def plugin_version() -> str:
 
 def file_hashes(root: Path, rels: list[str]) -> dict[str, str]:
     """SHA-256 of each created file with LF endings, so a CRLF checkout on Windows gives the same value."""
-    root = root.resolve()
-    return {rel: hashlib.sha256((root / rel).read_bytes().replace(b"\r\n", b"\n")).hexdigest() for rel in rels
-            if (root / rel).is_file() and (root / rel).resolve().is_relative_to(root)}
+    root, hashes = root.resolve(), {}
+    for rel in rels:
+        with contextlib.suppress(OSError):  # an unreadable file has no hash; the lock is still written
+            if (root / rel).is_file() and (root / rel).resolve().is_relative_to(root):
+                hashes[rel] = hashlib.sha256((root / rel).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+    return hashes
 
 
 def build(run: dict, now: str, root: Path) -> dict:
@@ -70,8 +74,8 @@ def build(run: dict, now: str, root: Path) -> dict:
         problems.append("verify.status is 'passed' but a result has a non-zero exitCode")
     files = run.get("files") or {}
     for key in ("created", "proposed"):
-        if not isinstance(files.get(key, []), list):
-            problems.append(f"files.{key} must be a list")
+        if not isinstance(files.get(key, []), list) or not all(isinstance(rel, str) for rel in files.get(key, [])):
+            problems.append(f"files.{key} must be a list of paths")
     if choices.get("roles") not in (None, "none", "review"):
         problems.append(f"choices.roles must be none or review, got {choices['roles']!r}")
     if choices.get("roles") == "review" and choices.get("harness") == "minimal":

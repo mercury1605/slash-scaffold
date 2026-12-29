@@ -58,7 +58,7 @@ It prints JSON: `mode`, `stack` (with the matching `blueprint` id when there is 
 `package.json` scripts, the Python tool config, the Makefile or GitHub Actions, never invented),
 `signals` (generated and vendored folders, `.env*` file names, migrations, CI commands, Makefile targets, formatters), an
 `architecture` guess with evidence, existing `harnessFiles`, `agentsImports`, `warnings` and `tools` versions. Treat the architecture
-guess as a hypothesis to confirm with the user, not a fact.
+guess as a hypothesis, not a fact: say in the pre-flight that it was inferred.
 
 1. **Directory state.** List the working directory (including hidden files). Classify:
    - `greenfield`: empty, or only contains `.git/`, `README*`, `LICENSE*`, `.gitignore`, `.DS_Store`.
@@ -145,20 +145,32 @@ If the chosen stack has no blueprint in `blueprints/`, or the blueprint's `statu
 
 ## Step 4: Pre-flight confirmation
 
-**Retrofit:** the plan comes from a dry run, not from memory. Run the two retrofit commands of Step 5 item 5
-with `--dry-run` added to the renderer (put the wave's answers in `harness.json` first), and show:
+**Retrofit:** the plan comes from a dry run, not from memory. With the commands of Step 5, "Retrofit":
 
-1. What was detected (stack, package manager, check commands) and the settings in use: harness level, team,
-   skills, hooks, roles.
+- Run the inspector with `--emit-harness` **once**. It overwrites `harness.json`, so never run it again after
+  the next step.
+- Put the wave's answers in `harness.json`, as [references/interview.md](references/interview.md) describes.
+- Run the renderer with `--dry-run`. If it stops with an error, nothing was written: tell the user and fix that first.
+
+Then show:
+
+1. What was detected (stack, package manager, check commands, the inferred architecture) and the settings in
+   use: harness level, team, skills, hooks, roles.
 2. `created`: files to create. `proposed`: files that already exist, so the new version goes next to them as
    `*.scaffold-proposed`. `unchanged`: files skipped because they already have this content.
 3. `settingsDiff` as a `diff` block: what the proposal adds to the user's `.claude/settings.json`.
-4. Every entry of the inspector's `warnings`, and the hub hint line when
+4. The interview answers as the dry run printed them (`gotchas`, `protectedPaths`). If one is missing, it is
+   not in `harness.json`: add it and run the dry run again. When `.claude/settings.json` or
+   `.claude/hooks/config.json` is in `proposed`, say that the hooks and protected paths work only after the
+   user accepts those proposals.
+5. Every entry of the inspector's `warnings`, and the hub hint line when
    [references/interview.md](references/interview.md) says so.
 
 With `--yes`, show the plan and continue. Otherwise ask "Apply this plan?" with "Apply (Recommended)",
-"Change something", "Cancel". After a change, run the dry run again and show the new plan. To apply, run the
-same renderer command without `--dry-run`. Until then nothing in the project may be written.
+"Change something", "Cancel". For a change, edit `harness.json` or the renderer options, then repeat the dry run
+and show the new plan. After "Apply", first run the project's checks as the baseline
+([references/retrofit.md](references/retrofit.md)), then the same renderer command without `--dry-run`. Until then
+nothing in the project may be written.
 
 **Greenfield:** before running any command that writes files, show:
 
@@ -179,7 +191,8 @@ Load the single blueprint for the chosen stack, then work through it in this ord
 blueprint has a reference folder (`${CLAUDE_SKILL_DIR}/blueprints/<id>/`), copy its files as the
 blueprint describes and replace the placeholders; do not rewrite them from memory, because they
 are the verified version. Use the task
-list to show progress if it is available.
+list to show progress if it is available. In retrofit mode do only the "Retrofit" part of item 5; `--team` there
+covers item 6.
 
 1. **Native init** (greenfield only): blueprint section 2. Never run a native init in retrofit mode.
 2. **Architecture overlay**: blueprint section 3 for the chosen architecture.
@@ -248,6 +261,7 @@ list to show progress if it is available.
      --skills <none|chosen list> --name <name> --out . [--dry-run]
    ```
 
+   Run the first command once, in Step 4: running it again throws away what you added to `harness.json`.
    The emitted `harness.json` uses the project's real check commands. Review it before rendering,
    and edit it when the project needs something the inspector could not know (for example a
    `make check` target). If the inspector found no checks, the harness says so honestly; suggest adding
@@ -317,9 +331,9 @@ For each command:
    type-ignore comments, loosening compiler or linter strictness, or editing files that existed
    before this run.
 
-In retrofit mode, first run the project's existing checks once as a **baseline**. If something
-already failed before you touched the repo, record it and do not try to fix the user's code. Your
-job is only to make sure you did not add new failures.
+In retrofit mode, compare with the **baseline** you ran before generating (Step 4). If something already
+failed there, record it and do not try to fix the user's code. Your job is only to make sure you did not
+add new failures.
 
 The scaffold is **done** only when every Verify command passes. If any still fails after
 3 attempts, stop, record it in the lock file as failed, and report it honestly with the last
@@ -366,7 +380,7 @@ Keep it short and concrete:
 3. What was created, grouped by purpose (app, slice, harness, team kit). In retrofit mode, list
    every `*.scaffold-proposed` file and how to review it (for example
    `diff CLAUDE.md CLAUDE.md.scaffold-proposed`).
-4. Default skills: say they are enabled for this project only, and that on first launch Claude
+4. Skills, when any were enabled: say they are enabled for this project only, and that on first launch Claude
    Code will ask to install them (accept once, or run the `claude plugin install ... --scope project`
    lines from the report). Say that `skills=none` skips them.
 5. Standard or full harness: say that hook events are logged locally to `.claude/logs/hooks.jsonl` (no

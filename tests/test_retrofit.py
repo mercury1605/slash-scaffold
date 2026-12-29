@@ -5,6 +5,7 @@ Run: python3 -m unittest discover -s tests -v   (standard library only, no netwo
 
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,7 @@ BLUEPRINTS = ROOT / "skills/scaffold/blueprints"
 sys.path.insert(0, str(SCRIPTS))
 
 import inspect_project  # noqa: E402
+import write_lock  # noqa: E402
 
 
 def write(base: Path, files: dict[str, str]) -> Path:
@@ -409,6 +411,51 @@ class RetrofitRenderTests(unittest.TestCase):
         settings = json.loads((self.dir / ".claude/settings.json").read_text())
         self.assertNotIn("Bash(None)", settings["permissions"]["allow"])
 
+    def render(self, *extra: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(SCRIPTS / "render_harness.py"), "--harness-file", str(self.harness),
+                               "--arch", "existing", "--db", "existing", "--no-slice", "--skills", "none", "--name", "shop",
+                               "--out", str(self.dir), *extra], capture_output=True, text=True)
+
+    def test_interview_answers_reach_the_plan_the_docs_and_the_hook(self) -> None:
+        write(self.dir, {"package.json": json.dumps(NEXT_PKG), "vendor/lib/a.js": ""})
+        run("inspect_project.py", str(self.dir), "--emit-harness", str(self.harness))
+        data = json.loads(self.harness.read_text(encoding="utf-8"))
+        data["gotchas"].append("Never edit: vendor/")
+        data["protectedPaths"] = ["vendor/*"]
+        self.harness.write_text(json.dumps(data), encoding="utf-8")
+        plan = json.loads(self.render("--dry-run").stdout)
+        self.assertIn("Never edit: vendor/", plan["gotchas"])
+        self.assertEqual(plan["protectedPaths"], ["vendor/*"])
+        self.assertEqual(self.render().returncode, 0)
+        self.assertIn("- Never edit: vendor/", (self.dir / "CLAUDE.md").read_text(encoding="utf-8"))
+        for path, code in (("vendor/lib/a.js", 2), ("src/a.js", 0)):
+            hook = subprocess.run([sys.executable, str(self.dir / ".claude/hooks/protect_paths.py")], text=True,
+                                  input=json.dumps({"cwd": str(self.dir), "tool_input": {"file_path": path}}),
+                                  capture_output=True, env={**os.environ, "CLAUDE_PROJECT_DIR": str(self.dir)})
+            self.assertEqual(hook.returncode, code, path)
+
+    def test_dry_run_reports_what_would_stop_the_real_run(self) -> None:
+        write(self.dir, {"package.json": json.dumps(NEXT_PKG)})
+        run("inspect_project.py", str(self.dir), "--emit-harness", str(self.harness))
+        write(self.dir, {"docs": "a file"})
+        done = self.render("--dry-run")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("docs is a file", done.stderr)
+        (self.dir / "docs").unlink()
+        for content in ("[]", "null", '{"permissions": null}', '{"hooks": []}', "{"):
+            write(self.dir, {".claude/settings.json": content})
+            done = self.render("--dry-run")
+            self.assertNotEqual(done.returncode, 0, content)
+            self.assertNotIn("Traceback", done.stderr, content)
+
+    def test_reformatted_settings_are_not_proposed_again(self) -> None:
+        self.retrofit({"package.json": json.dumps(NEXT_PKG)}, "--skills", "none")
+        settings = self.dir / ".claude/settings.json"
+        settings.write_text(json.dumps(json.loads(settings.read_text(encoding="utf-8")), indent=4), encoding="utf-8")
+        plan = json.loads(self.render("--level", "full", "--dry-run").stdout)
+        self.assertIn(".claude/settings.json", plan["unchanged"])
+        self.assertNotIn("settingsDiff", plan)
+
     def test_rerun_only_overwrites_own_proposals(self) -> None:
         self.retrofit({"package.json": json.dumps(NEXT_PKG), "CLAUDE.md": "# mine\n"})
         proposal = self.dir / "CLAUDE.md.scaffold-proposed"
@@ -474,6 +521,18 @@ class LockFileTests(unittest.TestCase):
                 hashes.append(json.loads((out / "scaffold.lock.json").read_text())["files"]["hashes"])
             self.assertEqual(hashes[0], hashes[1])
             self.assertEqual(list(hashes[0]), ["CLAUDE.md"])
+
+    def test_rejects_created_entries_that_are_not_paths(self) -> None:
+        for entry in (None, 5, {"path": "a.md"}):
+            with tempfile.TemporaryDirectory() as tmp:
+                done = self.lock(Path(tmp), {**self.RUN, "files": {"created": [entry]}})
+                self.assertIn("files.created must be a list of paths", done.stderr)
+                self.assertNotIn("Traceback", done.stderr)
+
+    def test_an_unreadable_file_does_not_stop_the_lock(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(Path, "read_bytes", side_effect=PermissionError):
+            write(Path(tmp), {"a.md": "x"})
+            self.assertEqual(write_lock.file_hashes(Path(tmp), ["a.md"]), {})
 
     def test_rejects_passed_status_with_failing_result(self) -> None:
         bad = json.loads(json.dumps(self.RUN))
