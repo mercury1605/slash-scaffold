@@ -184,13 +184,17 @@ class InspectTests(unittest.TestCase):
                          {"pytest.ini": "[pytest]\n"}, {"tests/conftest.py": ""}, {"tox.ini": "[pytest]\n"},
                          {"setup.cfg": "[tool:pytest]\n"}, {"Pipfile": '[dev-packages]\npytest = "*"\n'},
                          {"setup.py": "setup(extras_require={'dev': ['pytest>=8']})\n"},
-                         {"tests/test_a.py": "import pytest\n"}):
+                         {"tests/unit/test_a.py": "import pytest\n"}, {"tests/unit/conftest.py": ""},
+                         {"tox.ini": "[testenv]\ndeps = pytest\n"}, {"requirements-dev.in": "pytest\n"},
+                         {"setup.cfg": "[options.extras_require]\ndev = coverage; pytest\n"}):
             self.assertEqual(verify(declared), ["python -m pytest"], declared)
 
     def test_prose_and_docs_requirements_declare_nothing(self) -> None:
         for prose in ({"setup.py": "setup(description='A black box tester for flask apps',\n"
                                    "      classifiers=['Framework :: Django'])\n"},
                       {"requirements-dev.txt": "# pytest and mypy are not used here\n"},
+                      {"setup.py": "setup(name='x', keywords=['black', 'pytest'])\n"},
+                      {"setup.cfg": "[metadata]\nkeywords =\n    flake8\n    mypy\nname = x\n"},
                       {"requirements-docs.txt": "flask\n"}):
             report = self.inspect({"pyproject.toml": self.PYPROJECT, **prose})
             self.assertEqual((report["stack"]["id"], report["verify"]), ("python", []), prose)
@@ -218,6 +222,8 @@ class InspectTests(unittest.TestCase):
         for makefile, targets in (
             ("define HELP\nRun lint and test first\nlint: runs the linter\nendef\nall:\n\techo\n", ["all"]),
             ("deploy:\nifdef PROD\n\tkubectl apply\nelse\n\techo run test\nendif\nclean:\n\trm -rf x\n", ["deploy", "clean"]),
+            ("$(info lint: run it)\nvpath test src:lib\noverride define X\ntest: hi\nendef\n  define Y\nlint: hi\n  endef\nall:\n",
+             ["all"]),
             ("DIRS = src \\\ntest \\\nlint\nall:\n\techo\n", ["all"]),
         ):
             report = self.inspect({"Makefile": makefile})
@@ -232,6 +238,8 @@ class InspectTests(unittest.TestCase):
             (["      - run: 'uv run ruff check .'\n", "      - run: npx prettier --check .\n", "      - run: npx tsc --noEmit\n"],
              ["npx prettier --check .", "uv run ruff check .", "npx tsc --noEmit"]),
             (["      - run: tox\n"], ["tox"]),
+            (["      - run: pytest tests/test_tokenizer.py\n", "      - run: npx tsc -p tsconfig.json --noEmit\n"],
+             ["npx tsc -p tsconfig.json --noEmit", "pytest tests/test_tokenizer.py"]),
             # the same command also runs in a subfolder first
             (["      - run: |\n          cd api\n          pytest\n", "      - run: pytest\n"], ["pytest"]),
         ):
@@ -248,7 +256,8 @@ class InspectTests(unittest.TestCase):
             "npx tsc-alias", "mypy --install-types --non-interactive src", "pytest --snapshot-update", "pytest --version",
             "pytest --base-url=https://prod.example.com", "npx prettier --check . -w", "npx prettier --write --check .",
             "black .", "pytest tests/*", "pytest # unit tests", "pytest\n          --ignore=tests/live\n          tests",
-            "pytest " + "a" * 200,
+            "pytest " + "a" * 200, "pytest ../other",
+            block("cat > x.yml <<EOF", "- run: pytest nested", "EOF"),
             block("cd api", "pytest"), block("pushd api", "pytest"), block("mkdir -p b && cd b", "pytest"),
             block("set -e; cd api", "pytest"), block('docker run --rm app sh -c "', "pytest tests", '"'),
             block("ssh deploy@prod <<'EOF'", "pytest tests/smoke", "EOF"), block("if [ -d x ]; then", "pytest x", "fi"),
@@ -260,9 +269,10 @@ class InspectTests(unittest.TestCase):
 
     def test_secrets_typed_into_a_workflow_are_not_reported(self) -> None:
         step = ("      - run: |\n          docker login -u bot -p hunter2\n          cat > .env <<EOF\n          name: hunter3\n"
-                "          EOF\n          make deploy\n      - run: pytest --token=hunter4\n")
+                "          EOF\n          make deploy\n          mkdir -p build\n          mysql -uroot -phunter5 db\n"
+                "          deploy --pass hunter6\n          cat <<'MY-EOF'\n          user: hunter7\n          MY-EOF\n      - run: pytest --token=hunter4\n")
         report = self.inspect(self.ci(step))
-        self.assertEqual(report["signals"]["ciCommands"], ["cat > .env <<EOF", "make deploy"])
+        self.assertEqual(report["signals"]["ciCommands"], ["cat > .env <<EOF", "make deploy", "mkdir -p build", "cat <<'MY-EOF'"])
         self.assertNotIn("hunter", json.dumps(report))
 
     def test_source_folders_named_env_or_vendor_are_searched(self) -> None:
