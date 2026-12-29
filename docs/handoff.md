@@ -6,19 +6,16 @@ the PR that makes it stale.
 
 ## State on 2026-12-29
 
-- **Direction changed on 2026-12-24 (#69):** `/scaffold` will configure existing repositories for agent work
-  instead of generating projects. Blueprints and the greenfield flow go away in 0.8.0. Everything below about
-  blueprints describes what is still on `main`.
-- **Since 0.7.0 (unreleased):** hub `url` and service page filling (#58, #64), fixture
-  repositories (#71), the token audit script (#52, still open: the first feature after a scaffold is not measured).
-- **Version:** 0.7.0 in `.claude-plugin/plugin.json`, published. The maintainer creates the GitHub releases and
-  tags.
+- **Direction (#69, decided 2026-12-24):** `/scaffold` sets up existing repositories for agent work and no longer creates
+  projects. The blueprints, the monorepo layout and the sample slice left in 0.8.0 (#75); their code is in tag `v0.7.0`.
+- **Version:** 0.8.0 in `.claude-plugin/plugin.json`. The maintainer creates the GitHub release and tag.
+- **Upgrades of old projects:** locks written by 0.1.x to 0.7.0 with `mode: greenfield` must keep upgrading for at least two
+  releases after 0.8.0. Two such projects are in `tests/fixtures/old-projects/`.
+- **Token audit** (#52): the script exists; the issue stays open because the first feature after a scaffold is not measured.
 - **#70 is answered** (results in the issue): a project skill named `verify` hides the bundled one, rules in
   `.claude/rules/` are followed as well as CLAUDE.md, and safety hooks need `onFailure: "block"`, because a
   crashing hook otherwise lets the edit through. Live checks must run in a normal folder: Claude Code does
   not load CLAUDE.md or rules from a session scratchpad.
-- **Blueprints:** all four are stable. The verify matrix has 20 combinations (`react-spa` runs only with
-  database `none`) and 2 monorepo pairs.
 - **Hooks:** wave 1 of the hook set (#44) adds opt-in `stop_verify.py` and `guard_harness.py`
   (`--hooks`), hook config warnings in `scripts/check_harness.py`, payload-driven tests in
   `tests/test_hooks.py` and `docs/claude-code-paths.md` (events, docs links, minimum Claude Code version).
@@ -34,16 +31,12 @@ the PR that makes it stale.
 
 ## Plan, in recommended order
 
-The redesign, in the order set by #69 (done: #71 fixture repositories, #72 inspector signals and dry run,
-#73 core pack: rules file, permissions, `.worktreeinclude`, `/check`, safety hooks that block when they fail, #74 Jira and GitHub recipes):
+The redesign of #69. Done: #71 to #75.
 
-1. #75: delete the blueprints, only after the fixtures are green on `main`.
-2. #76: doctor, remove, docs watch (replaces #61).
-3. #77: opt-in agents pack (replaces the role list of #42, narrows #66).
+1. #76: doctor, remove, docs watch (replaces #61).
+2. #77: opt-in agents pack (replaces the role list of #42, narrows #66).
 
-Around it: #53 and #59 are re-scoped to the new direction, #54 comes after #73, #55 after #75. #34 (its
-draft PR #36 is closed) and #48 are deferred. The authentication add-on and a fifth blueprint fall away with
-the blueprints.
+Around it: #53, #54, #55 and #59 are re-scoped to the new direction. #34 (its draft PR #36 is closed) and #48 are deferred.
 
 Known limits found with the fixtures:
 
@@ -51,7 +44,9 @@ Known limits found with the fixtures:
   ruff. The `python` fixture excludes `.claude` until this is fixed.
 - The Jira recipe (`harness/tools/jira/`) was never tried against a real Jira site. Its tool names come from Atlassian's
   docs of 2026-12-29 (`tests/fixtures/atlassian-tools.json`); check them again when the recipe changes.
-- `docs/architecture.md` and `lessons/README.md` contain the date of the run, so a retrofit run on a later day
+- The 0.8.0 `SKILL.md` was reviewed and its commands are tested, but it was never run end to end with a real Claude session.
+- `/scaffold --yes` in an already scaffolded project has no clear default (upgrade, continue or stop).
+- `docs/architecture.md` and `lessons/README.md` contain the date of the run, so a run on a later day
   still proposes them.
 
 ## Conventions and lessons
@@ -67,12 +62,9 @@ Known limits found with the fixtures:
 - **CHANGELOG conflicts:** several PRs add a line under `## Unreleased`, so the second to merge conflicts.
   Resolve by keeping all lines. Prefer merging `main` into the branch over rebasing, because force-pushing is
   blocked in the cloud environment.
-- **Offline first:** features and fixes must be verifiable without an API key. Use `scripts/verify-blueprint.sh`
-  for blueprints and `python3 -m unittest discover -s tests -v` for everything else.
-- **Blueprints stay `experimental`** until run for every listed architecture and database.
-- **Defaults must run on a laptop** with nothing extra (SQLite, no Docker, no cloud accounts).
-- **Retrofit never overwrites** existing files (`*.scaffold-proposed`).
-- **CI lessons:** the harness and Windows jobs render with the renderer's default database, so a stack with a
-  single database needs that fallback; CRLF checkouts on Windows break Prettier checks, hence `.gitattributes`.
+- **Offline first:** features and fixes must be verifiable without an API key, with `python3 -m unittest discover -s tests -v`.
+- **Defaults must run on a laptop** with nothing extra (no Docker, no cloud accounts).
+- **Never overwrite** existing files (`*.scaffold-proposed`).
+- **CI lessons:** CRLF checkouts on Windows break Prettier checks, hence `.gitattributes`.
 - **PR hygiene:** one focused PR per change, run the offline tests and `claude plugin validate . --strict`
-  before pushing, wait for the CI matrix before merging.
+  before pushing, wait for CI before merging.

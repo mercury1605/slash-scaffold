@@ -16,6 +16,8 @@
 | 11. v0.5.0 | Fourth blueprint `react-spa` (React 19, Vite 8, Zod, Vitest, Testing Library): browser-only tasks slice in `localStorage`, optional `VITE_API_URL` to use a NestJS or FastAPI API; added to the verify matrix (experimental until CI is green; stable since v0.5.1) | done |
 | 12. v0.6.0 | Monorepo layout (`layout=monorepo`): `fastapi` or `nestjs-api` plus `react-spa` in `apps/`, one composed harness and CI workflow, per-app formatter, `/tasks` contract check in the verify matrix (experimental until CI was green on `main`; stable after v0.6.0) | done |
 | 13. v0.7.0 | Experimental context hub for services in separate repositories (`/scaffold hub`, #38); opt-in hooks `stop_verify.py` and `guard_harness.py` with hook config lint (#44); opt-in read-only `reviewer` subagent (`roles=review`, #41) | done |
+| 14. v0.8.0 | New direction (#69): `/scaffold` sets up existing repositories and no longer creates projects. Dry run and one question wave (#72), `.claude/rules/slash-scaffold.md`, permissions and `/check` (#73), Jira and GitHub recipes (#74), blueprints and monorepo layout removed (#75) | done |
 
-Out of scope for now: authentication boilerplate. Services in separate repositories: experimental context
-hub (`/scaffold hub`, #38).
+Phases 2, 8, 11 and 12 were removed again in v0.8.0; their code is in tag `v0.7.0`.
+
+Next: doctor, remove and a docs watch (#76), then an opt-in agents pack (#77).

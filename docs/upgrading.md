@@ -1,7 +1,7 @@
 # Upgrading an older scaffold
 
 Use `/slash-scaffold:scaffold upgrade` to bring a project scaffolded with an older slash-scaffold
-(0.1.x, 0.2.0) up to the current harness: hooks, `verifier` subagent, `REVIEW.md`, `specs/`,
+(0.1.x to 0.7.0) up to the current harness: hooks, `verifier` subagent, `REVIEW.md`, `specs/`,
 `/check`, and so on. It never touches your application code.
 
 ## Before you start

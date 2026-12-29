@@ -1,7 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 - 2026-12-29
 
+- **Removed:** `/scaffold` no longer creates projects (#75). The blueprints, the monorepo layout, the sample `tasks` slice,
+  the first commit and the arguments `stack`, `arch`, `db`, `pm`, `layout`, `quality`, `depth` and `extras` are gone. In an
+  empty folder it now says how to create a project with the framework's own tool, then to run it again. Projects made by
+  earlier versions keep working and can still be upgraded; the old code is in tag `v0.7.0`.
 - Dry run first (#72): in an existing project `/scaffold` prints the plan (files to create, files to propose, files
   left alone, the changes to `.claude/settings.json`) and writes only after confirmation or with `--yes`.
   `render_harness.py` has a `--dry-run` option.
@@ -27,10 +31,6 @@
   issues, pull requests and CI runs with `gh` and asks before changing them. `jira` adds the Atlassian MCP server to
   `.mcp.json`, asks before the tools that change something, and adds `/ticket PROJ-123`, which reads a ticket and
   drafts a spec. The Jira part is not tested against a real Jira site. `/scaffold upgrade` keeps the choice.
-- **Removed:** `/scaffold` no longer creates projects (#75). The blueprints, the monorepo layout, the sample `tasks` slice,
-  the first commit and the arguments `stack`, `arch`, `db`, `pm`, `layout`, `quality`, `depth` and `extras` are gone. In an
-  empty folder it now says how to create a project with the framework's own tool, then to run it again. Projects made by
-  earlier versions keep working and can still be upgraded; the old code is in tag `v0.7.0`.
 - Fix: an existing FastAPI, Next.js or React + Vite project no longer gets notes about code that only our templates had,
   such as `TaskRead` (#75).
 - `render_harness.py` enables plugins only when `--skills` names them, and no longer takes `--blueprint-dir`, `--app`,
