@@ -27,6 +27,9 @@
   issues, pull requests and CI runs with `gh` and asks before changing them. `jira` adds the Atlassian MCP server to
   `.mcp.json`, asks before the tools that change something, and adds `/ticket PROJ-123`, which reads a ticket and
   drafts a spec. The Jira part is not tested against a real Jira site. `/scaffold upgrade` keeps the choice.
+- `/scaffold upgrade` no longer needs the blueprints (#75): it inspects the project, also one that slash-scaffold
+  created, and keeps the commands of its generated check list. Such a project now gets the same `ask` rule for
+  `git push` as an existing one.
 - Fix: a `.claude/hooks/config.json` with the wrong structure no longer crashes `protect_paths` and `block_deploy`.
 - `.worktreeinclude` (#73): lists the git-ignored `.env*` files, so new Claude Code worktrees start with them.
 - Inspector (#72): `inspect_project.py` reports `signals` (generated and vendored folders, `.env*` file names,

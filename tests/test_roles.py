@@ -333,7 +333,7 @@ class RolesLockAndUpgradeTests(unittest.TestCase):
                 project = self.make_project(Path(tmp) / f"none{roles}", roles)
                 result = self.upgrade(project)
                 self.assertFalse(REVIEW_FILES & set(result["created"]), roles)
-                self.assertNotIn(".claude/settings.json.scaffold-proposed", result["proposed"], roles)
+                self.assertEqual(guard_hooks(project / ".claude/settings.json.scaffold-proposed"), [], roles)
                 lock = json.loads((project / "scaffold.lock.json").read_text(encoding="utf-8"))
                 self.assertEqual(lock["choices"].get("roles"), roles or None)
 

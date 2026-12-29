@@ -122,7 +122,7 @@ class MonorepoTests(unittest.TestCase):
     def test_ci_only_when_asked(self) -> None:
         self.assertNotIn(".github/workflows/ci.yml", self.render())
 
-    def test_lock_keeps_apps_and_upgrade_uses_them(self) -> None:
+    def test_lock_keeps_apps_and_upgrade_keeps_the_check_commands(self) -> None:
         out = self.tmp / "out"
         self.render()
         lock = {"mode": "greenfield", "project": "demo", "apps": {"api": "fastapi", "web": "react-spa"},
@@ -135,15 +135,14 @@ class MonorepoTests(unittest.TestCase):
         written = json.loads((out / "scaffold.lock.json").read_text(encoding="utf-8"))
         self.assertEqual(written["apps"], lock["apps"])
         self.assertEqual(written["choices"]["layout"], "monorepo")
-        (out / "apps/web/CLAUDE.md").unlink()
         (out / "REVIEW.md").unlink()
+        (out / ".claude/skills/check/SKILL.md").unlink()
         done = subprocess.run([sys.executable, str(scripts / "upgrade_project.py"), str(out)], text=True,
                               capture_output=True)
         self.assertEqual(done.returncode, 0, done.stderr)
         result = json.loads(done.stdout)
-        self.assertEqual(sorted(result["created"]), ["REVIEW.md", "apps/web/CLAUDE.md"])
-        self.assertIn("# demo: web app", (out / "apps/web/CLAUDE.md").read_text(encoding="utf-8"))
-        self.assertIn("uv --directory apps/api", (out / "CLAUDE.md").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(result["created"]), [".claude/skills/check/SKILL.md", "REVIEW.md"])
+        self.assertIn("uv --directory apps/api run pytest", (out / ".claude/skills/check/SKILL.md").read_text(encoding="utf-8"))
 
     def test_a_non_sqlite_database_is_rejected(self) -> None:
         for db in ("postgres", "none"):
@@ -193,18 +192,6 @@ class MonorepoTests(unittest.TestCase):
                 done = run_render(self.tmp / "pair", apps=(f"api={BLUEPRINTS / api}", f"web={BLUEPRINTS / web}"))
                 self.assertNotEqual(done.returncode, 0)
                 self.assertIn("supported pairs", done.stderr)
-
-    def test_upgrade_explains_a_monorepo_lock_without_apps(self) -> None:
-        out = self.tmp / "out"
-        out.mkdir()
-        lock = {"lockVersion": 1, "mode": "greenfield", "project": {"name": "demo"}, "generator": {"version": "0.5.1"},
-                "choices": {"architecture": "layered", "layout": "monorepo", "harness": "full"},
-                "files": {"created": [], "proposed": []}}
-        (out / "scaffold.lock.json").write_text(json.dumps(lock), encoding="utf-8")
-        done = subprocess.run([sys.executable, str(ROOT / "skills/scaffold/scripts/upgrade_project.py"), str(out)],
-                              text=True, capture_output=True)
-        self.assertNotEqual(done.returncode, 0)
-        self.assertIn("`apps`", done.stderr)
 
     def test_node_apps_install_with_ci_from_the_root(self) -> None:
         # `npm --prefix <dir> install` without a package fails with ENOENT (npm 10, Windows).

@@ -42,7 +42,11 @@ instead of letting it through. Your own values for these two fields stay.
 An existing project that checks its format with Prettier, Biome, Ruff, Black or gofmt now gets the format hook as well.
 If you already have a `.claude/hooks/config.json`, it is left alone: add a `formatFile` there to turn the hook on.
 
-In an existing project the proposal also asks before `git push`, even when your settings allow it today, and lets
+The upgrade reads the project as it is now, whether slash-scaffold created it or was added later. A project that
+slash-scaffold created keeps the commands of its generated check list (the `/check` or `/verify` skill, or `CLAUDE.md`),
+with your edits. Missing `apps/*/CLAUDE.md` files of a monorepo are not generated again.
+
+The proposal also asks before `git push`, even when your settings allow it today, and lets
 Claude read `.env.example`, which the old `Read(./.env.*)` rule blocked. That exception is left out when a rule of your
 own blocks `.env.example`.
 
