@@ -73,7 +73,12 @@ def read_lock(project: Path, name: str = "scaffold.lock.json") -> dict:
             or any(not isinstance(lock.get(key) or {}, dict) for key in sections)):
         raise SystemExit(f"{name} has an unknown format (expected lockVersion 1 with choices, and objects for "
                          f"{', '.join(sections)})")
-    lock["files"] = lock.get("files") or {}
+    files = lock["files"] = lock.get("files") or {}
+    lists = [files.get(key) or [] for key in ("created", "proposed")]
+    if (not all(isinstance(paths, list) and all(isinstance(rel, str) for rel in paths) for paths in lists)
+            or not isinstance(files.get("hashes") or {}, dict)):
+        raise SystemExit(f"{name} has an unknown format (files.created and files.proposed must be lists of paths, "
+                         "files.hashes an object)")
     return lock
 
 

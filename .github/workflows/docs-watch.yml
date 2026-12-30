@@ -1,7 +1,7 @@
 name: Docs watch
 
 # Weekly: compare the names the harness relies on with the Claude Code and Atlassian docs, and keep one open issue
-# with the differences. Needs no API key.
+# with the differences, closed when there are none. Needs no API key.
 on:
   schedule:
     - cron: "41 4 * * 1"
@@ -26,13 +26,11 @@ jobs:
           code=$?
           cat changes.md
           echo "code=$code" >> "$GITHUB_OUTPUT"
-      - name: Fail when a page could not be read
-        if: steps.docs.outputs.code != '0' && steps.docs.outputs.code != '1'
-        run: exit 1
-      - name: Open or update the issue
-        if: steps.docs.outputs.code == '1'
+      - name: Open, update or close the issue
+        if: contains(fromJSON('["0", "10", "30"]'), steps.docs.outputs.code)
         env:
           GH_TOKEN: ${{ github.token }}
+          CODE: ${{ steps.docs.outputs.code }}
         run: |
           title="Docs watch: names we rely on have changed"
           {
@@ -43,8 +41,13 @@ jobs:
           } > body.md
           number=$(gh issue list --state open --app github-actions --limit 100 --json number,title \
             --jq "map(select(.title == \"$title\"))[0].number // empty")
-          if [ -n "$number" ]; then
+          if [ "$CODE" = 0 ]; then
+            if [ -n "$number" ]; then gh issue close "$number" --comment "Nothing differs any more."; fi
+          elif [ -n "$number" ]; then
             gh issue edit "$number" --body-file body.md
           else
             gh issue create --title "$title" --body-file body.md
           fi
+      - name: Fail when a page could not be read or the script crashed
+        if: steps.docs.outputs.code != '0' && steps.docs.outputs.code != '10'
+        run: exit 1

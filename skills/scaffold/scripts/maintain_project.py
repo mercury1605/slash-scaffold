@@ -16,12 +16,13 @@ the lock. Only the harness files are looked at there. A second /scaffold run rec
 scaffold.lock.json.scaffold-proposed; both lists count.
 
 doctor is read-only. `problems` holds what does not work: settings that do not parse, a registered hook without
-its script, a hook of ours that is not registered, registered under another event or without its safety
+its Python script in a .claude/hooks/ folder of the project, a hook of ours that is not registered, registered under another event or without its safety
 fields, and a Claude Code older than claudeCode.minVersion. It does not check matchers. `suggestions` holds the rest.
 
 remove prints the plan; only --apply deletes. It deletes unchanged files, then the folders this leaves empty, and
 the lock files when nothing of ours is left. It never deletes or changes a file that is edited, has no
-hash, or is a proposal. `held` lists hook files that a settings file still mentions: a registered hook without its script
+hash, or is a proposal. `held` lists hook files that a settings file, or an agent, skill or hook of the user, still
+mentions, and leftovers.hooks says where: a registered hook without its script
 blocks every edit, so the user takes the entries in `leftovers` out of the settings first and runs it again.
 
 Prints one JSON object. Standard library only, Python 3.9+.
@@ -67,7 +68,7 @@ def read_locks(project: Path) -> dict:
 
 
 def lock_paths(lock: dict, key: str) -> list[str]:
-    return [rel for rel in dict.fromkeys(lock["files"].get(key) or []) if isinstance(rel, str)]
+    return list(dict.fromkeys(lock["files"].get(key) or []))
 
 
 def harness_files(lock: dict) -> list[str]:
@@ -114,8 +115,7 @@ def read_settings(project: Path, rel: str) -> dict:
     return data
 
 
-def registered_hooks(settings: dict) -> list[tuple[str, dict, str]]:
-    """(event, hook, script) for every hook that runs a script in the project's .claude/hooks/."""
+def registered_hooks(settings: dict) -> list[tuple[str, dict]]:
     found = []
     events = settings.get("hooks")
     for event, groups in events.items() if isinstance(events, dict) else []:
@@ -123,19 +123,36 @@ def registered_hooks(settings: dict) -> list[tuple[str, dict, str]]:
             hooks = group.get("hooks") if isinstance(group, dict) else None
             for hook in hooks if isinstance(hooks, list) else []:
                 if isinstance(hook, dict):
-                    found += [(event, hook, script) for script in hook_scripts(hook)]
+                    found.append((event, hook))
     return found
 
 
-def hook_scripts(hook: dict) -> list[str]:
+def command_text(hook: dict) -> str:
     args = hook.get("args")
-    text = " ".join(str(part) for part in [hook.get("command", ""), *(args if isinstance(args, list) else [])])
-    text = re.sub(r'"(\$\{?CLAUDE_PROJECT_DIR\}?)"', r"\1", text)
+    return " ".join(str(part) for part in [hook.get("command", ""), *(args if isinstance(args, list) else [])])
+
+
+def hook_scripts(hook: dict, project: Path) -> list[str]:
+    """The Python scripts in a .claude/hooks/ folder that this hook runs, relative to the project. Paths that we cannot
+    place (another variable, the home folder, after a `cd`) are left out."""
+    text = command_text(hook).replace("\\", "/")
+    root = "@project@/"
+    text = re.sub(r'"?(\$\{?CLAUDE_PROJECT_DIR\}?|%CLAUDE_PROJECT_DIR%|\$\(git rev-parse --show-toplevel\))"?/+',
+                  lambda match: ('"' if match[0].startswith('"') and not match[0].rstrip("/").endswith('"') else "") + root, text)
+    text = text.replace(project.resolve().as_posix() + "/", root)
     scripts = {}
-    for start, name in re.findall(r"""("[^"]*|'[^']*|[^\s"']*)\.claude[/\\]+hooks[/\\]+([\w.-]+\.py)""", text):
-        if not re.search(r"^[\"']?(/|[A-Za-z]:)|~|HOME|USERPROFILE", start):  # those are in the user's home
-            scripts[f".claude/hooks/{name}"] = None
+    for start, name in re.findall(r"""("[^"]*|'[^']*|[^\s"']*)\.claude/+hooks/+([\w./-]+\.py)""", text):
+        start = start.lstrip("\"'")
+        rooted = start.startswith(root)
+        folder = start[len(root):] if rooted else start.removeprefix("./")
+        if re.search(r"^/|^[A-Za-z]:|[~$%@\s]", folder) or (not rooted and re.search(r"\bcd\s", text)):
+            continue
+        scripts[f"{folder}.claude/hooks/{name}"] = None
     return list(scripts)
+
+
+def names_script(text: str, script: str) -> bool:
+    return PurePosixPath(script).name.lower() in text.lower()
 
 
 def version_tuple(text: str) -> tuple[int, ...]:
@@ -157,7 +174,7 @@ def installed_claude() -> str | None:
 
 def hook_problems(project: Path, ours: list[str]) -> list[str]:
     problems: list[str] = []
-    registered: list[tuple[str, dict, str]] = []
+    registered: list[tuple[str, dict]] = []
     readable = True
     for rel in SETTINGS_FILES:
         try:
@@ -169,7 +186,7 @@ def hook_problems(project: Path, ours: list[str]) -> list[str]:
         registered += registered_hooks(settings)
         if settings.get("disableAllHooks") is True:
             problems.append(f"{rel} sets disableAllHooks, so no hook runs.")
-    for script in sorted({script for _, _, script in registered}):
+    for script in sorted({script for _, hook in registered for script in hook_scripts(hook, project)}):
         if not (project / script).is_file():
             problems.append(f"A hook runs {script}, which does not exist: restore the file or remove the hook entry. "
                             "Until then it can block every tool call it matches.")
@@ -181,10 +198,11 @@ def hook_problems(project: Path, ours: list[str]) -> list[str]:
             compile((project / script).read_bytes(), script, "exec")
         except (OSError, SyntaxError, ValueError) as exc:
             problems.append(f"{script} does not run: {exc}")
-        entries = [(event, hook) for event, hook, name in registered if name == script]
+        entries = [(event, hook) for event, hook in registered if script in hook_scripts(hook, project)]
         wrong = sorted({event for event, _ in entries if event != EVENTS[script]})
         if not entries:
-            if readable:
+            # Named in a way we cannot follow, such as after a `cd`: not a reason for an alarm.
+            if readable and not any(names_script(command_text(hook), script) for _, hook in registered):
                 problems.append(f"{script} is not registered in {SETTINGS}, so it never runs: {hint}.")
         elif len(wrong) == len({event for event, _ in entries}):
             problems.append(f"{script} is registered under {', '.join(wrong)} instead of {EVENTS[script]}, so it does not work.")
@@ -232,17 +250,31 @@ def doctor(project: Path, claude_version: str | None) -> dict:
             "files": {**files, "unchanged": len(files["unchanged"]), "proposals": proposals}}
 
 
+def mentions(project: Path, lock: dict, deleted: list[str]) -> dict[str, list[str]]:
+    """Our hook script -> where the files that stay mention it. As text, so broken JSON and UTF-16 count too."""
+    files = [rel for rel in SETTINGS_FILES if rel not in deleted]
+    ours = {*harness_files(lock), *lock_paths(lock, "proposed")}
+    for folder in ("agents", "commands", "skills", "hooks"):  # the user's own; a hook there can run ours
+        paths = (project / ".claude" / folder).rglob("*")
+        files += sorted({path.relative_to(project).as_posix() for path in paths if path.is_file()} - ours)
+    found: dict[str, list[str]] = {}
+    for rel in (rel for rel in files if (project / rel).is_file()):
+        text = upgrade_project.read_loose(project / rel).replace("\0", "")
+        entries = []
+        with contextlib.suppress(OSError, ValueError):
+            entries = registered_hooks(read_settings(project, rel)) if rel in SETTINGS_FILES else []
+        for script in harness_files(lock):
+            if re.fullmatch(r"\.claude/hooks/.+\.py", script, re.I) and (project / script).is_file() and names_script(text, script):
+                events = sorted({event for event, hook in entries if names_script(command_text(hook), script)})
+                found.setdefault(script, []).append(f"{rel}{' (' + ', '.join(events) + ')' if events else ''}: {script}")
+    return found
+
+
 def leftovers(project: Path, lock: dict, deleted: list[str]) -> dict:
     """What stays in config files that are not ours to change. A rule can be the user's own: we also add the same one.
     Rules from the interview are not in the list, because the lock does not record them."""
     found: dict = {}
-    created = set(harness_files(lock))
-    hooks = []
-    for rel in SETTINGS_FILES:
-        with contextlib.suppress(OSError, ValueError):  # doctor reports it, and `held` reads it as text
-            settings = {} if rel in deleted else read_settings(project, rel)
-            hooks += [f"{rel}: {event}: {script}" for event, _, script in registered_hooks(settings) if script in created]
-    if hooks:
+    if hooks := [place for places in mentions(project, lock, deleted).values() for place in places]:
         found["hooks"] = hooks
     if SETTINGS not in deleted and (project / SETTINGS).is_file():
         try:
@@ -255,10 +287,10 @@ def leftovers(project: Path, lock: dict, deleted: list[str]) -> dict:
             found["warning"] = f"could not compare {SETTINGS} with ours: {exc}"
         else:
             rules = settings.get("permissions") if isinstance(settings.get("permissions"), dict) else {}
-            same = {f"permissions.{key}": [rule for rule in rules.get(key) or [] if rule in new]
+            same = {f"permissions.{key}": [rule for rule in new if rule in as_list(rules.get(key))]
                     for key, new in fresh.get("permissions", {}).items()}
             for key in ("enabledPlugins", "extraKnownMarketplaces"):
-                same[key] = [name for name in settings.get(key) or {} if name in fresh.get(key, {})]
+                same[key] = [name for name in fresh.get(key, {}) if name in as_list(settings.get(key))]
             found.update({key: value for key, value in same.items() if value})
     if ".mcp.json" not in deleted and "jira" in (lock["choices"].get("tools") or []):
         recipe = json.loads((render_harness.TOOLS_DIR / "jira/recipe.json").read_text(encoding="utf-8"))
@@ -269,15 +301,15 @@ def leftovers(project: Path, lock: dict, deleted: list[str]) -> dict:
     return found
 
 
+def as_list(value: object) -> list:
+    return list(value) if isinstance(value, (list, dict)) else []
+
+
 def remove(project: Path, apply: bool) -> dict:
     lock = read_locks(project)
     files = compare(project, lock)
     delete = files["unchanged"]
-    text = "".join(upgrade_project.read_loose(project / rel) for rel in SETTINGS_FILES
-                   if rel not in delete and (project / rel).is_file())
-    text = text.replace("\0", "").lower()  # as text, so broken JSON and UTF-16 count too
-    in_use = [rel for rel in harness_files(lock) if re.fullmatch(r"\.claude/hooks/.+\.py", rel, re.I)
-              and PurePosixPath(rel).name.lower() in text and (project / rel).is_file()]
+    in_use = mentions(project, lock, delete)
     # A hook that stays, also one the user edited, reads the config.
     held = [rel for rel in delete if rel in in_use or (in_use and rel == HOOK_CONFIG)]
     # Settings first: if a later step fails, no hook is registered without its script.

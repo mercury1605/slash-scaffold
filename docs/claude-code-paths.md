@@ -68,18 +68,33 @@ keeps the recorded `roles` (and registers the reviewer guard) but does not add t
 
 Every Monday `.github/workflows/docs-watch.yml` runs `scripts/check_docs.py`. It fetches these pages
 (`https://code.claude.com/docs/en/<page>.md`), the hook events below, and Atlassian's pages for the Jira recipe (tool names, server address), and opens an
-issue when a name is gone or a hook event or tool is new. It also checks that a `CLAUDE.md` is still read instead of `AGENTS.md`,
-while `.claude/rules/` loads next to it. It compares names, not prose, so expect a false alarm now and then. When the harness starts to use
-another name, add it here. "Defined" means the name has its own heading or table row.
+issue when a name is gone, a hook event is new, or Atlassian has a new tool that is about Jira or on by default (of the other
+Atlassian products only the default tools that write are followed). It closes the issue when nothing differs any more. It also checks
+that a `CLAUDE.md` is still read instead of `AGENTS.md`, while `.claude/rules/` loads alongside it. It compares names, not prose, so
+expect a false alarm now and then. When the harness starts to use another name, add it here.
+
+`page#Heading` means only the text under that heading. "Defined" means the name has its own heading or table row there.
 
 | Page | Defined | Mentioned |
 | --- | --- | --- |
-| `hooks` | `type`, `command`, `timeout`, `onFailure`, `cwd`, `agent_type`, `systemMessage` | `matcher`, `tool_input`, `file_path`, `stop_hook_active`, `CLAUDE_PROJECT_DIR` |
+| `hooks` | | `matcher`, `CLAUDE_PROJECT_DIR` |
+| `hooks#Common fields` | `type`, `timeout` | |
+| `hooks#Command hook fields` | `command`, `onFailure` | |
+| `hooks#Common input fields` | `cwd`, `agent_type` | |
+| `hooks#JSON output` | `systemMessage` | |
+| `hooks#PreToolUse input` | | `tool_input` |
+| `hooks#Bash` | `command` | |
+| `hooks#Write` | `file_path` | |
+| `hooks#Edit` | `file_path` | |
+| `hooks#Stop input` | | `stop_hook_active` |
 | `settings-reference` | `permissions.allow`, `permissions.ask`, `permissions.deny`, `hooks`, `disableAllHooks`, `enabledPlugins`, `extraKnownMarketplaces` | |
-| `permissions` | | `PowerShell(`, `Read(./.env)` |
-| `skills` | `name`, `description`, `argument-hint`, `allowed-tools`, `disable-model-invocation` | `.claude/skills/`, `$ARGUMENTS`, `CLAUDE_SKILL_DIR` |
-| `sub-agents` | `name`, `description`, `tools`, `model` | `.claude/agents/`, `inherit` |
-| `memory` | | `.claude/rules/`, `/doctor` |
+| `permissions` | | `PowerShell(`, `Read(./.env)`, `Read(!` |
+| `tools-reference` | `Read`, `Edit`, `Write`, `Grep`, `Glob`, `Bash`, `PowerShell`, `AskUserQuestion` | |
+| `skills#Frontmatter reference` | `name`, `description`, `argument-hint`, `allowed-tools`, `disable-model-invocation` | |
+| `skills` | | `.claude/skills/`, `$ARGUMENTS`, `CLAUDE_SKILL_DIR` |
+| `sub-agents#Frontmatter reference` | `name`, `description`, `tools`, `model` | `inherit` |
+| `sub-agents` | | `.claude/agents/` |
+| `memory` | | `.claude/rules/`, `@path`, `/doctor` |
 | `mcp` | | `.mcp.json`, `mcpServers`, `"type": "http"` |
 | `worktrees` | | `.worktreeinclude`, `--worktree` |
 
