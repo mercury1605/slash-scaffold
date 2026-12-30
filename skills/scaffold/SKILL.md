@@ -138,7 +138,7 @@ Deletes the files an earlier run created and nobody changed since. `--yes` does 
 
 1. **Plan (read-only).** `python3 "${CLAUDE_SKILL_DIR}/scripts/maintain_project.py" remove .` Show `delete`, and what stays and why:
    `edited` (changed since; the user may have written in it), `noHash` (from a version before 0.8.0, so nobody can tell),
-   `held` (hook files that the settings still register: without its script a hook blocks every edit) and `proposals`. Also show
+   `held` (hook files that the settings, or an agent, skill or hook of the user, still mention: without its script a hook blocks every edit) and `proposals`. Also show
    `leftovers`: entries in the user's own `.claude/settings.json` or `.mcp.json` that match ours. Say that a permission rule in it may
    have been theirs already, and that approval rules they added in the interview are not in the list. Suggest to commit first when git has changes.
    When `delete` is empty and `deleteLock` is false, stop after showing this. Otherwise ask "Delete these files?" with AskUserQuestion: "Delete", "Cancel".
@@ -146,7 +146,7 @@ Deletes the files an earlier run created and nobody changed since. `--yes` does 
    `scaffold.lock.json` only when nothing else of ours is left.
 3. **Report** what was deleted and what the user has to do by hand: delete the files they do not want to keep, delete a waiting
    `settings.json.scaffold-proposed` (accepting it now would register hooks that are gone and block every edit), take the `leftovers`
-   out of their settings (the `hooks` entries before the scripts in `held`), then run it again or delete `scaffold.lock.json`. Files that stay
+   out of their settings (`leftovers.hooks` says where each script in `held` is still used), then run it again or delete `scaffold.lock.json`. Files that stay
    can mention deleted ones. When `hub` is set, the service is still registered in that hub. Say to start a new Claude Code session, so
    that no deleted hook or skill stays loaded. Never delete or edit any of these yourself, and never commit.
 

@@ -160,14 +160,32 @@ class DoctorTests(MaintainTests):
         for hook in ({"command": f"python {PROTECT}"}, {"command": f'python "$CLAUDE_PROJECT_DIR"/{PROTECT}'},
                      {"command": 'python "%CLAUDE_PROJECT_DIR%\\.claude\\hooks\\protect_paths.py"'},
                      {"command": "python", "args": ["${CLAUDE_PROJECT_DIR}/" + PROTECT]},
-                     {"command": f"python $(git rev-parse --show-toplevel)/{PROTECT}"}):
+                     {"command": f"python $(git rev-parse --show-toplevel)/{PROTECT}"},
+                     {"command": f'python "{self.dir.resolve() / PROTECT}"'},
+                     {"command": 'cd "$CLAUDE_PROJECT_DIR/.claude/hooks" && python protect_paths.py'}):
             entry = {"type": "command", "timeout": 30, "onFailure": "block", **hook}
             self.edit_settings(lambda s, e=entry: s["hooks"].update(PreToolUse=[{"matcher": "Edit|Write", "hooks": [e]}]))
             with self.subTest(hook=hook):
                 self.assertEqual(self.doctor()["problems"], [])
-                self.assertEqual(sorted(self.remove()["held"]), [CONFIG, PROTECT])
-        for command in (f"python ~/{PROTECT}", f"python /home/me/{PROTECT}", f'python "C:/Users/My Name/{PROTECT}"'):
-            self.assertEqual(maintain_project.hook_scripts({"command": command}), [])
+                plan = self.remove()
+                self.assertEqual((sorted(plan["held"]), plan["leftovers"]["hooks"]),
+                                 ([CONFIG, PROTECT], [f"{SETTINGS} (PreToolUse): {PROTECT}"]))
+        for command, scripts in (
+            (f"python ~/{PROTECT}", []), (f"python /home/me/{PROTECT}", []), (f'python "C:/Users/My Name/{PROTECT}"', []),
+            (f"cd web && python {PROTECT}", []), ('python "$OTHER/.claude/hooks/x.py"', []),
+            ('python "$CLAUDE_PROJECT_DIR/apps/web/.claude/hooks/lint.py"', ["apps/web/.claude/hooks/lint.py"]),
+            ('python "$CLAUDE_PROJECT_DIR"/.claude/hooks/sub/a.py', [".claude/hooks/sub/a.py"]),
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(maintain_project.hook_scripts({"command": command}, self.dir), scripts)
+
+    def test_a_hook_in_a_subfolder(self) -> None:
+        hook = {"type": "command", "command": 'python "$CLAUDE_PROJECT_DIR/apps/web/.claude/hooks/lint.py"'}
+        self.write(LOCAL, json.dumps({"hooks": {"Stop": [{"hooks": [hook]}]}}))
+        self.scaffold()
+        self.assertIn("apps/web/.claude/hooks/lint.py, which does not exist", self.doctor()["problems"][0])
+        self.write("apps/web/.claude/hooks/lint.py", "")
+        self.assertEqual(self.doctor()["problems"], [])
 
     def test_local_settings_count(self) -> None:
         hook = {"type": "command", "command": 'python "$CLAUDE_PROJECT_DIR/.claude/hooks/gone.py"'}
@@ -178,7 +196,8 @@ class DoctorTests(MaintainTests):
     def test_odd_locks_are_refused_without_a_traceback(self) -> None:
         self.scaffold()
         good = self.read(LOCK)
-        for lock in ([], {**good, "generator": "0.8.0"}, {**good, "files": ["x"]}, {**good, "claudeCode": "2"}):
+        for lock in ([], {**good, "generator": "0.8.0"}, {**good, "files": ["x"]}, {**good, "claudeCode": "2"},
+                     *({**good, "files": files} for files in ({"created": "a"}, {"created": [{}]}, {"proposed": 5}, {"hashes": ["x"]}))):
             self.write(LOCK, json.dumps(lock))
             for command in ("doctor", "remove"):
                 done = subprocess.run([sys.executable, str(SCRIPTS / "maintain_project.py"), command, str(self.dir)],
@@ -258,7 +277,7 @@ class RemoveTests(MaintainTests):
         self.assertEqual((sorted(done["held"]), done["lockDeleted"]), ([CONFIG, PROTECT], False))
         self.assertTrue((self.dir / PROTECT).is_file())
         self.assertEqual((self.dir / SETTINGS).read_bytes(), mine)
-        self.assertEqual(done["leftovers"]["hooks"], [f"{SETTINGS}: PreToolUse: {PROTECT}"])
+        self.assertEqual(done["leftovers"]["hooks"], [f"{SETTINGS} (PreToolUse): {PROTECT}"])
         self.assertIn("Bash(npm run lint)", done["leftovers"]["permissions.allow"])
         self.assertNotIn("Bash(make)", done["leftovers"]["permissions.allow"])
         self.edit_settings(lambda settings: settings.pop("hooks"))
@@ -271,11 +290,25 @@ class RemoveTests(MaintainTests):
         self.write(LOCAL, settings)
         plan = self.remove()
         self.assertIn(SETTINGS, plan["delete"])
-        self.assertEqual((sorted(plan["held"]), plan["leftovers"]["hooks"]), ([CONFIG, PROTECT], [f"{LOCAL}: PreToolUse: {PROTECT}"]))
+        self.assertEqual((sorted(plan["held"]), plan["leftovers"]["hooks"]), ([CONFIG, PROTECT], [f"{LOCAL} (PreToolUse): {PROTECT}"]))
         (self.dir / LOCAL).unlink()
         for content in ((settings + "}").encode("utf-8"), settings.encode("utf-16")):
             (self.dir / SETTINGS).write_bytes(content)
             self.assertEqual(sorted(self.remove()["held"]), [CONFIG, PROTECT])
+
+    def test_the_users_own_files_hold_the_hooks_they_run(self) -> None:
+        self.scaffold("--team")
+        for rel, script in ((".claude/agents/ops.md", "block_deploy.py"), (".claude/hooks/run.sh", "protect_paths.py")):
+            self.write(rel, f"python .claude/hooks/{script}\n")
+        plan = self.remove()
+        self.assertEqual(sorted(plan["held"]), [".claude/hooks/block_deploy.py", CONFIG, PROTECT])
+        self.assertEqual(sorted(plan["leftovers"]["hooks"]), [
+            ".claude/agents/ops.md: .claude/hooks/block_deploy.py", f".claude/hooks/run.sh: {PROTECT}"])
+
+    def test_odd_permission_lists_do_not_stop_the_plan(self) -> None:
+        self.scaffold()
+        self.edit_settings(lambda s: (s["permissions"].update(allow=5), s.update(enabledPlugins=[1])))
+        self.assertIn(PROTECT, self.remove()["held"])
 
     def test_a_failure_leaves_no_hook_without_its_script(self) -> None:
         self.scaffold()

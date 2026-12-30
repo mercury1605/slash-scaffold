@@ -31,10 +31,9 @@ the PR that makes it stale.
 
 ## Plan, in recommended order
 
-The redesign of #69. Done: #71 to #75, and the doctor and remove part of #76 (`maintain_project.py`, replaces #61).
+The redesign of #69. Done: #71 to #76 (#76 replaces #61).
 
-1. #76: the weekly docs watch.
-2. #77: opt-in agents pack (replaces the role list of #42, narrows #66).
+1. #77: opt-in agents pack (replaces the role list of #42, narrows #66).
 
 Around it: #53, #54, #55 and #59 are re-scoped to the new direction. #34 (its draft PR #36 is closed) and #48 are deferred.
 
@@ -43,7 +42,7 @@ Known limits found with the fixtures:
 - #79: ruff's default settings reject the generated hook scripts, so `/check` can fail in a Python project that uses
   ruff. The `python` fixture excludes `.claude` until this is fixed.
 - The Jira recipe (`harness/tools/jira/`) was never tried against a real Jira site. Its tool names come from Atlassian's
-  docs of 2026-12-29 (`tests/fixtures/atlassian-tools.json`); check them again when the recipe changes.
+  docs of 2026-12-29 (`tests/fixtures/atlassian-tools.json`); the weekly docs watch (`scripts/check_docs.py`) reports when they change.
 - The 0.8.0 `SKILL.md` was reviewed and its commands are tested, but it was never run end to end with a real Claude session.
 - `harness=minimal` with `team=team`: `docs/team.md` and `lessons/README.md` mention `/postmortem` and `block_deploy.py`,
   which only the standard and full harness have.

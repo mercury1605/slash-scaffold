@@ -64,6 +64,40 @@ also run inside subagents and carry `agent_type` (hooks reference, "Common input
 The flag files only switch a hook that is registered in `.claude/settings.json`. `/scaffold upgrade`
 keeps the recorded `roles` (and registers the reviewer guard) but does not add the opt-in hooks; see `docs/upgrading.md` for registering them by hand.
 
+## Names the docs watch looks for
+
+Every Monday `.github/workflows/docs-watch.yml` runs `scripts/check_docs.py`. It fetches these pages
+(`https://code.claude.com/docs/en/<page>.md`), the hook events below, and Atlassian's pages for the Jira recipe (tool names, server address), and opens an
+issue when a name is gone, a hook event is new, or Atlassian has a new tool that is about Jira or on by default (of the other
+Atlassian products only the default tools that write are followed). It closes the issue when nothing differs any more. It also checks
+that a `CLAUDE.md` is still read instead of `AGENTS.md`, while `.claude/rules/` loads alongside it. It compares names, not prose, so
+expect a false alarm now and then. When the harness starts to use another name, add it here.
+
+`page#Heading` means only the text under that heading. "Defined" means the name has its own heading or table row there.
+
+| Page | Defined | Mentioned |
+| --- | --- | --- |
+| `hooks` | | `matcher`, `CLAUDE_PROJECT_DIR` |
+| `hooks#Common fields` | `type`, `timeout` | |
+| `hooks#Command hook fields` | `command`, `onFailure` | |
+| `hooks#Common input fields` | `cwd`, `agent_type` | |
+| `hooks#JSON output` | `systemMessage` | |
+| `hooks#PreToolUse input` | | `tool_input` |
+| `hooks#Bash` | `command` | |
+| `hooks#Write` | `file_path` | |
+| `hooks#Edit` | `file_path` | |
+| `hooks#Stop input` | | `stop_hook_active` |
+| `settings-reference` | `permissions.allow`, `permissions.ask`, `permissions.deny`, `hooks`, `disableAllHooks`, `enabledPlugins`, `extraKnownMarketplaces` | |
+| `permissions` | | `PowerShell(`, `Read(./.env)`, `Read(!` |
+| `tools-reference` | `Read`, `Edit`, `Write`, `Grep`, `Glob`, `Bash`, `PowerShell`, `AskUserQuestion` | |
+| `skills#Frontmatter reference` | `name`, `description`, `argument-hint`, `allowed-tools`, `disable-model-invocation` | |
+| `skills` | | `.claude/skills/`, `$ARGUMENTS`, `CLAUDE_SKILL_DIR` |
+| `sub-agents#Frontmatter reference` | `name`, `description`, `tools`, `model` | `inherit` |
+| `sub-agents` | | `.claude/agents/` |
+| `memory` | | `.claude/rules/`, `@path`, `/doctor` |
+| `mcp` | | `.mcp.json`, `mcpServers`, `"type": "http"` |
+| `worktrees` | | `.worktreeinclude`, `--worktree` |
+
 ## Hook events
 
 From the hooks reference: `SessionStart`, `Setup`, `UserPromptSubmit`, `UserPromptExpansion`,
@@ -72,7 +106,7 @@ From the hooks reference: `SessionStart`, `Setup`, `UserPromptSubmit`, `UserProm
 `TaskCreated`, `TaskCompleted`, `Stop`, `StopFailure`, `Interrupt`, `TeammateIdle`, `InstructionsLoaded`,
 `ConfigChange`, `CwdChanged`, `DirectoryAdded`, `FileChanged`, `WorktreeCreate`, `WorktreeRemove`,
 `PreCompact`, `PostCompact`, `PreModelSwitch`, `PostModelSwitch`, `Elicitation`, `ElicitationResult`,
-`SessionEnd`. The same list is `HOOK_EVENTS` in `scripts/check_harness.py`.
+`SessionEnd`. The same list is `HOOK_EVENTS` in `scripts/check_harness.py`; a test keeps them equal.
 
 Facts the hooks depend on (from the reference):
 

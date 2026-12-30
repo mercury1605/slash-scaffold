@@ -11,7 +11,7 @@ Claude Code plugin that adds a `/scaffold` skill (`/slash-scaffold:scaffold`). I
 - `.claude-plugin/` : `plugin.json` and `marketplace.json` manifests (bump version here and in CHANGELOG on release).
 - `skills/scaffold/SKILL.md` : the orchestrator (inspect, interview, dry run, generation, Verify, lock file).
 - `skills/scaffold/harness/`, `references/`, `scripts/` : harness templates, reference docs, helpers.
-- `scripts/` : `check_harness.py`, `audit_tokens.py`, `e2e-scaffold.sh`.
+- `scripts/` : `check_harness.py`, `check_docs.py`, `audit_tokens.py`, `e2e-scaffold.sh`.
 - `tests/` : offline unit tests (e.g. `test_retrofit.py`).
 - `docs/` : `handoff.md`, `roadmap.md`, `upgrading.md`, `claude-code-paths.md` (hook events, minimum Claude Code version), `vi/` (Vietnamese quick guide).
 
@@ -26,6 +26,7 @@ Claude Code plugin that adds a `/scaffold` skill (`/slash-scaffold:scaffold`). I
 - `validate.yml` : `claude plugin validate . --strict` on PRs and main.
 - `tests.yml` : offline tests on Linux (Python 3.9 and 3.13) and Windows, hub tests on macOS.
 - `fixtures.yml` : fixture repositories (`tests/fixtures/repos/`) rendered twice plus their own checks, Linux and Windows.
+- `docs-watch.yml` : weekly, compares names we rely on with the Claude Code and Atlassian docs (`check_docs.py`) and opens an issue on a change.
 - `dependabot.yml` updates Actions versions.
 - `scaffold-e2e.yml` : weekly real-Claude end-to-end run. Needs the `ANTHROPIC_API_KEY` secret. Thuy chose not to enable it for now; it skips without the key while the other CI runs as usual.
 

@@ -194,6 +194,7 @@
   "queryAssetsReferenceTypes",
   "queryInsightsSql",
   "scanCodeRepo",
+  "search",
   "searchAsks",
   "searchAssetsObjects",
   "searchCapacityPlanNonProjectWork",
