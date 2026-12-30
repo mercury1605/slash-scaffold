@@ -14,6 +14,8 @@
   `claudeCode.minVersion`, waiting proposals, and generated files that were edited or deleted.
 - `/scaffold remove` (#76): shows a plan, asks, then deletes the generated files that still match their hash in
   `scaffold.lock.json`. Edited files, files without a hash (made before 0.8.0) and hooks that your settings still register stay.
+- A weekly workflow compares the names the harness relies on (hook events, settings keys, frontmatter fields, the `AGENTS.md`
+  rule, Atlassian tools) with the current docs and opens an issue when one changes (#76). It needs no API key.
 - Dry run first (#72): in an existing project `/scaffold` prints the plan (files to create, files to propose, files
   left alone, the changes to `.claude/settings.json`) and writes only after confirmation or with `--yes`.
   `render_harness.py` has a `--dry-run` option.

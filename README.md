@@ -167,6 +167,7 @@ With the Standard or Full harness, you and your teammates get a repeatable way t
 | `claude plugin validate --strict` | manifests and skill are valid | every push to `main` and PR |
 | Offline tests (Linux with Python 3.9 and 3.13, Windows; the hub also on macOS) | detection, rendering at every level, hooks, settings merge, lock file, and upgrades of projects from older releases | every push to `main` and PR |
 | Fixture repositories (Linux, Windows) | five small projects are set up twice: no file of theirs changes, the second run adds nothing, their own checks still pass | PRs and pushes to `main` that touch the templates, scripts or tests |
+| Docs watch | hook events, settings keys, frontmatter fields and Atlassian tool names still exist in the current docs | weekly |
 | Real-Claude end-to-end | the actual `/scaffold` skill, run headless with `claude -p`, leaves the user's files untouched | weekly and on demand; skipped until the repository has an `ANTHROPIC_API_KEY` secret |
 
 ## How it works

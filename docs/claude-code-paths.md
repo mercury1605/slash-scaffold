@@ -64,6 +64,25 @@ also run inside subagents and carry `agent_type` (hooks reference, "Common input
 The flag files only switch a hook that is registered in `.claude/settings.json`. `/scaffold upgrade`
 keeps the recorded `roles` (and registers the reviewer guard) but does not add the opt-in hooks; see `docs/upgrading.md` for registering them by hand.
 
+## Names the docs watch looks for
+
+Every Monday `.github/workflows/docs-watch.yml` runs `scripts/check_docs.py`. It fetches these pages
+(`https://code.claude.com/docs/en/<page>.md`), the hook events below, and Atlassian's pages for the Jira recipe (tool names, server address), and opens an
+issue when a name is gone or a hook event or tool is new. It also checks that a `CLAUDE.md` is still read instead of `AGENTS.md`,
+while `.claude/rules/` loads next to it. It compares names, not prose, so expect a false alarm now and then. When the harness starts to use
+another name, add it here. "Defined" means the name has its own heading or table row.
+
+| Page | Defined | Mentioned |
+| --- | --- | --- |
+| `hooks` | `type`, `command`, `timeout`, `onFailure`, `cwd`, `agent_type`, `systemMessage` | `matcher`, `tool_input`, `file_path`, `stop_hook_active`, `CLAUDE_PROJECT_DIR` |
+| `settings-reference` | `permissions.allow`, `permissions.ask`, `permissions.deny`, `hooks`, `disableAllHooks`, `enabledPlugins`, `extraKnownMarketplaces` | |
+| `permissions` | | `PowerShell(`, `Read(./.env)` |
+| `skills` | `name`, `description`, `argument-hint`, `allowed-tools`, `disable-model-invocation` | `.claude/skills/`, `$ARGUMENTS`, `CLAUDE_SKILL_DIR` |
+| `sub-agents` | `name`, `description`, `tools`, `model` | `.claude/agents/`, `inherit` |
+| `memory` | | `.claude/rules/`, `/doctor` |
+| `mcp` | | `.mcp.json`, `mcpServers`, `"type": "http"` |
+| `worktrees` | | `.worktreeinclude`, `--worktree` |
+
 ## Hook events
 
 From the hooks reference: `SessionStart`, `Setup`, `UserPromptSubmit`, `UserPromptExpansion`,
@@ -72,7 +91,7 @@ From the hooks reference: `SessionStart`, `Setup`, `UserPromptSubmit`, `UserProm
 `TaskCreated`, `TaskCompleted`, `Stop`, `StopFailure`, `Interrupt`, `TeammateIdle`, `InstructionsLoaded`,
 `ConfigChange`, `CwdChanged`, `DirectoryAdded`, `FileChanged`, `WorktreeCreate`, `WorktreeRemove`,
 `PreCompact`, `PostCompact`, `PreModelSwitch`, `PostModelSwitch`, `Elicitation`, `ElicitationResult`,
-`SessionEnd`. The same list is `HOOK_EVENTS` in `scripts/check_harness.py`.
+`SessionEnd`. The same list is `HOOK_EVENTS` in `scripts/check_harness.py`; a test keeps them equal.
 
 Facts the hooks depend on (from the reference):
 

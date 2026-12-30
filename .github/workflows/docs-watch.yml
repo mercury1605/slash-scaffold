@@ -1,0 +1,50 @@
+name: Docs watch
+
+# Weekly: compare the names the harness relies on with the Claude Code and Atlassian docs, and keep one open issue
+# with the differences. Needs no API key.
+on:
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  docs:
+    if: github.repository == 'mercury1605/slash-scaffold' # not in forks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare names
+        id: docs
+        run: |
+          set +e
+          python3 scripts/check_docs.py > changes.md
+          code=$?
+          cat changes.md
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+      - name: Fail when a page could not be read
+        if: steps.docs.outputs.code != '0' && steps.docs.outputs.code != '1'
+        run: exit 1
+      - name: Open or update the issue
+        if: steps.docs.outputs.code == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Docs watch: names we rely on have changed"
+          {
+            cat changes.md
+            echo
+            echo "Check whether the harness needs a change, then update \`docs/claude-code-paths.md\` or \`tests/fixtures/atlassian-tools.json\`."
+            echo "\`python3 scripts/check_docs.py\` shows the current state."
+          } > body.md
+          number=$(gh issue list --state open --app github-actions --limit 100 --json number,title \
+            --jq "map(select(.title == \"$title\"))[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file body.md
+          else
+            gh issue create --title "$title" --body-file body.md
+          fi
