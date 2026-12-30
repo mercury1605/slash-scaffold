@@ -91,7 +91,8 @@ class ToolTests(unittest.TestCase):
     def test_an_existing_atlassian_server_is_used_under_its_own_name(self) -> None:
         text = '{"mcpServers": {"my.jira": {"type": "sse", "url": "https://mcp.atlassian.com/v1/sse"}, "odd": null}}'
         (self.dir / ".mcp.json").write_text(text, encoding="utf-8")
-        self.assertIn(".mcp.json", self.render("--tools", "jira")["unchanged"])
+        self.assertEqual(self.render("--tools", "jira")["alreadyMerged"], [".mcp.json"])  # the user's: not in the lock
+        self.assertIn(".claude/settings.json", self.render("--tools", "jira")["unchanged"])
         self.assertIn("mcp__my_jira__create*", self.read(".claude/settings.json")["permissions"]["ask"])
         self.assertIn("mcp__my_jira__getJiraIssue", (self.dir / ".claude/skills/ticket/SKILL.md").read_text(encoding="utf-8"))
 

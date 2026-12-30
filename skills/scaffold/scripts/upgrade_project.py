@@ -59,17 +59,21 @@ def load_module(name: str):
     return module
 
 
-def read_lock(project: Path) -> dict:
-    path = project / "scaffold.lock.json"
+def read_lock(project: Path, name: str = "scaffold.lock.json") -> dict:
+    path = project / name
     if not path.exists():
         raise SystemExit("no scaffold.lock.json here: this project was not scaffolded by slash-scaffold. "
-                         "Use /scaffold without `upgrade` instead.")
+                         "Run plain /scaffold first.")
     try:
         lock = json.loads(path.read_text(encoding="utf-8"))
     except ValueError as exc:
-        raise SystemExit(f"scaffold.lock.json is not valid JSON ({exc}); fix or remove it first") from exc
-    if lock.get("lockVersion") != 1 or not isinstance(lock.get("choices"), dict):
-        raise SystemExit("scaffold.lock.json has an unknown format (expected lockVersion 1 with choices)")
+        raise SystemExit(f"{name} is not valid JSON ({exc}); fix or remove it first") from exc
+    sections = ("files", "generator", "claudeCode", "project")
+    if (not isinstance(lock, dict) or lock.get("lockVersion") != 1 or not isinstance(lock.get("choices"), dict)
+            or any(not isinstance(lock.get(key) or {}, dict) for key in sections)):
+        raise SystemExit(f"{name} has an unknown format (expected lockVersion 1 with choices, and objects for "
+                         f"{', '.join(sections)})")
+    lock["files"] = lock.get("files") or {}
     return lock
 
 

@@ -10,7 +10,7 @@ Please do not open a public issue. Use GitHub's private reporting:
 did, and what you expected. You should get a first reply within about a week.
 
 Examples of in-scope problems: a generated hook that can be bypassed in a way that exposes
-secrets or runs a blocked command, a retrofit or upgrade that overwrites or deletes user files,
+secrets or runs a blocked command, a retrofit, upgrade or `/scaffold remove` that overwrites or deletes user files,
 or generated code that writes secrets to disk or git.
 
 ## Supported versions

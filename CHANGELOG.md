@@ -10,6 +10,10 @@
 - **Changed:** Python 3.9 or later is required. Without it `/scaffold` stops instead of rendering the templates by hand (#75).
 - **Changed:** `inspect_project.py` reports the mode `empty` instead of `greenfield` and no `blueprint` any more, and
   `scaffold.lock.json` has no `blueprint` object (#75).
+- `/scaffold doctor` (#76, #61): a read-only check of the harness. It reports hooks that cannot work, a Claude Code older than
+  `claudeCode.minVersion`, waiting proposals, and generated files that were edited or deleted.
+- `/scaffold remove` (#76): shows a plan, asks, then deletes the generated files that still match their hash in
+  `scaffold.lock.json`. Edited files, files without a hash (made before 0.8.0) and hooks that your settings still register stay.
 - Dry run first (#72): in an existing project `/scaffold` prints the plan (files to create, files to propose, files
   left alone, the changes to `.claude/settings.json`) and writes only after confirmation or with `--yes`.
   `render_harness.py` has a `--dry-run` option.

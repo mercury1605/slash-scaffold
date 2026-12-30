@@ -56,6 +56,8 @@ Với mức Standard hoặc Full, quyền trong `.claude/settings.json`: cho ch�
 
 Dự án tạo hoặc thiết lập bằng bản cũ có thể nâng cấp bằng `/slash-scaffold:scaffold upgrade`.
 
+Kiểm tra harness còn hoạt động không bằng `/slash-scaffold:scaffold doctor` (chỉ đọc). Gỡ bằng `/slash-scaffold:scaffold remove`: lệnh in kế hoạch, hỏi bạn, rồi chỉ xóa file do plugin tạo mà chưa ai sửa. File bạn đã sửa, và file do bản trước 0.8.0 tạo, được giữ lại để bạn tự quyết định.
+
 Nhiều service ở **nhiều repo riêng** (thử nghiệm): chạy `/slash-scaffold:scaffold hub` trong thư mục cha để tạo `hub/` (ngữ cảnh chung), rồi chạy `/slash-scaffold:scaffold hub=../hub` trong thư mục của từng service. Xem `skills/scaffold/references/hub.md`.
 
 ## 4. Quy trình làm việc hằng ngày

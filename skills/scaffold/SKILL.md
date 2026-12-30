@@ -1,7 +1,7 @@
 ---
 name: scaffold
-description: Add an AI-native harness to an existing project after a short interview (a rules file, docs, settings, guardrail hooks, a verifier subagent, project skills, and optional Jira and GitHub recipes), built from the project's own commands. Never overwrites a file and runs the project's own checks before reporting done. Use when the user asks to set up Claude Code for a repository, add rules, hooks or a team kit to it, or upgrade an earlier scaffold.
-argument-hint: "[upgrade | hub] [key=value ...] [--yes]"
+description: Add an AI-native harness to an existing project after a short interview (a rules file, docs, settings, guardrail hooks, a verifier subagent, project skills, and optional Jira and GitHub recipes), built from the project's own commands. Never overwrites a file and runs the project's own checks before reporting done. Use when the user asks to set up Claude Code for a repository, add rules, hooks or a team kit to it, or to upgrade, check or remove an earlier scaffold.
+argument-hint: "[upgrade | doctor | remove | hub] [key=value ...] [--yes]"
 disable-model-invocation: true
 allowed-tools: Read Glob Bash(python3 *skills/scaffold/scripts/*) Bash(python *skills/scaffold/scripts/*) Bash(py -3 *skills/scaffold/scripts/*) Bash(git init -b main hub) Bash(git rev-parse*) Bash(git -C hub add*) Bash(git -C hub commit*) Bash(python3 hub/scripts/setup.py*) Bash(python hub/scripts/setup.py*) Bash(py -3 hub/scripts/setup.py*)
 ---
@@ -17,6 +17,7 @@ Reference files (read them only when the step says so, to save context):
 - Interview script: [references/interview.md](references/interview.md)
 - Rules for the user's files: [references/retrofit.md](references/retrofit.md)
 - Lock file format: [references/lockfile.md](references/lockfile.md)
+- Doctor and remove rules: their modes below, and the docstring of `scripts/maintain_project.py`
 - Upgrade rules: Upgrade mode below, and the docstring of `scripts/upgrade_project.py`
 - Context hub for multi-repo projects (`/scaffold hub`, `hub=<path>`): [references/hub.md](references/hub.md)
 
@@ -30,7 +31,8 @@ User arguments: `$ARGUMENTS`
 2. **One question wave** plus one pre-flight confirmation. Skip any question whose answer is already known
    from `$ARGUMENTS` or from Step 0.
 3. **Never overwrite, move or delete a file that existed before this run.** Follow
-   [references/retrofit.md](references/retrofit.md) exactly.
+   [references/retrofit.md](references/retrofit.md) exactly. The only exception is Remove mode, where the script deletes
+   the files an earlier run created and nobody changed.
 4. **Never create the application.** No native init command, no dependencies, no sample code.
 5. **Explain briefly.** The audience is solo developers and student teams. When you show a choice
    or a generated file, give one sentence on why it is there.
@@ -38,7 +40,8 @@ User arguments: `$ARGUMENTS`
 
 ## Step 0: Silent inspection (no questions)
 
-Parse `$ARGUMENTS` first. A leading `upgrade` or `hub` word (not `hub=`) selects Upgrade mode or Hub mode below.
+Parse `$ARGUMENTS` first. A leading `upgrade`, `doctor`, `remove` or `hub` word (not `hub=`) selects that mode below;
+skip the rest of this step then.
 `key=value` pairs pre-answer questions (keys are listed in [references/interview.md](references/interview.md)).
 `--yes` skips the questions and the pre-flight confirmation.
 
@@ -69,7 +72,7 @@ Then continue by `mode`:
 - `retrofit` (an existing project): go to Step 1.
 - `already-scaffolded` (`scaffold.lock.json` exists): read it, tell the user what it records (generator version, harness
   level), and offer (via AskUserQuestion) to run the upgrade flow below (recommended when the lock's generator version is
-  older than this plugin's), to continue with Step 1 for other missing pieces, or to stop.
+  older than this plugin's), to check the harness (Doctor mode), to continue with Step 1 for other missing pieces, or to stop.
 
 When `stack` is unknown or `verify` is empty, look for the commands yourself (README, CI files, `signals`) and ask the user
 before you use one. Never invent a check.
@@ -109,6 +112,44 @@ harness. It skips Steps 1 to 3 and Step 5, and never overwrites anything. If the
    `diff -u <file> <file>.scaffold-proposed` to review, and that proposals are safe to delete.
    Never commit.
 
+## Doctor mode (`/scaffold doctor`)
+
+Read-only: answers whether the harness still works and what changed since it was written. Run only this, no other step:
+
+```bash
+python3 "${CLAUDE_SKILL_DIR}/scripts/maintain_project.py" doctor .
+```
+
+Report in plain words:
+
+1. Every entry of `problems`, most serious first (a hook without its script can block every edit), with the fix it names.
+   When there are none, say that the lock, the hooks and the Claude Code version were checked, not the project's own checks (`/check`
+   runs those).
+2. Every entry of `suggestions`, and the `proposals` still waiting.
+3. `files` in one or two lines. `edited` and `missing` are information, not faults: the user is meant to fill in the docs, and may delete
+   what they do not need. `noHash` files come from a version before 0.8.0, so nobody can tell whether they changed.
+
+Change nothing. Offer to fix a problem only as a next step. For the content of `CLAUDE.md` and rules files, point to Claude Code's
+built-in `/doctor`.
+
+## Remove mode (`/scaffold remove`)
+
+Deletes the files an earlier run created and nobody changed since. `--yes` does not count here: always ask.
+
+1. **Plan (read-only).** `python3 "${CLAUDE_SKILL_DIR}/scripts/maintain_project.py" remove .` Show `delete`, and what stays and why:
+   `edited` (changed since; the user may have written in it), `noHash` (from a version before 0.8.0, so nobody can tell),
+   `held` (hook files that the settings still register: without its script a hook blocks every edit) and `proposals`. Also show
+   `leftovers`: entries in the user's own `.claude/settings.json` or `.mcp.json` that match ours. Say that a permission rule in it may
+   have been theirs already, and that approval rules they added in the interview are not in the list. Suggest to commit first when git has changes.
+   When `delete` is empty and `deleteLock` is false, stop after showing this. Otherwise ask "Delete these files?" with AskUserQuestion: "Delete", "Cancel".
+2. **Apply.** The same command with `--apply`. It compares the hashes again, deletes only what still matches, and deletes
+   `scaffold.lock.json` only when nothing else of ours is left.
+3. **Report** what was deleted and what the user has to do by hand: delete the files they do not want to keep, delete a waiting
+   `settings.json.scaffold-proposed` (accepting it now would register hooks that are gone and block every edit), take the `leftovers`
+   out of their settings (the `hooks` entries before the scripts in `held`), then run it again or delete `scaffold.lock.json`. Files that stay
+   can mention deleted ones. When `hub` is set, the service is still registered in that hub. Say to start a new Claude Code session, so
+   that no deleted hook or skill stays loaded. Never delete or edit any of these yourself, and never commit.
+
 ## Hub mode (`/scaffold hub`) and `hub=<path>` (experimental)
 
 Hub mode runs when `$ARGUMENTS` starts with the word `hub` (not `hub=<path>`). `/scaffold hub` creates
@@ -137,6 +178,7 @@ Then show:
    use: harness level, team, skills, hooks, roles, tools.
 2. `created`: files to create. `proposed`: files that already exist, so the new version goes next to them as
    `*.scaffold-proposed`. `unchanged`: files skipped because they already have this content.
+   `alreadyMerged`: the user's own settings or `.mcp.json` that already has everything we would add.
 3. `settingsDiff` as a `diff` block: what the proposal adds to the user's `.claude/settings.json`. Point out
    an `ask` rule for a command the user's settings already allow: `ask` wins, so Claude would start asking.
    Also show `mcpAdds`, what `.mcp.json` needs. Never print the user's own `.mcp.json`: it can hold tokens.
@@ -240,7 +282,8 @@ script rejects a `passed` run with a failing check.
 
 Record every choice (harness level, team, skills, hooks, roles, tools), the toolchain versions found in Step 0, the verify
 commands and their results, and the lists of created and proposed files (without an earlier lock file, also list the
-renderer's `unchanged` files as created: an interrupted run wrote them). Write it even if Verify failed, so the run can be
+renderer's `unchanged` files as created: an interrupted run wrote them; never the `alreadyMerged` ones, which are the user's and
+which `/scaffold remove` would delete). Write it even if Verify failed, so the run can be
 resumed.
 
 ## Step 6: Final report

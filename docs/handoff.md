@@ -31,9 +31,9 @@ the PR that makes it stale.
 
 ## Plan, in recommended order
 
-The redesign of #69. Done: #71 to #75.
+The redesign of #69. Done: #71 to #75, and the doctor and remove part of #76 (`maintain_project.py`, replaces #61).
 
-1. #76: doctor, remove, docs watch (replaces #61).
+1. #76: the weekly docs watch.
 2. #77: opt-in agents pack (replaces the role list of #42, narrows #66).
 
 Around it: #53, #54, #55 and #59 are re-scoped to the new direction. #34 (its draft PR #36 is closed) and #48 are deferred.
@@ -47,6 +47,8 @@ Known limits found with the fixtures:
 - The 0.8.0 `SKILL.md` was reviewed and its commands are tested, but it was never run end to end with a real Claude session.
 - `harness=minimal` with `team=team`: `docs/team.md` and `lessons/README.md` mention `/postmortem` and `block_deploy.py`,
   which only the standard and full harness have.
+- A second `/scaffold` run writes `scaffold.lock.json.scaffold-proposed`. `doctor` and `remove` read both files, `upgrade` only the first,
+  and a third run replaces the second list.
 - `/scaffold --yes` in an already scaffolded project has no clear default (upgrade, continue or stop).
 - `docs/architecture.md` and `lessons/README.md` contain the date of the run, so a run on a later day
   still proposes them.
